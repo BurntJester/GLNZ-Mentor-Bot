@@ -21,3 +21,8 @@ client/dist/
 *.log
 .DS_Store
 Thumbs.db
+
+# Google Drive Service Account keys & local secrets (NEVER commit!)
+secrets/
+google-drive-key.json
+*service-account*.json

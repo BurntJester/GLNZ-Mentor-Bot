@@ -62,8 +62,17 @@ import {
   getUserSubscription,
   getUserSubscriptionByPolarId,
   upsertUserSubscription,
-  getAllUserSubscriptions
+  getAllUserSubscriptions,
+  MASONIC_STAGES,
+  normalizeMasonicStage
 } from './database.js';
+import {
+  retrieveKnowledgeContext,
+  syncDriveLibrary,
+  getLibraryOverview,
+  isDriveSyncConfigured,
+  startMidnightLibrarySyncScheduler
+} from './knowledge_rag.js';
 import {
   getPolarServerMode,
   isPolarConfigured,
@@ -1142,13 +1151,41 @@ app.post('/api/admin/ban-status', requireAuth, requireAdmin, async (c) => {
 });
 
 // =========================================================================
+// ADMIN GLNZ KNOWLEDGE LIBRARY (GOOGLE DRIVE SYNC)
+// =========================================================================
+
+app.get('/api/admin/library', requireAuth, requireAdmin, async (c) => {
+  try {
+    return c.json({ success: true, ...getLibraryOverview() });
+  } catch (error) {
+    console.error('Failed to fetch knowledge library overview:', error);
+    return c.json({ error: 'Failed to fetch knowledge library status.' }, 500);
+  }
+});
+
+app.post('/api/admin/library/sync', requireAuth, requireAdmin, async (c) => {
+  try {
+    let body = {};
+    try { body = await c.req.json(); } catch {}
+    const res = await syncDriveLibrary({ force: Boolean(body?.force) });
+    return c.json(
+      { success: res.ok, ...res, overview: getLibraryOverview() },
+      res.ok ? 200 : 500
+    );
+  } catch (error) {
+    console.error('Failed to sync knowledge library:', error);
+    return c.json({ error: error.message || 'Failed to sync knowledge library.' }, 500);
+  }
+});
+
+// =========================================================================
 // CENTRAL MENTOR STYLE SETTINGS
 // =========================================================================
 
 app.get('/api/settings', requireAuth, async (c) => {
   try {
     const settings = await getUserSettings(c.get('userId'));
-    return c.json({ success: true, settings });
+    return c.json({ success: true, settings, masonicStages: MASONIC_STAGES });
   } catch (error) {
     console.error('Failed to fetch settings:', error);
     return c.json({ error: 'Failed to fetch Mentor style settings.' }, 500);
@@ -1159,8 +1196,11 @@ app.put('/api/settings', requireAuth, async (c) => {
   try {
     const body = await c.req.json();
     const normalized = normalizeMentorSliders(body);
-    const settings = await updateUserSettings(c.get('userId'), normalized);
-    return c.json({ success: true, settings });
+    const payload = Object.prototype.hasOwnProperty.call(body || {}, 'masonic_stage')
+      ? { ...normalized, masonic_stage: normalizeMasonicStage(body.masonic_stage) }
+      : normalized;
+    const settings = await updateUserSettings(c.get('userId'), payload);
+    return c.json({ success: true, settings, masonicStages: MASONIC_STAGES });
   } catch (error) {
     console.error('Failed to update settings:', error);
     return c.json({ error: 'Failed to save Mentor style settings.' }, 500);
@@ -1242,6 +1282,7 @@ app.get('/api/threads', requireAuth, async (c) => {
       success: true,
       threads,
       settings,
+      masonicStages: MASONIC_STAGES,
       awardsCount: awards.length,
       pendingMilestone: milestoneState.pending_milestone,
       role: c.get('userRole'),
@@ -1511,36 +1552,75 @@ app.post('/api/chat', requireAuth, async (c) => {
         await stream.writeSSE({ data: JSON.stringify({ phase: 'thinking' }) });
 
         const keywords = extractSearchKeywords(userInput);
+        const oldestRecentMessageId =
+          recentHistory.length >= RECENT_HISTORY_WINDOW
+            ? (recentHistory[0]?.id ?? null)
+            : null;
+        const userSettings = await getUserSettings(userId);
         const [
           globalProfileSummary,
-          userSettings,
           milestoneState,
           existingAwards,
-          crossThreadMatches,
-          otherThreadSnippets
+          currentThreadMatches,
+          otherThreadMatches,
+          otherThreadSnippets,
+          knowledgeHits
         ] = await Promise.all([
           getGlobalProfile(userId),
-          getUserSettings(userId),
           getUserMilestoneState(userId),
           getUserAwards(userId),
-          keywords.length > 0
+          keywords.length > 0 && oldestRecentMessageId
             ? searchUserMessagesFTS(userId, keywords, {
-                limit: 6,
+                limit: 5,
+                scope: 'current',
                 currentThreadId: thread.id,
-                excludeRecentInCurrentThread: RECENT_HISTORY_WINDOW
+                beforeMessageId: oldestRecentMessageId
               })
             : Promise.resolve([]),
-          getRecentCrossThreadContext(userId, thread.id, 4)
+          keywords.length > 0
+            ? searchUserMessagesFTS(userId, keywords, {
+                limit: 5,
+                scope: 'other',
+                currentThreadId: thread.id
+              })
+            : Promise.resolve([]),
+          getRecentCrossThreadContext(userId, thread.id, 4),
+          retrieveKnowledgeContext(userInput, {
+            userStage: userSettings.masonic_stage,
+            limit: 5
+          }).catch(err => {
+            console.error('[KNOWLEDGE RAG ERROR]:', err.message);
+            return [];
+          })
         ]);
 
         const styleDirectives = generateMentorDirectives(userSettings);
         const eligibility = checkMilestoneEligibility(milestoneState);
 
-        const crossThreadRecallBlock = crossThreadMatches.length > 0
-          ? crossThreadMatches
-              .map(m => `- [Thread: "${m.threadTitle}" | ${m.role === 'user' ? 'Brother' : 'Mentor'}]: ${m.text.replace(/\s+/g, ' ').trim()}`)
+        const currentThreadRecallBlock = currentThreadMatches.length > 0
+          ? currentThreadMatches
+              .map(m => `- [CURRENT THREAD (earlier) | ${m.role === 'user' ? 'Brother' : 'Mentor'}]: ${m.text.replace(/\s+/g, ' ').trim()}`)
               .join('\n')
-          : 'No older keyword matches found across threads.';
+          : 'No earlier keyword matches found in this thread (outside the recent 16-message window).';
+
+        const otherThreadsRecallBlock = otherThreadMatches.length > 0
+          ? otherThreadMatches
+              .map(m => `- [OTHER THREAD: "${m.threadTitle}" | ${m.role === 'user' ? 'Brother' : 'Mentor'}]: ${m.text.replace(/\s+/g, ' ').trim()}`)
+              .join('\n')
+          : 'No keyword matches found in other threads.';
+
+        const knowledgeExcerptsBlock = knowledgeHits.length > 0
+          ? knowledgeHits
+              .map((hit, idx) => {
+                const pageLabel = hit.pageEnd && hit.pageEnd !== hit.pageStart
+                  ? `pp. ${hit.pageStart}-${hit.pageEnd}`
+                  : `p. ${hit.pageStart}`;
+                const headingPart = hit.sectionHeading ? ` | Section: ${hit.sectionHeading}` : '';
+                const cleanName = hit.docName.replace(/\.pdf$/i, '');
+                return `[Excerpt ${idx + 1} | Source: ${cleanName} (${hit.folderPath || hit.category}) | ${pageLabel}${headingPart}]\n${hit.content}`;
+              })
+              .join('\n\n')
+          : 'No specific GLNZ reference library excerpts matched this question.';
 
         const recentOtherThreadsBlock = otherThreadSnippets.length > 0
           ? otherThreadSnippets
@@ -1556,7 +1636,8 @@ app.post('/api/chat', requireAuth, async (c) => {
 
 CORE IDENTITY & CONTINUITY:
 - You are the SAME single Mentor across ALL of this Brother's conversation threads. Each thread is simply a focused notebook/topic, while your memory and relationship carry seamlessly across every thread.
-- Use the Global User Profile, Recent Other Threads, and Cross-Thread Memory matches naturally when relevant—never announce "according to my database" or break the conversational warmth.
+- Treat earlier memory matches from THIS CURRENT THREAD as direct context for the ongoing topic. Treat memory matches from OTHER THREADS and recent activity in other threads as wider background context from the Brother's interactions across notebooks. Use the Global User Profile and memory naturally when relevant—never announce "according to my database" or break the conversational warmth.
+- When relevant GLNZ REFERENCE LIBRARY EXCERPTS are provided below, ground your answer in them accurately. Mention a source or rule number ONLY naturally when helpful and authoritative (e.g., "Under Rule 56 of the GLNZ Book of Constitution..."). Never use academic footnotes, bracketed citations like [1] or [Excerpt 1], or bibliography lists. NEVER invent or guess a rule number—only cite a specific rule or regulation number if it appears verbatim in the excerpts below.
 - Be accurate, respectful, and intellectually honest. Clearly note that you are an AI educational companion and NOT an official ruling of Grand Lodge of New Zealand. For official protocol, constitutional rulings, or Lodge-specific practice, gently encourage checking with the Worshipful Master, Lodge Secretary, District Grand Master, or the GLNZ Book of Constitution.
 - Never invent ritual secrets, disclose private modes of recognition, or ask the Brother to share confidential obligations or personal data about other Brethren.
 - Format your 'reply' cleanly in Markdown (short paragraphs, occasional bolding, headings or bullet points when helpful).
@@ -1569,8 +1650,14 @@ ${globalProfileSummary}
 RECENT ACTIVITY IN OTHER THREADS (FOR CONTINUITY):
 ${recentOtherThreadsBlock}
 
-RELEVANT CROSS-THREAD MEMORY MATCHES (OLDER EXCHANGES):
-${crossThreadRecallBlock}
+EARLIER MEMORY MATCHES IN THIS CURRENT THREAD (OLDER THAN RECENT 16 MESSAGES):
+${currentThreadRecallBlock}
+
+WIDER MEMORY MATCHES FROM OTHER THREADS (CROSS-THREAD CONTEXT):
+${otherThreadsRecallBlock}
+
+GLNZ REFERENCE LIBRARY EXCERPTS (FILTERED FOR BROTHER'S STAGE: ${userSettings.masonic_stage}):
+${knowledgeExcerptsBlock}
 
 BROTHER'S EARNED STUDY AWARDS:
 ${earnedAwardsBlock}
@@ -1781,4 +1868,9 @@ const host = (process.env.HOST || '127.0.0.1').trim() || '127.0.0.1';
 
 serve({ fetch: fetchWithSubpath, port: Number(port), hostname: host }, (info) => {
   console.log(`GLNZ Freemason Mentor listening on http://${host}:${info.port}${APP_SUBPATH ? ` (and ${APP_SUBPATH}/)` : ''}`);
+  if (isDriveSyncConfigured()) {
+    startMidnightLibrarySyncScheduler();
+  } else {
+    console.log('[KNOWLEDGE SYNC] Google Drive library sync not configured; midnight scheduler inactive.');
+  }
 });

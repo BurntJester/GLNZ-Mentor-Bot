@@ -11,6 +11,49 @@ import { DatabaseSync } from 'node:sqlite';
 import { GLOBAL_PROFILE_CATEGORIES } from './schema.js';
 import { DEFAULT_MENTOR_SLIDERS, normalizeMentorSliders } from './mentor_sliders.js';
 
+export const MASONIC_STAGES = [
+  { key: 'public', label: 'Prospective / General', rank: 0 },
+  { key: 'ea', label: 'Entered Apprentice', rank: 1 },
+  { key: 'fc', label: 'Fellowcraft Mason', rank: 2 },
+  { key: 'mm', label: 'Master Mason', rank: 3 },
+  { key: 'mark', label: 'Mark Master Mason', rank: 4 },
+  { key: 'excellent', label: 'Excellent Master', rank: 5 },
+  { key: 'royal_arch', label: 'Royal Arch Mason', rank: 6 }
+];
+
+const MASONIC_STAGE_ALIASES = {
+  public: 'public',
+  general: 'public',
+  prospective: 'public',
+  ea: 'ea',
+  entered_apprentice: 'ea',
+  fc: 'fc',
+  fellowcraft: 'fc',
+  fellow_craft: 'fc',
+  fellowcraft_mason: 'fc',
+  mm: 'mm',
+  master_mason: 'mm',
+  mark: 'mark',
+  mark_master: 'mark',
+  mark_master_mason: 'mark',
+  excellent: 'excellent',
+  excellent_master: 'excellent',
+  royal_arch: 'royal_arch',
+  royal_arch_mason: 'royal_arch',
+  hra: 'royal_arch'
+};
+
+export function normalizeMasonicStage(raw) {
+  const cleaned = String(raw || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return MASONIC_STAGE_ALIASES[cleaned] || 'public';
+}
+
+export function getMasonicStageRank(stageKey) {
+  const normalized = normalizeMasonicStage(stageKey);
+  const found = MASONIC_STAGES.find(s => s.key === normalized);
+  return found ? found.rank : 0;
+}
+
 let dbInstance = null;
 
 function runInImmediateTransaction(db, fn) {
@@ -53,6 +96,7 @@ export function getDb() {
     PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;
     PRAGMA synchronous = NORMAL;
+    PRAGMA foreign_keys = ON;
   `);
 
   dbInstance.exec(`
@@ -67,6 +111,7 @@ export function getDb() {
       slider_prose INTEGER DEFAULT 0,
       slider_depth INTEGER DEFAULT 0,
       slider_tone INTEGER DEFAULT 0,
+      masonic_stage TEXT DEFAULT 'public',
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -193,13 +238,81 @@ export function getDb() {
       created_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS knowledge_documents (
+      drive_file_id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      folder_path TEXT DEFAULT '',
+      category TEXT DEFAULT 'general',
+      min_stage TEXT DEFAULT 'public',
+      min_stage_rank INTEGER DEFAULT 0,
+      mime_type TEXT DEFAULT '',
+      modified_time TEXT DEFAULT '',
+      checksum TEXT DEFAULT '',
+      page_count INTEGER DEFAULT 0,
+      chunk_count INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'synced',
+      error_message TEXT DEFAULT '',
+      synced_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS knowledge_chunks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      drive_file_id TEXT NOT NULL REFERENCES knowledge_documents(drive_file_id) ON DELETE CASCADE,
+      chunk_index INTEGER NOT NULL,
+      page_start INTEGER DEFAULT 1,
+      page_end INTEGER DEFAULT 1,
+      section_heading TEXT DEFAULT '',
+      content TEXT NOT NULL,
+      embedding BLOB NOT NULL
+    );
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunks_fts USING fts5(
+      drive_file_id UNINDEXED,
+      section_heading,
+      content,
+      content='knowledge_chunks',
+      content_rowid='id'
+    );
+
+    CREATE TRIGGER IF NOT EXISTS knowledge_chunks_ai AFTER INSERT ON knowledge_chunks BEGIN
+      INSERT INTO knowledge_chunks_fts (rowid, drive_file_id, section_heading, content)
+      VALUES (new.id, new.drive_file_id, new.section_heading, new.content);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS knowledge_chunks_ad AFTER DELETE ON knowledge_chunks BEGIN
+      INSERT INTO knowledge_chunks_fts (knowledge_chunks_fts, rowid, drive_file_id, section_heading, content)
+      VALUES ('delete', old.id, old.drive_file_id, old.section_heading, old.content);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS knowledge_chunks_au AFTER UPDATE ON knowledge_chunks BEGIN
+      INSERT INTO knowledge_chunks_fts (knowledge_chunks_fts, rowid, drive_file_id, section_heading, content)
+      VALUES ('delete', old.id, old.drive_file_id, old.section_heading, old.content);
+      INSERT INTO knowledge_chunks_fts (rowid, drive_file_id, section_heading, content)
+      VALUES (new.id, new.drive_file_id, new.section_heading, new.content);
+    END;
+
+    CREATE TABLE IF NOT EXISTS knowledge_sync_status (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      last_sync_at TEXT DEFAULT NULL,
+      status TEXT DEFAULT 'never',
+      summary_json TEXT DEFAULT '{}',
+      error_message TEXT DEFAULT ''
+    );
+
     CREATE INDEX IF NOT EXISTS idx_threads_user_deleted ON threads(user_id, is_deleted);
     CREATE INDEX IF NOT EXISTS idx_messages_thread_id ON messages(thread_id, id);
     CREATE INDEX IF NOT EXISTS idx_messages_user_id ON messages(user_id, id);
     CREATE INDEX IF NOT EXISTS idx_user_awards_user ON user_awards(user_id, id);
     CREATE INDEX IF NOT EXISTS idx_turn_logs_user_created ON turn_logs(user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_action_rate_logs_lookup ON action_rate_logs(user_id, action, created_at);
+    CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_doc ON knowledge_chunks(drive_file_id, chunk_index);
+    CREATE INDEX IF NOT EXISTS idx_knowledge_docs_stage ON knowledge_documents(min_stage_rank, category);
   `);
+
+  const settingsCols = dbInstance.prepare(`PRAGMA table_info(user_settings)`).all();
+  if (!settingsCols.some(col => col.name === 'masonic_stage')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN masonic_stage TEXT DEFAULT 'public'`);
+  }
 
   console.log('[DATABASE] GLNZ Freemason Mentor SQLite database connected. FTS5 indexes verified.');
   return dbInstance;
@@ -571,29 +684,36 @@ export async function searchGlobalProfileRAG(userId, queryOrKeywords, limit = 5)
 // =========================================================================
 
 export async function getUserSettings(userId) {
-  if (!userId) return { ...DEFAULT_MENTOR_SLIDERS };
+  if (!userId) return { ...DEFAULT_MENTOR_SLIDERS, masonic_stage: 'public' };
   const db = getDb();
-  const row = db.prepare(`SELECT slider_length, slider_prose, slider_depth, slider_tone, updated_at FROM user_settings WHERE user_id = ?`).get(String(userId));
-  if (!row) return { ...DEFAULT_MENTOR_SLIDERS, updated_at: null };
+  const row = db.prepare(`SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage, updated_at FROM user_settings WHERE user_id = ?`).get(String(userId));
+  if (!row) return { ...DEFAULT_MENTOR_SLIDERS, masonic_stage: 'public', updated_at: null };
   return {
     ...normalizeMentorSliders(row),
+    masonic_stage: normalizeMasonicStage(row.masonic_stage),
     updated_at: row.updated_at || null
   };
 }
 
-export async function updateUserSettings(userId, rawSliders) {
+export async function updateUserSettings(userId, rawSettings) {
   if (!userId) throw new Error('userId is required to update settings.');
   const db = getDb();
-  const normalized = normalizeMentorSliders(rawSliders);
+  const normalized = normalizeMentorSliders(rawSettings);
+  const existing = db.prepare(`SELECT masonic_stage FROM user_settings WHERE user_id = ?`).get(String(userId));
+  const nextStage =
+    rawSettings && Object.prototype.hasOwnProperty.call(rawSettings, 'masonic_stage') && rawSettings.masonic_stage !== undefined
+      ? normalizeMasonicStage(rawSettings.masonic_stage)
+      : normalizeMasonicStage(existing?.masonic_stage);
   const nowIso = new Date().toISOString();
   db.prepare(
-    `INSERT INTO user_settings (user_id, slider_length, slider_prose, slider_depth, slider_tone, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO user_settings (user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        slider_length = excluded.slider_length,
        slider_prose = excluded.slider_prose,
        slider_depth = excluded.slider_depth,
        slider_tone = excluded.slider_tone,
+       masonic_stage = excluded.masonic_stage,
        updated_at = excluded.updated_at`
   ).run(
     String(userId),
@@ -601,9 +721,10 @@ export async function updateUserSettings(userId, rawSliders) {
     normalized.slider_prose,
     normalized.slider_depth,
     normalized.slider_tone,
+    nextStage,
     nowIso
   );
-  return { ...normalized, updated_at: nowIso };
+  return { ...normalized, masonic_stage: nextStage, updated_at: nowIso };
 }
 
 // =========================================================================
@@ -861,13 +982,22 @@ function extractMessageDisplayText(role, rawContent) {
 }
 
 /**
- * Cross-thread FTS5 search across ALL non-deleted threads belonging to a user.
- * Excludes only the most recent `excludeRecentInCurrentThread` messages in `currentThreadId`.
+ * FTS5 search across non-deleted threads belonging to a user.
+ * Supports explicit scope separation:
+ * - 'current': only earlier messages in `currentThreadId` (older than `beforeMessageId` or latest `excludeRecentInCurrentThread` user/model messages)
+ * - 'other': only messages in threads other than `currentThreadId`
+ * - 'all': all non-deleted threads, excluding only the recent window in `currentThreadId`
  */
 export async function searchUserMessagesFTS(
   userId,
   queryOrKeywords,
-  { limit = 6, currentThreadId = null, excludeRecentInCurrentThread = 16 } = {}
+  {
+    limit = 6,
+    scope = 'all',
+    currentThreadId = null,
+    excludeRecentInCurrentThread = 16,
+    beforeMessageId = null
+  } = {}
 ) {
   const db = getDb();
   const rawTerms = Array.isArray(queryOrKeywords)
@@ -882,48 +1012,124 @@ export async function searchUserMessagesFTS(
 
   if (terms.length === 0) return [];
 
+  const normalizedScope = scope === 'current' || scope === 'other' ? scope : 'all';
+  const parsedBeforeId =
+    Number.isInteger(Number(beforeMessageId)) && Number(beforeMessageId) > 0
+      ? Number(beforeMessageId)
+      : null;
+
+  if (normalizedScope === 'current' && !currentThreadId) return [];
+
   const safeLimit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, parseInt(limit, 10) || 6));
   const safeExclude = Math.max(0, Math.min(200, parseInt(excludeRecentInCurrentThread, 10) || 0));
   const ftsMatchQuery = terms.map(t => `"${t}"*`).join(' OR ');
 
-  let minExcludedId = Infinity;
-  if (currentThreadId && safeExclude > 0) {
-    const minRow = db.prepare(
-      `SELECT COALESCE(MIN(sub.id), 0) AS min_id
-       FROM (
-         SELECT id FROM messages WHERE thread_id = ? ORDER BY id DESC LIMIT ?
-       ) sub`
-    ).get(Number(currentThreadId), safeExclude);
-    minExcludedId = Number(minRow?.min_id || 0);
+  let minExcludedId = null;
+  if (normalizedScope !== 'other' && currentThreadId) {
+    if (parsedBeforeId !== null) {
+      minExcludedId = parsedBeforeId;
+    } else if (safeExclude > 0) {
+      const minRow = db.prepare(
+        `SELECT COUNT(*) AS cnt, COALESCE(MIN(sub.id), 0) AS min_id
+         FROM (
+           SELECT id FROM messages
+           WHERE thread_id = ? AND role IN ('user', 'model')
+           ORDER BY id DESC LIMIT ?
+         ) sub`
+      ).get(Number(currentThreadId), safeExclude);
+      if (Number(minRow?.cnt || 0) < safeExclude && normalizedScope === 'current') {
+        return [];
+      }
+      minExcludedId = Number(minRow?.min_id || 0);
+    }
   }
 
   try {
-    const rows = currentThreadId && safeExclude > 0
-      ? db.prepare(
-          `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
-           FROM messages_fts fts
-           JOIN messages m ON fts.rowid = m.id
-           JOIN threads t ON m.thread_id = t.id
-           WHERE fts.user_id = ?
-             AND COALESCE(t.is_deleted, 0) = 0
-             AND m.role IN ('user', 'model')
-             AND (m.thread_id != ? OR m.id < ?)
-             AND messages_fts MATCH ?
-           ORDER BY m.id DESC
-           LIMIT ?`
-        ).all(String(userId), Number(currentThreadId), minExcludedId, ftsMatchQuery, safeLimit)
-      : db.prepare(
-          `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
-           FROM messages_fts fts
-           JOIN messages m ON fts.rowid = m.id
-           JOIN threads t ON m.thread_id = t.id
-           WHERE fts.user_id = ?
-             AND COALESCE(t.is_deleted, 0) = 0
-             AND m.role IN ('user', 'model')
-             AND messages_fts MATCH ?
-           ORDER BY m.id DESC
-           LIMIT ?`
-        ).all(String(userId), ftsMatchQuery, safeLimit);
+    let rows;
+    if (normalizedScope === 'current') {
+      rows = minExcludedId !== null
+        ? db.prepare(
+            `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
+             FROM messages_fts fts
+             JOIN messages m ON fts.rowid = m.id
+             JOIN threads t ON m.thread_id = t.id
+             WHERE fts.user_id = ?
+               AND COALESCE(t.is_deleted, 0) = 0
+               AND m.role IN ('user', 'model')
+               AND m.thread_id = ?
+               AND m.id < ?
+               AND messages_fts MATCH ?
+             ORDER BY m.id DESC
+             LIMIT ?`
+          ).all(String(userId), Number(currentThreadId), minExcludedId, ftsMatchQuery, safeLimit)
+        : db.prepare(
+            `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
+             FROM messages_fts fts
+             JOIN messages m ON fts.rowid = m.id
+             JOIN threads t ON m.thread_id = t.id
+             WHERE fts.user_id = ?
+               AND COALESCE(t.is_deleted, 0) = 0
+               AND m.role IN ('user', 'model')
+               AND m.thread_id = ?
+               AND messages_fts MATCH ?
+             ORDER BY m.id DESC
+             LIMIT ?`
+          ).all(String(userId), Number(currentThreadId), ftsMatchQuery, safeLimit);
+    } else if (normalizedScope === 'other') {
+      rows = currentThreadId
+        ? db.prepare(
+            `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
+             FROM messages_fts fts
+             JOIN messages m ON fts.rowid = m.id
+             JOIN threads t ON m.thread_id = t.id
+             WHERE fts.user_id = ?
+               AND COALESCE(t.is_deleted, 0) = 0
+               AND m.role IN ('user', 'model')
+               AND m.thread_id != ?
+               AND messages_fts MATCH ?
+             ORDER BY m.id DESC
+             LIMIT ?`
+          ).all(String(userId), Number(currentThreadId), ftsMatchQuery, safeLimit)
+        : db.prepare(
+            `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
+             FROM messages_fts fts
+             JOIN messages m ON fts.rowid = m.id
+             JOIN threads t ON m.thread_id = t.id
+             WHERE fts.user_id = ?
+               AND COALESCE(t.is_deleted, 0) = 0
+               AND m.role IN ('user', 'model')
+               AND messages_fts MATCH ?
+             ORDER BY m.id DESC
+             LIMIT ?`
+          ).all(String(userId), ftsMatchQuery, safeLimit);
+    } else {
+      rows = currentThreadId && minExcludedId !== null
+        ? db.prepare(
+            `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
+             FROM messages_fts fts
+             JOIN messages m ON fts.rowid = m.id
+             JOIN threads t ON m.thread_id = t.id
+             WHERE fts.user_id = ?
+               AND COALESCE(t.is_deleted, 0) = 0
+               AND m.role IN ('user', 'model')
+               AND (m.thread_id != ? OR m.id < ?)
+               AND messages_fts MATCH ?
+             ORDER BY m.id DESC
+             LIMIT ?`
+          ).all(String(userId), Number(currentThreadId), minExcludedId, ftsMatchQuery, safeLimit)
+        : db.prepare(
+            `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
+             FROM messages_fts fts
+             JOIN messages m ON fts.rowid = m.id
+             JOIN threads t ON m.thread_id = t.id
+             WHERE fts.user_id = ?
+               AND COALESCE(t.is_deleted, 0) = 0
+               AND m.role IN ('user', 'model')
+               AND messages_fts MATCH ?
+             ORDER BY m.id DESC
+             LIMIT ?`
+          ).all(String(userId), ftsMatchQuery, safeLimit);
+    }
 
     return rows.map(row => ({
       id: row.id,
@@ -1228,4 +1434,216 @@ export async function getAdminUsageStats() {
   }
 
   return byUserId;
+}
+
+// =========================================================================
+// GLNZ KNOWLEDGE LIBRARY (GOOGLE DRIVE SYNC + HYBRID FTS5/VECTOR RAG)
+// =========================================================================
+
+export function getAllKnowledgeDocuments() {
+  const db = getDb();
+  return db.prepare(`SELECT * FROM knowledge_documents ORDER BY folder_path ASC, name ASC`).all();
+}
+
+export function upsertKnowledgeDocumentWithChunks(docMeta, chunks = []) {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  return runInImmediateTransaction(db, () => {
+    db.prepare(
+      `INSERT INTO knowledge_documents (
+        drive_file_id, name, folder_path, category, min_stage, min_stage_rank,
+        mime_type, modified_time, checksum, page_count, chunk_count, status, error_message, synced_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(drive_file_id) DO UPDATE SET
+        name = excluded.name,
+        folder_path = excluded.folder_path,
+        category = excluded.category,
+        min_stage = excluded.min_stage,
+        min_stage_rank = excluded.min_stage_rank,
+        mime_type = excluded.mime_type,
+        modified_time = excluded.modified_time,
+        checksum = excluded.checksum,
+        page_count = excluded.page_count,
+        chunk_count = excluded.chunk_count,
+        status = excluded.status,
+        error_message = excluded.error_message,
+        synced_at = excluded.synced_at`
+    ).run(
+      String(docMeta.driveFileId),
+      String(docMeta.name || ''),
+      String(docMeta.folderPath || ''),
+      String(docMeta.category || 'general'),
+      normalizeMasonicStage(docMeta.minStage),
+      Number.isFinite(Number(docMeta.minStageRank)) ? Number(docMeta.minStageRank) : getMasonicStageRank(docMeta.minStage),
+      String(docMeta.mimeType || ''),
+      String(docMeta.modifiedTime || ''),
+      String(docMeta.checksum || ''),
+      Number(docMeta.pageCount) || 0,
+      chunks.length,
+      String(docMeta.status || 'synced'),
+      String(docMeta.errorMessage || ''),
+      nowIso
+    );
+
+    db.prepare(`DELETE FROM knowledge_chunks WHERE drive_file_id = ?`).run(String(docMeta.driveFileId));
+
+    const insertChunk = db.prepare(
+      `INSERT INTO knowledge_chunks (
+        drive_file_id, chunk_index, page_start, page_end, section_heading, content, embedding
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    for (let i = 0; i < chunks.length; i++) {
+      const ch = chunks[i];
+      insertChunk.run(
+        String(docMeta.driveFileId),
+        i,
+        Number(ch.pageStart) || 1,
+        Number(ch.pageEnd) || Number(ch.pageStart) || 1,
+        String(ch.sectionHeading || ''),
+        String(ch.content || ''),
+        ch.embedding
+      );
+    }
+
+    return { driveFileId: String(docMeta.driveFileId), chunkCount: chunks.length };
+  });
+}
+
+export function updateKnowledgeDocumentMetadataOnly(driveFileId, meta) {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `UPDATE knowledge_documents
+     SET name = ?, folder_path = ?, category = ?, min_stage = ?, min_stage_rank = ?, modified_time = ?, synced_at = ?
+     WHERE drive_file_id = ?`
+  ).run(
+    String(meta.name || ''),
+    String(meta.folderPath || ''),
+    String(meta.category || 'general'),
+    normalizeMasonicStage(meta.minStage),
+    Number.isFinite(Number(meta.minStageRank)) ? Number(meta.minStageRank) : getMasonicStageRank(meta.minStage),
+    String(meta.modifiedTime || ''),
+    nowIso,
+    String(driveFileId)
+  );
+}
+
+export function deleteKnowledgeDocument(driveFileId) {
+  const db = getDb();
+  return db.prepare(`DELETE FROM knowledge_documents WHERE drive_file_id = ?`).run(String(driveFileId));
+}
+
+export function recordKnowledgeSyncStatus({ status = 'ok', summary = {}, errorMessage = '' } = {}) {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO knowledge_sync_status (id, last_sync_at, status, summary_json, error_message)
+     VALUES (1, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       last_sync_at = excluded.last_sync_at,
+       status = excluded.status,
+       summary_json = excluded.summary_json,
+       error_message = excluded.error_message`
+  ).run(nowIso, String(status), JSON.stringify(summary || {}), String(errorMessage || ''));
+  return getKnowledgeSyncStatus();
+}
+
+export function getKnowledgeSyncStatus() {
+  const db = getDb();
+  const row = db.prepare(`SELECT * FROM knowledge_sync_status WHERE id = 1`).get();
+  if (!row) {
+    return { lastSyncAt: null, status: 'never', summary: {}, errorMessage: '' };
+  }
+  let summary = {};
+  try { summary = JSON.parse(row.summary_json || '{}'); } catch {}
+  return {
+    lastSyncAt: row.last_sync_at || null,
+    status: row.status || 'never',
+    summary,
+    errorMessage: row.error_message || ''
+  };
+}
+
+export function searchKnowledgeChunksFTS(terms, { maxStageRank = 0, excludeCategories = [], limit = 20 } = {}) {
+  const db = getDb();
+  const cleanTerms = Array.from(new Set(
+    (Array.isArray(terms) ? terms : [])
+      .map(t => String(t || '').replace(/[^\w]/g, '').slice(0, 40))
+      .filter(Boolean)
+  )).slice(0, 12);
+  if (cleanTerms.length === 0) return [];
+
+  const safeLimit = Math.max(1, Math.min(50, Number(limit) || 20));
+  const ftsQuery = cleanTerms.map(t => (/^\d+$/.test(t) ? `"${t}"` : `"${t}"*`)).join(' OR ');
+  const excluded = Array.isArray(excludeCategories) ? excludeCategories.filter(Boolean) : [];
+  const params = [Number(maxStageRank) || 0];
+  let excludeSql = '';
+  if (excluded.length > 0) {
+    excludeSql = ` AND d.category NOT IN (${excluded.map(() => '?').join(', ')})`;
+    params.push(...excluded);
+  }
+  params.push(ftsQuery, safeLimit);
+
+  try {
+    return db.prepare(
+      `SELECT
+         c.id,
+         c.drive_file_id,
+         c.chunk_index,
+         c.page_start,
+         c.page_end,
+         c.section_heading,
+         c.content,
+         d.name AS doc_name,
+         d.folder_path,
+         d.category,
+         d.min_stage,
+         bm25(knowledge_chunks_fts) AS bm25_score
+       FROM knowledge_chunks_fts fts
+       JOIN knowledge_chunks c ON fts.rowid = c.id
+       JOIN knowledge_documents d ON c.drive_file_id = d.drive_file_id
+       WHERE d.status = 'synced'
+         AND d.min_stage_rank <= ?
+         ${excludeSql}
+         AND knowledge_chunks_fts MATCH ?
+       ORDER BY bm25_score ASC
+       LIMIT ?`
+    ).all(...params);
+  } catch (err) {
+    console.error('[KNOWLEDGE FTS ERROR]:', err);
+    return [];
+  }
+}
+
+export function getKnowledgeChunksForVectorSearch({ maxStageRank = 0, excludeCategories = [] } = {}) {
+  const db = getDb();
+  const excluded = Array.isArray(excludeCategories) ? excludeCategories.filter(Boolean) : [];
+  const params = [Number(maxStageRank) || 0];
+  let excludeSql = '';
+  if (excluded.length > 0) {
+    excludeSql = ` AND d.category NOT IN (${excluded.map(() => '?').join(', ')})`;
+    params.push(...excluded);
+  }
+
+  return db.prepare(
+    `SELECT
+       c.id,
+       c.drive_file_id,
+       c.chunk_index,
+       c.page_start,
+       c.page_end,
+       c.section_heading,
+       c.content,
+       c.embedding,
+       d.name AS doc_name,
+       d.folder_path,
+       d.category,
+       d.min_stage
+     FROM knowledge_chunks c
+     JOIN knowledge_documents d ON c.drive_file_id = d.drive_file_id
+     WHERE d.status = 'synced'
+       AND d.min_stage_rank <= ?
+       ${excludeSql}`
+  ).all(...params);
 }
