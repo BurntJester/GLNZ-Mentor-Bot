@@ -5,6 +5,16 @@ import { useState, useRef, useEffect } from 'react';
 import { api } from '../api';
 import MilestoneModal from './MilestoneModal';
 
+const STAGE_LABELS = {
+    public: 'Prospective / General',
+    ea: 'Entered Apprentice',
+    fc: 'Fellowcraft Mason',
+    mm: 'Master Mason',
+    mark: 'Mark Master Mason',
+    excellent: 'Excellent Master',
+    royal_arch: 'Royal Arch Mason'
+};
+
 function parseModelMessage(rawText) {
     try {
         const parsed = JSON.parse(rawText);
@@ -426,6 +436,9 @@ export default function MentorInterface({
                     >
                         Edit
                     </button>
+                </div>
+                <div className="text-[10px] text-neutral-400">
+                    Stage: <span className="text-amber-300 font-semibold">{STAGE_LABELS[settings?.masonic_stage] || 'Prospective / General'}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 text-[10px] text-neutral-400 font-mono">
                     <div>Length: <span className="text-neutral-200">{settings?.slider_length ?? 0}</span></div>

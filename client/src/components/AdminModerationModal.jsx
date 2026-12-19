@@ -26,11 +26,17 @@ export default function AdminModerationModal({ onClose }) {
     const [selectedIncident, setSelectedIncident] = useState(null);
     const [loading, setLoading] = useState(true);
     const [updatingUser, setUpdatingUser] = useState(false);
+    const [library, setLibrary] = useState(null);
+    const [syncingLibrary, setSyncingLibrary] = useState(false);
+    const [syncFeedback, setSyncFeedback] = useState(null);
 
     const loadData = async () => {
         setLoading(true);
         try {
-            const res = await api.getAdminModeration();
+            const [res, libRes] = await Promise.all([
+                api.getAdminModeration(),
+                api.getAdminLibrary().catch(() => null)
+            ]);
             if (res.success) {
                 setLogs(res.logs || []);
                 setBans(res.bans || []);
@@ -40,10 +46,52 @@ export default function AdminModerationModal({ onClose }) {
                     setSelectedIncident(res.logs[0]);
                 }
             }
+            if (libRes?.success) {
+                setLibrary(libRes);
+            }
         } catch (err) {
             console.error('Failed to load admin data:', err);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleSyncLibrary = async (force = false) => {
+        if (syncingLibrary) return;
+        if (force) {
+            const ok = window.confirm('Force re-index will re-download and re-embed every document in Google Drive. Continue?');
+            if (!ok) return;
+        }
+        setSyncingLibrary(true);
+        setSyncFeedback(null);
+        try {
+            const res = await api.syncAdminLibrary({ force });
+            if (res?.overview) {
+                setLibrary(res.overview);
+            }
+            const s = res?.summary || {};
+            const secs = typeof s.durationMs === 'number' ? `${(s.durationMs / 1000).toFixed(1)}s` : '';
+            const parts = [
+                `${s.added ?? 0} added`,
+                `${s.updated ?? 0} updated`,
+                `${s.moved ?? 0} moved`,
+                `${s.deleted ?? 0} deleted`,
+                `${s.skipped ?? 0} skipped`
+            ];
+            if (Array.isArray(s.errors) && s.errors.length > 0) {
+                parts.push(`${s.errors.length} error${s.errors.length === 1 ? '' : 's'}`);
+            }
+            setSyncFeedback({
+                ok: Boolean(res?.ok && (!Array.isArray(s.errors) || s.errors.length === 0)),
+                text: `Sync complete${secs ? ` (${secs})` : ''}: ${parts.join(', ')}.`
+            });
+        } catch (err) {
+            setSyncFeedback({
+                ok: false,
+                text: err.message || 'Failed to sync Google Drive library.'
+            });
+        } finally {
+            setSyncingLibrary(false);
         }
     };
 
@@ -164,6 +212,22 @@ export default function AdminModerationModal({ onClose }) {
                             activeTab === 'profiles' ? 'bg-amber-500/30 text-amber-200' : 'bg-neutral-800 text-neutral-400'
                         }`}>
                             {populatedGlobalCount}/10
+                        </span>
+                    </button>
+
+                    <button
+                        onClick={() => setActiveTab('library')}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 border ${
+                            activeTab === 'library'
+                                ? 'bg-emerald-950/60 border-emerald-500/60 text-white shadow-sm'
+                                : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/70'
+                        }`}
+                    >
+                        <span>Knowledge Library</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                            activeTab === 'library' ? 'bg-emerald-500/30 text-emerald-200' : 'bg-neutral-800 text-neutral-400'
+                        }`}>
+                            {library?.totalDocuments ?? 0}
                         </span>
                     </button>
                 </div>
@@ -452,6 +516,167 @@ export default function AdminModerationModal({ onClose }) {
                                                     </tr>
                                                 );
                                             })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+                ) : activeTab === 'library' ? (
+                <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-neutral-900">
+                    {/* Summary Strip */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 sm:p-5 border-b border-neutral-800 bg-neutral-950/40 shrink-0">
+                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Drive Connection</div>
+                            <div className={`text-sm font-black mt-1 ${library?.configured ? 'text-emerald-400' : 'text-amber-400'}`}>
+                                {library?.configured ? 'Connected' : 'Not Configured'}
+                            </div>
+                            <div className="text-[10px] text-neutral-500 mt-0.5">Auto-syncs daily at midnight NZ time</div>
+                        </div>
+                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Documents</div>
+                            <div className="text-xl font-black text-white mt-0.5">{library?.totalDocuments ?? 0}</div>
+                        </div>
+                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Indexed Chunks</div>
+                            <div className="text-xl font-black text-cyan-400 mt-0.5">{(library?.totalChunks ?? 0).toLocaleString()}</div>
+                        </div>
+                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Last Sync</div>
+                            <div className="flex items-center gap-2 mt-1">
+                                <span className="text-sm font-bold text-neutral-100">
+                                    {formatRelativeTime(library?.syncStatus?.lastSyncAt)}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase border ${
+                                    library?.syncStatus?.status === 'ok'
+                                        ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                        : library?.syncStatus?.status === 'partial'
+                                        ? 'bg-amber-950/60 text-amber-300 border-amber-500/40'
+                                        : library?.syncStatus?.status === 'error'
+                                        ? 'bg-red-950/60 text-red-300 border-red-500/40'
+                                        : 'bg-neutral-800 text-neutral-400 border-neutral-700'
+                                }`}>
+                                    {library?.syncStatus?.status || 'never'}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Action Toolbar */}
+                    <div className="px-4 sm:px-5 py-3 border-b border-neutral-800 bg-neutral-950/25 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                        <div className="text-xs text-neutral-400">
+                            Syncs PDFs, Google Docs &amp; text files from your shared <strong className="text-neutral-200">GLNZ Mentor Library</strong> Drive folder.
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={() => handleSyncLibrary(false)}
+                                disabled={syncingLibrary || Boolean(library?.syncing) || !library?.configured}
+                                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            >
+                                {syncingLibrary || library?.syncing ? 'Syncing...' : 'Sync Library Now'}
+                            </button>
+                            <button
+                                onClick={() => handleSyncLibrary(true)}
+                                disabled={syncingLibrary || Boolean(library?.syncing) || !library?.configured}
+                                className="px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            >
+                                Force Re-Index All
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Feedback & Errors */}
+                    {(syncFeedback || library?.syncStatus?.errorMessage) && (
+                        <div className="px-4 sm:px-5 pt-3 space-y-2 shrink-0">
+                            {syncFeedback && (
+                                <div className={`p-3 rounded-xl border text-xs ${
+                                    syncFeedback.ok
+                                        ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                                        : 'bg-red-950/40 border-red-500/40 text-red-200'
+                                }`}>
+                                    {syncFeedback.text}
+                                </div>
+                            )}
+                            {library?.syncStatus?.errorMessage && (
+                                <div className="p-3 rounded-xl bg-red-950/35 border border-red-700/50 text-xs text-red-300">
+                                    <span className="font-bold uppercase tracking-wider mr-1.5">Last Sync Error:</span>
+                                    {library.syncStatus.errorMessage}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Documents Table */}
+                    <div className="flex-1 overflow-auto p-4 sm:p-5">
+                        {loading ? (
+                            <div className="h-full flex items-center justify-center text-xs text-neutral-500">
+                                Loading knowledge library status...
+                            </div>
+                        ) : !library?.documents?.length ? (
+                            <div className="h-full flex items-center justify-center text-xs text-neutral-500 italic text-center px-4">
+                                {library?.configured
+                                    ? 'No documents indexed yet. Click "Sync Library Now" to import files from Google Drive.'
+                                    : 'Google Drive sync is not configured on this server yet.'}
+                            </div>
+                        ) : (
+                            <div className="border border-neutral-800 rounded-xl overflow-hidden bg-neutral-950/60">
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse text-xs">
+                                        <thead>
+                                            <tr className="border-b border-neutral-800 bg-neutral-950 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                                                <th className="py-3 px-4">Document</th>
+                                                <th className="py-3 px-3">Category</th>
+                                                <th className="py-3 px-3">Min Stage</th>
+                                                <th className="py-3 px-3 text-right">Pages / Chunks</th>
+                                                <th className="py-3 px-3">Status</th>
+                                                <th className="py-3 px-4 text-right">Synced</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-neutral-800/70">
+                                            {library.documents.map(doc => (
+                                                <tr key={doc.drive_file_id} className="hover:bg-neutral-900/70 transition-colors">
+                                                    <td className="py-3 px-4">
+                                                        <div className="font-semibold text-neutral-100">{doc.name}</div>
+                                                        <div className="text-[10px] text-neutral-500 mt-0.5">
+                                                            {doc.folder_path || 'Root Folder'}
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-3 px-3 whitespace-nowrap">
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-sky-950/50 text-sky-300 border border-sky-500/35">
+                                                            {doc.category}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-3 px-3 whitespace-nowrap">
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-950/50 text-amber-300 border border-amber-500/35">
+                                                            {doc.min_stage}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-3 px-3 text-right font-mono text-neutral-200 whitespace-nowrap">
+                                                        {doc.page_count || 0} pp · {(doc.chunk_count || 0).toLocaleString()} chunks
+                                                    </td>
+                                                    <td className="py-3 px-3">
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                                                            doc.status === 'synced'
+                                                                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                                                : 'bg-red-950/60 text-red-300 border-red-500/40'
+                                                        }`}>
+                                                            {doc.status}
+                                                        </span>
+                                                        {doc.error_message && (
+                                                            <div className="text-[10px] text-red-400 mt-1 max-w-xs truncate" title={doc.error_message}>
+                                                                {doc.error_message}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td
+                                                        className="py-3 px-4 text-right whitespace-nowrap text-neutral-400"
+                                                        title={doc.synced_at ? new Date(doc.synced_at).toLocaleString() : ''}
+                                                    >
+                                                        {formatRelativeTime(doc.synced_at)}
+                                                    </td>
+                                                </tr>
+                                            ))}
                                         </tbody>
                                     </table>
                                 </div>

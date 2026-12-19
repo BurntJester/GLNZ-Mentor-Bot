@@ -34,6 +34,16 @@ const SLIDER_DEFS = [
     }
 ];
 
+const DEFAULT_MASONIC_STAGES = [
+    { key: 'public', label: 'Prospective / General', rank: 0 },
+    { key: 'ea', label: 'Entered Apprentice', rank: 1 },
+    { key: 'fc', label: 'Fellowcraft Mason', rank: 2 },
+    { key: 'mm', label: 'Master Mason', rank: 3 },
+    { key: 'mark', label: 'Mark Master Mason', rank: 4 },
+    { key: 'excellent', label: 'Excellent Master', rank: 5 },
+    { key: 'royal_arch', label: 'Royal Arch Mason', rank: 6 }
+];
+
 function extractModelReplyText(rawText) {
     try {
         const parsed = JSON.parse(rawText);
@@ -75,6 +85,8 @@ export default function GlobalProfileModal({
         slider_depth: 0,
         slider_tone: 0
     });
+    const [masonicStage, setMasonicStage] = useState('public');
+    const [masonicStages, setMasonicStages] = useState(DEFAULT_MASONIC_STAGES);
     const [savingSliders, setSavingSliders] = useState(false);
     const [sliderSavedMsg, setSliderSavedMsg] = useState('');
 
@@ -117,6 +129,10 @@ export default function GlobalProfileModal({
                         slider_depth: Number(threadsRes.settings.slider_depth) || 0,
                         slider_tone: Number(threadsRes.settings.slider_tone) || 0
                     });
+                    setMasonicStage(threadsRes.settings.masonic_stage || 'public');
+                }
+                if (Array.isArray(threadsRes.masonicStages) && threadsRes.masonicStages.length > 0) {
+                    setMasonicStages(threadsRes.masonicStages);
                 }
             }
             if (awardsRes?.success) {
@@ -203,8 +219,11 @@ export default function GlobalProfileModal({
         setSavingSliders(true);
         setSliderSavedMsg('');
         try {
-            const res = await api.updateSettings(sliders);
+            const res = await api.updateSettings({ ...sliders, masonic_stage: masonicStage });
             if (res?.success) {
+                if (res.settings?.masonic_stage) {
+                    setMasonicStage(res.settings.masonic_stage);
+                }
                 setSliderSavedMsg('Saved! These preferences now apply across all conversation threads.');
                 if (onSettingsSaved) onSettingsSaved(res.settings);
                 setTimeout(() => setSliderSavedMsg(''), 4000);
@@ -318,13 +337,41 @@ export default function GlobalProfileModal({
         );
     };
 
-    const renderStyleTab = () => (
+    const renderStyleTab = () => {
+        const activeStageObj = masonicStages.find(s => s.key === masonicStage) || masonicStages[0];
+        return (
         <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
             <div className={onClose ? 'md:pr-10' : ''}>
-                <h3 className="text-lg md:text-2xl font-bold text-neutral-100">Central Mentor Style</h3>
+                <h3 className="text-lg md:text-2xl font-bold text-neutral-100">Central Mentor Style &amp; Stage</h3>
                 <p className="text-xs text-neutral-400 mt-1">
-                    Configure how your Mentor communicates. These preferences are stored centrally and apply across <strong className="text-neutral-200">every conversation thread</strong>.
+                    Configure your Masonic stage and how your Mentor communicates. These preferences are stored centrally and apply across <strong className="text-neutral-200">every conversation thread</strong>.
                 </p>
+            </div>
+
+            <div className="bg-neutral-950 border border-amber-500/35 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div className="text-xs font-bold uppercase tracking-wider text-amber-400">My Masonic Stage</div>
+                        <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">
+                            Select your current stage so your Mentor draws from the appropriate GLNZ reference folders (cumulative — higher stages include earlier ones, plus public Constitution &amp; Regulations). Only GLNZ-approved non-secret materials are stored.
+                        </p>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-950/60 border border-amber-500/40 px-2.5 py-1 rounded-full shrink-0">
+                        {activeStageObj?.label || 'Prospective / General'}
+                    </span>
+                </div>
+
+                <select
+                    value={masonicStage}
+                    onChange={(e) => setMasonicStage(e.target.value)}
+                    className="w-full sm:w-auto sm:min-w-[280px] bg-neutral-900 border border-neutral-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 outline-none cursor-pointer"
+                >
+                    {masonicStages.map(stage => (
+                        <option key={stage.key} value={stage.key}>
+                            {stage.label}
+                        </option>
+                    ))}
+                </select>
             </div>
 
             <div className="space-y-4">
@@ -379,12 +426,13 @@ export default function GlobalProfileModal({
                         disabled={savingSliders}
                         className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider shadow-[0_0_15px_rgba(2,132,199,0.28)] cursor-pointer disabled:opacity-50"
                     >
-                        {savingSliders ? 'Saving...' : 'Save Mentor Style'}
+                        {savingSliders ? 'Saving...' : 'Save Style & Stage'}
                     </button>
                 </div>
             </div>
         </div>
-    );
+        );
+    };
 
     const renderAwardsTab = () => (
         <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">

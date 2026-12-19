@@ -195,6 +195,20 @@ export const api = {
         return handleResponse(res, 'Failed to update user ban status');
     },
 
+    async getAdminLibrary() {
+        const res = await authFetch(`${API_BASE}/admin/library`);
+        return handleResponse(res, 'Failed to fetch GLNZ knowledge library status');
+    },
+
+    async syncAdminLibrary({ force = false } = {}) {
+        const res = await authFetch(`${API_BASE}/admin/library/sync`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ force: Boolean(force) })
+        });
+        return handleResponse(res, 'Failed to sync GLNZ knowledge library');
+    },
+
     async getBillingStatus() {
         const res = await authFetch(`${API_BASE}/billing/status`);
         return handleResponse(res, 'Failed to load subscription & quota status');
