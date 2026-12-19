@@ -1,0 +1,23 @@
+# Environment variables (NEVER commit secrets!)
+.env
+.env.*
+client/.env
+client/.env.*
+
+# Dependencies
+node_modules/
+client/node_modules/
+
+# Build output
+client/dist/
+
+# Local SQLite database files
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

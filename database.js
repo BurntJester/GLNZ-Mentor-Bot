@@ -1,0 +1,1231 @@
+// SQLite database layer for GLNZ Freemason Mentor (uses built-in node:sqlite).
+// Architecture highlights:
+// - global_profiles: 10-category cross-thread User Profile (shared across all threads)
+// - user_settings: Central Mentor Style Sliders (shared across all threads)
+// - user_milestone_state & user_awards: User-wide Brethren Awards / Milestones system
+// - threads & messages (+ messages_fts FTS5): Multi-thread conversations with cross-thread memory search
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { GLOBAL_PROFILE_CATEGORIES } from './schema.js';
+import { DEFAULT_MENTOR_SLIDERS, normalizeMentorSliders } from './mentor_sliders.js';
+
+let dbInstance = null;
+
+function runInImmediateTransaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn(db);
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {}
+    throw err;
+  }
+}
+
+function parseSqliteTimestampMs(ts) {
+  if (!ts) return null;
+  if (typeof ts === 'number' && Number.isFinite(ts)) return ts;
+  const raw = String(ts).trim();
+  if (!raw) return null;
+  const normalized = raw.includes('T')
+    ? (raw.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(raw) ? raw : `${raw}Z`)
+    : `${raw.replace(' ', 'T')}Z`;
+  const parsed = Date.parse(normalized);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+export function getDb() {
+  if (dbInstance) return dbInstance;
+
+  const dbPath = process.env.DATABASE_PATH || './mentor.db';
+  const dbDir = path.dirname(dbPath);
+  if (dbDir && dbDir !== '.' && !fs.existsSync(dbDir)) {
+    fs.mkdirSync(dbDir, { recursive: true });
+  }
+
+  dbInstance = new DatabaseSync(dbPath);
+  dbInstance.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA synchronous = NORMAL;
+  `);
+
+  dbInstance.exec(`
+    CREATE TABLE IF NOT EXISTS global_profiles (
+      user_id TEXT PRIMARY KEY,
+      profile_text TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS user_settings (
+      user_id TEXT PRIMARY KEY,
+      slider_length INTEGER DEFAULT 0,
+      slider_prose INTEGER DEFAULT 0,
+      slider_depth INTEGER DEFAULT 0,
+      slider_tone INTEGER DEFAULT 0,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS user_milestone_state (
+      user_id TEXT PRIMARY KEY,
+      total_turns INTEGER DEFAULT 0,
+      pending_milestone TEXT DEFAULT NULL,
+      last_minor_milestone_turn INTEGER DEFAULT 0,
+      last_major_milestone_turn INTEGER DEFAULT 0,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS user_awards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      thread_id INTEGER DEFAULT NULL,
+      tier TEXT NOT NULL,
+      category TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      rationale TEXT DEFAULT '',
+      awarded_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS threads (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      title TEXT DEFAULT 'New Conversation',
+      notes TEXT DEFAULT '',
+      turn_count INTEGER DEFAULT 0,
+      is_deleted INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      thread_id INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+      thread_id UNINDEXED,
+      user_id UNINDEXED,
+      role UNINDEXED,
+      content,
+      content='messages',
+      content_rowid='id'
+    );
+
+    CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
+      INSERT INTO messages_fts (rowid, thread_id, user_id, role, content)
+      VALUES (new.id, new.thread_id, new.user_id, new.role, new.content);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
+      INSERT INTO messages_fts (messages_fts, rowid, thread_id, user_id, role, content)
+      VALUES ('delete', old.id, old.thread_id, old.user_id, old.role, old.content);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE ON messages BEGIN
+      INSERT INTO messages_fts (messages_fts, rowid, thread_id, user_id, role, content)
+      VALUES ('delete', old.id, old.thread_id, old.user_id, old.role, old.content);
+      INSERT INTO messages_fts (rowid, thread_id, user_id, role, content)
+      VALUES (new.id, new.thread_id, new.user_id, new.role, new.content);
+    END;
+
+    CREATE TABLE IF NOT EXISTS turn_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT,
+      created_at INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS user_agreements (
+      user_id TEXT PRIMARY KEY,
+      tos_version TEXT NOT NULL,
+      accepted_at TEXT NOT NULL,
+      user_agent TEXT DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS moderation_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT,
+      user_email TEXT DEFAULT '',
+      thread_id INTEGER,
+      action_taken TEXT,
+      triggered_category TEXT,
+      scores_json TEXT DEFAULT '{}',
+      scene_context TEXT DEFAULT '',
+      offending_prompt TEXT DEFAULT '',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS user_bans (
+      user_id TEXT PRIMARY KEY,
+      user_email TEXT DEFAULT '',
+      status TEXT NOT NULL,
+      reason TEXT DEFAULT '',
+      incident_id INTEGER,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS user_subscriptions (
+      user_id TEXT PRIMARY KEY,
+      polar_customer_id TEXT DEFAULT '',
+      polar_subscription_id TEXT DEFAULT '',
+      polar_product_id TEXT DEFAULT '',
+      tier TEXT NOT NULL DEFAULT 'free',
+      billing_interval TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'none',
+      current_period_end TEXT DEFAULT NULL,
+      cancel_at_period_end INTEGER DEFAULT 0,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS action_rate_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_threads_user_deleted ON threads(user_id, is_deleted);
+    CREATE INDEX IF NOT EXISTS idx_messages_thread_id ON messages(thread_id, id);
+    CREATE INDEX IF NOT EXISTS idx_messages_user_id ON messages(user_id, id);
+    CREATE INDEX IF NOT EXISTS idx_user_awards_user ON user_awards(user_id, id);
+    CREATE INDEX IF NOT EXISTS idx_turn_logs_user_created ON turn_logs(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_action_rate_logs_lookup ON action_rate_logs(user_id, action, created_at);
+  `);
+
+  console.log('[DATABASE] GLNZ Freemason Mentor SQLite database connected. FTS5 indexes verified.');
+  return dbInstance;
+}
+
+// =========================================================================
+// TERMS & CONDITIONS
+// =========================================================================
+
+export const CURRENT_TOS_VERSION = '1.0';
+
+export async function getTermsAcceptance(userId) {
+  if (!userId) {
+    return {
+      accepted: false,
+      version: CURRENT_TOS_VERSION,
+      acceptedAt: null,
+      previouslyAcceptedVersion: null,
+      needsReacceptance: false
+    };
+  }
+  const db = getDb();
+  const row = db.prepare(`SELECT tos_version, accepted_at FROM user_agreements WHERE user_id = ?`).get(userId);
+  const accepted = Boolean(row && row.tos_version === CURRENT_TOS_VERSION);
+  const previouslyAcceptedVersion = row?.tos_version || null;
+  const needsReacceptance = Boolean(row && row.tos_version !== CURRENT_TOS_VERSION);
+  return {
+    accepted,
+    version: CURRENT_TOS_VERSION,
+    acceptedAt: row ? row.accepted_at : null,
+    previouslyAcceptedVersion,
+    needsReacceptance
+  };
+}
+
+export async function recordTermsAcceptance(userId, userAgent = '') {
+  if (!userId) throw new Error('userId is required to record Terms acceptance.');
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO user_agreements (user_id, tos_version, accepted_at, user_agent)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       tos_version = excluded.tos_version,
+       accepted_at = excluded.accepted_at,
+       user_agent = excluded.user_agent`
+  ).run(userId, CURRENT_TOS_VERSION, nowIso, String(userAgent || '').slice(0, 500));
+  return {
+    accepted: true,
+    version: CURRENT_TOS_VERSION,
+    acceptedAt: nowIso,
+    previouslyAcceptedVersion: null,
+    needsReacceptance: false
+  };
+}
+
+// =========================================================================
+// USER BANS & MODERATION LOGS
+// =========================================================================
+
+export async function getUserBanStatus(userId) {
+  if (!userId) return null;
+  const db = getDb();
+  const row = db.prepare(`SELECT * FROM user_bans WHERE user_id = ?`).get(userId);
+  if (!row || (row.status !== 'temp_banned' && row.status !== 'perm_banned')) {
+    return null;
+  }
+  return row;
+}
+
+export async function setUserBanStatus(userId, userEmail = '', status = 'temp_banned', reason = '', incidentId = null) {
+  if (!userId) throw new Error('userId is required to update ban status.');
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO user_bans (user_id, user_email, status, reason, incident_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       user_email = CASE WHEN excluded.user_email != '' THEN excluded.user_email ELSE user_bans.user_email END,
+       status = excluded.status,
+       reason = excluded.reason,
+       incident_id = COALESCE(excluded.incident_id, user_bans.incident_id),
+       updated_at = excluded.updated_at`
+  ).run(userId, String(userEmail || ''), status, String(reason || ''), incidentId, nowIso, nowIso);
+  return getUserBanStatus(userId);
+}
+
+export async function getAllUserBans() {
+  const db = getDb();
+  return db.prepare(`SELECT * FROM user_bans ORDER BY updated_at DESC`).all();
+}
+
+export async function createModerationLog({
+  userId,
+  userEmail = '',
+  threadId = null,
+  actionTaken,
+  triggeredCategory,
+  scores = {},
+  sceneContext = '',
+  offendingPrompt = ''
+}) {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  const res = db.prepare(
+    `INSERT INTO moderation_logs (
+      user_id, user_email, thread_id, action_taken, triggered_category, scores_json, scene_context, offending_prompt, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    String(userId || ''),
+    String(userEmail || ''),
+    threadId ? Number(threadId) : null,
+    String(actionTaken || ''),
+    String(triggeredCategory || ''),
+    JSON.stringify(scores || {}),
+    String(sceneContext || ''),
+    String(offendingPrompt || ''),
+    nowIso
+  );
+  return {
+    id: Number(res.lastInsertRowid),
+    createdAt: nowIso
+  };
+}
+
+export async function getModerationLogs(limit = 50) {
+  const db = getDb();
+  const rows = db.prepare(`SELECT * FROM moderation_logs ORDER BY id DESC LIMIT ?`).all(Number(limit) || 50);
+  return rows.map(r => {
+    let parsedScores = {};
+    try { parsedScores = JSON.parse(r.scores_json || '{}'); } catch {}
+    return { ...r, scores: parsedScores };
+  });
+}
+
+export async function getModerationLogById(incidentId) {
+  const db = getDb();
+  const row = db.prepare(`SELECT * FROM moderation_logs WHERE id = ?`).get(Number(incidentId));
+  if (!row) return null;
+  let parsedScores = {};
+  try { parsedScores = JSON.parse(row.scores_json || '{}'); } catch {}
+  return { ...row, scores: parsedScores };
+}
+
+// =========================================================================
+// SUBSCRIPTIONS (POLAR.SH)
+// =========================================================================
+
+export async function getUserSubscription(userId) {
+  if (!userId) return null;
+  const db = getDb();
+  return db.prepare(`SELECT * FROM user_subscriptions WHERE user_id = ?`).get(String(userId)) || null;
+}
+
+export async function getUserSubscriptionByPolarId({ polarCustomerId = '', polarSubscriptionId = '' } = {}) {
+  const db = getDb();
+  if (polarSubscriptionId) {
+    const bySub = db.prepare(`SELECT * FROM user_subscriptions WHERE polar_subscription_id = ?`).get(String(polarSubscriptionId));
+    if (bySub) return bySub;
+  }
+  if (polarCustomerId) {
+    const byCust = db.prepare(`SELECT * FROM user_subscriptions WHERE polar_customer_id = ?`).get(String(polarCustomerId));
+    if (byCust) return byCust;
+  }
+  return null;
+}
+
+export async function upsertUserSubscription({
+  userId,
+  polarCustomerId = '',
+  polarSubscriptionId = '',
+  polarProductId = '',
+  tier = 'free',
+  billingInterval = '',
+  status = 'none',
+  currentPeriodEnd = null,
+  cancelAtPeriodEnd = false
+}) {
+  if (!userId) throw new Error('userId is required to upsert user subscription.');
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO user_subscriptions (
+      user_id, polar_customer_id, polar_subscription_id, polar_product_id,
+      tier, billing_interval, status, current_period_end, cancel_at_period_end, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      polar_customer_id = CASE WHEN excluded.polar_customer_id != '' THEN excluded.polar_customer_id ELSE user_subscriptions.polar_customer_id END,
+      polar_subscription_id = CASE WHEN excluded.polar_subscription_id != '' THEN excluded.polar_subscription_id ELSE user_subscriptions.polar_subscription_id END,
+      polar_product_id = CASE WHEN excluded.polar_product_id != '' THEN excluded.polar_product_id ELSE user_subscriptions.polar_product_id END,
+      tier = excluded.tier,
+      billing_interval = excluded.billing_interval,
+      status = excluded.status,
+      current_period_end = excluded.current_period_end,
+      cancel_at_period_end = excluded.cancel_at_period_end,
+      updated_at = excluded.updated_at`
+  ).run(
+    String(userId),
+    String(polarCustomerId || ''),
+    String(polarSubscriptionId || ''),
+    String(polarProductId || ''),
+    String(tier || 'free'),
+    String(billingInterval || ''),
+    String(status || 'none'),
+    currentPeriodEnd ? String(currentPeriodEnd) : null,
+    cancelAtPeriodEnd ? 1 : 0,
+    nowIso
+  );
+  return getUserSubscription(userId);
+}
+
+export async function getAllUserSubscriptions() {
+  const db = getDb();
+  return db.prepare(`SELECT * FROM user_subscriptions ORDER BY updated_at DESC`).all();
+}
+
+// =========================================================================
+// GLOBAL USER PROFILE (10-CATEGORY CROSS-THREAD MENTORING PROFILE)
+// =========================================================================
+
+function normalizeGlobalProfile(rawText) {
+  let parsed = null;
+  if (rawText && typeof rawText === 'string' && rawText.trim() !== '') {
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      parsed = null;
+    }
+  } else if (Array.isArray(rawText)) {
+    parsed = rawText;
+  }
+
+  const byId = new Map();
+  if (Array.isArray(parsed)) {
+    for (const entry of parsed) {
+      if (entry && typeof entry === 'object' && entry.id) {
+        byId.set(entry.id, entry);
+      }
+    }
+  }
+
+  return GLOBAL_PROFILE_CATEGORIES.map(preset => {
+    const existing = byId.get(preset.id);
+    const rawBullets = Array.isArray(existing?.bullets) ? existing.bullets : [];
+    const cleanBullets = rawBullets
+      .map(b => String(b || '').replace(/^[-*•]\s*/, '').trim())
+      .filter(Boolean)
+      .slice(0, 10);
+    const cleanSummary = String(existing?.summary || '')
+      .replace(/^[-*•]\s*/, '')
+      .trim();
+
+    return {
+      id: preset.id,
+      category: preset.category,
+      description: preset.description,
+      summary: cleanSummary,
+      bullets: cleanBullets
+    };
+  });
+}
+
+export async function getFullGlobalProfile(userId) {
+  const db = getDb();
+  const row = db.prepare(`SELECT profile_text FROM global_profiles WHERE user_id = ?`).get(userId);
+  return normalizeGlobalProfile(row ? row.profile_text : '');
+}
+
+export async function getGlobalProfile(userId) {
+  const fullProfile = await getFullGlobalProfile(userId);
+  const hasAnySummary = fullProfile.some(cat => cat.summary && cat.summary.trim() !== '');
+  if (!hasAnySummary) {
+    return 'No observations recorded yet.';
+  }
+
+  return fullProfile
+    .map((cat, idx) => {
+      const summaryText = cat.summary && cat.summary.trim() !== ''
+        ? cat.summary.trim()
+        : 'No observations recorded yet.';
+      return `- ${idx + 1}. ${cat.category}: ${summaryText}`;
+    })
+    .join('\n');
+}
+
+export async function updateGlobalProfileCategories(userId, categoryUpdates) {
+  if (!userId || !Array.isArray(categoryUpdates) || categoryUpdates.length === 0) return;
+
+  const db = getDb();
+  const currentProfile = await getFullGlobalProfile(userId);
+  const updatesById = new Map();
+
+  for (const upd of categoryUpdates) {
+    if (upd && upd.id) {
+      updatesById.set(upd.id, upd);
+    }
+  }
+
+  let didChange = false;
+  const mergedProfile = currentProfile.map(cat => {
+    const upd = updatesById.get(cat.id);
+    if (!upd) return cat;
+
+    const updatedBullets = Array.isArray(upd.bullets)
+      ? upd.bullets
+          .map(b => String(b || '').replace(/^[-*•]\s*/, '').trim())
+          .filter(Boolean)
+          .slice(0, 10)
+      : cat.bullets;
+
+    const updatedSummary = typeof upd.summary === 'string' && upd.summary.trim() !== ''
+      ? upd.summary.replace(/^[-*•]\s*/, '').trim()
+      : cat.summary;
+
+    didChange = true;
+    return {
+      ...cat,
+      summary: updatedSummary,
+      bullets: updatedBullets
+    };
+  });
+
+  if (!didChange) return;
+
+  const serialized = JSON.stringify(mergedProfile, null, 2);
+  db.prepare(
+    `INSERT INTO global_profiles (user_id, profile_text) VALUES (?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET profile_text = excluded.profile_text`
+  ).run(userId, serialized);
+}
+
+export async function searchGlobalProfileRAG(userId, queryOrKeywords, limit = 5) {
+  const fullProfile = await getFullGlobalProfile(userId);
+  const rawWords = Array.isArray(queryOrKeywords)
+    ? queryOrKeywords
+    : String(queryOrKeywords || '').split(/\s+/);
+  const cleanKeywords = rawWords
+    .map(w => String(w).replace(/[^\w]/g, '').toLowerCase())
+    .filter(w => w.length > 2);
+
+  if (cleanKeywords.length === 0) return [];
+
+  const matches = [];
+  for (const cat of fullProfile) {
+    for (const bullet of cat.bullets) {
+      const hay = `${cat.category} ${cat.description} ${bullet}`.toLowerCase();
+      let score = 0;
+      for (const kw of cleanKeywords) {
+        if (hay.includes(kw)) score += 2;
+      }
+      if (score > 0) {
+        matches.push({
+          categoryId: cat.id,
+          category: cat.category,
+          summary: cat.summary,
+          bullet,
+          score
+        });
+      }
+    }
+  }
+
+  matches.sort((a, b) => b.score - a.score);
+  return matches.slice(0, limit);
+}
+
+// =========================================================================
+// CENTRAL MENTOR STYLE SETTINGS (PER USER, APPLIES ACROSS ALL THREADS)
+// =========================================================================
+
+export async function getUserSettings(userId) {
+  if (!userId) return { ...DEFAULT_MENTOR_SLIDERS };
+  const db = getDb();
+  const row = db.prepare(`SELECT slider_length, slider_prose, slider_depth, slider_tone, updated_at FROM user_settings WHERE user_id = ?`).get(String(userId));
+  if (!row) return { ...DEFAULT_MENTOR_SLIDERS, updated_at: null };
+  return {
+    ...normalizeMentorSliders(row),
+    updated_at: row.updated_at || null
+  };
+}
+
+export async function updateUserSettings(userId, rawSliders) {
+  if (!userId) throw new Error('userId is required to update settings.');
+  const db = getDb();
+  const normalized = normalizeMentorSliders(rawSliders);
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO user_settings (user_id, slider_length, slider_prose, slider_depth, slider_tone, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       slider_length = excluded.slider_length,
+       slider_prose = excluded.slider_prose,
+       slider_depth = excluded.slider_depth,
+       slider_tone = excluded.slider_tone,
+       updated_at = excluded.updated_at`
+  ).run(
+    String(userId),
+    normalized.slider_length,
+    normalized.slider_prose,
+    normalized.slider_depth,
+    normalized.slider_tone,
+    nowIso
+  );
+  return { ...normalized, updated_at: nowIso };
+}
+
+// =========================================================================
+// USER-WIDE AWARDS & MILESTONES
+// =========================================================================
+
+export async function getUserMilestoneState(userId) {
+  const db = getDb();
+  const row = db.prepare(`SELECT * FROM user_milestone_state WHERE user_id = ?`).get(String(userId));
+  if (!row) {
+    return {
+      user_id: String(userId),
+      total_turns: 0,
+      pending_milestone: null,
+      last_minor_milestone_turn: 0,
+      last_major_milestone_turn: 0,
+      updated_at: null
+    };
+  }
+  let pending = null;
+  if (row.pending_milestone) {
+    try { pending = JSON.parse(row.pending_milestone); } catch { pending = null; }
+  }
+  return {
+    ...row,
+    total_turns: Number(row.total_turns) || 0,
+    last_minor_milestone_turn: Number(row.last_minor_milestone_turn) || 0,
+    last_major_milestone_turn: Number(row.last_major_milestone_turn) || 0,
+    pending_milestone: pending
+  };
+}
+
+export async function setPendingUserMilestone(userId, milestoneObj, tier, totalTurns) {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  const col = tier === 'major' ? 'last_major_milestone_turn' : 'last_minor_milestone_turn';
+  const turns = Math.max(0, Number(totalTurns) || 0);
+  db.prepare(
+    `INSERT INTO user_milestone_state (user_id, total_turns, pending_milestone, ${col}, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       pending_milestone = excluded.pending_milestone,
+       ${col} = excluded.${col},
+       updated_at = excluded.updated_at`
+  ).run(String(userId), turns, JSON.stringify(milestoneObj), turns, nowIso);
+}
+
+export async function clearPendingUserMilestone(userId) {
+  const db = getDb();
+  db.prepare(
+    `UPDATE user_milestone_state SET pending_milestone = NULL, updated_at = ? WHERE user_id = ?`
+  ).run(new Date().toISOString(), String(userId));
+}
+
+export async function getUserAwards(userId) {
+  const db = getDb();
+  return db.prepare(`SELECT * FROM user_awards WHERE user_id = ? ORDER BY id DESC`).all(String(userId));
+}
+
+export function resolvePendingMilestoneAtomic(userId, threadId, applyChoiceFn) {
+  const db = getDb();
+  return runInImmediateTransaction(db, () => {
+    const state = db.prepare(`SELECT * FROM user_milestone_state WHERE user_id = ?`).get(String(userId));
+    if (!state || !state.pending_milestone) {
+      return { ok: false, reason: 'NO_PENDING' };
+    }
+    let pending = null;
+    try { pending = JSON.parse(state.pending_milestone); } catch { pending = null; }
+    if (!pending) {
+      return { ok: false, reason: 'NO_PENDING' };
+    }
+
+    const result = applyChoiceFn(pending);
+    const nowIso = new Date().toISOString();
+    let createdAward = null;
+
+    if (result.accepted && result.award) {
+      const targetThreadId = threadId || pending.triggeredInThreadId || null;
+      const ins = db.prepare(
+        `INSERT INTO user_awards (user_id, thread_id, tier, category, title, description, rationale, awarded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        String(userId),
+        targetThreadId ? Number(targetThreadId) : null,
+        result.award.tier,
+        result.award.category,
+        result.award.title,
+        result.award.description,
+        result.award.rationale || '',
+        nowIso
+      );
+      createdAward = {
+        id: Number(ins.lastInsertRowid),
+        user_id: String(userId),
+        thread_id: targetThreadId ? Number(targetThreadId) : null,
+        ...result.award,
+        awarded_at: nowIso
+      };
+    }
+
+    db.prepare(
+      `UPDATE user_milestone_state SET pending_milestone = NULL, updated_at = ? WHERE user_id = ?`
+    ).run(nowIso, String(userId));
+
+    const logThreadId = threadId || pending.triggeredInThreadId || null;
+    if (logThreadId) {
+      const threadRow = db.prepare(`SELECT id FROM threads WHERE id = ? AND user_id = ? AND COALESCE(is_deleted, 0) = 0`).get(Number(logThreadId), String(userId));
+      if (threadRow) {
+        db.prepare(
+          `INSERT INTO messages (thread_id, user_id, role, content) VALUES (?, ?, 'milestone', ?)`
+        ).run(Number(logThreadId), String(userId), JSON.stringify([{ text: result.logText }]));
+      }
+    }
+
+    return {
+      ok: true,
+      accepted: result.accepted,
+      award: createdAward,
+      logText: result.logText
+    };
+  });
+}
+
+// =========================================================================
+// THREADS (CONVERSATIONS)
+// =========================================================================
+
+export async function createThreadWithLimit(userId, title = 'New Conversation', maxThreads = null) {
+  const db = getDb();
+  const cleanTitle = String(title || 'New Conversation').trim().slice(0, 120) || 'New Conversation';
+
+  return runInImmediateTransaction(db, () => {
+    if (typeof maxThreads === 'number') {
+      const row = db.prepare(
+        `SELECT COUNT(*) AS cnt FROM threads WHERE user_id = ? AND COALESCE(is_deleted, 0) = 0`
+      ).get(String(userId));
+      const count = Number(row?.cnt || 0);
+      if (count >= maxThreads) {
+        return {
+          ok: false,
+          code: 'THREAD_LIMIT',
+          count,
+          maxThreads
+        };
+      }
+    }
+
+    const res = db.prepare(
+      `INSERT INTO threads (user_id, title) VALUES (?, ?)`
+    ).run(String(userId), cleanTitle);
+    const id = Number(res.lastInsertRowid);
+    const thread = db.prepare(`SELECT * FROM threads WHERE id = ?`).get(id);
+    return { ok: true, thread };
+  });
+}
+
+export async function getThread(threadId) {
+  const db = getDb();
+  return db.prepare(`SELECT * FROM threads WHERE id = ?`).get(Number(threadId)) || null;
+}
+
+export async function getUserThreads(userId) {
+  const db = getDb();
+  return db.prepare(
+    `SELECT * FROM threads
+     WHERE user_id = ? AND COALESCE(is_deleted, 0) = 0
+     ORDER BY updated_at DESC, id DESC`
+  ).all(String(userId));
+}
+
+export async function updateThreadTitle(threadId, title) {
+  const db = getDb();
+  const clean = String(title || '').trim().slice(0, 120);
+  if (!clean) return;
+  db.prepare(`UPDATE threads SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(clean, Number(threadId));
+}
+
+export async function updateThreadNotes(threadId, notesText) {
+  const db = getDb();
+  db.prepare(`UPDATE threads SET notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(String(notesText ?? ''), Number(threadId));
+}
+
+export async function deleteThread(threadId) {
+  const db = getDb();
+  db.prepare(`UPDATE threads SET is_deleted = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(Number(threadId));
+}
+
+export async function incrementThreadAndUserTurns(threadId, userId) {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  return runInImmediateTransaction(db, () => {
+    db.prepare(`UPDATE threads SET turn_count = turn_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(Number(threadId));
+    db.prepare(
+      `INSERT INTO user_milestone_state (user_id, total_turns, updated_at)
+       VALUES (?, 1, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         total_turns = user_milestone_state.total_turns + 1,
+         updated_at = excluded.updated_at`
+    ).run(String(userId), nowIso);
+    const state = db.prepare(`SELECT total_turns FROM user_milestone_state WHERE user_id = ?`).get(String(userId));
+    return Number(state?.total_turns || 0);
+  });
+}
+
+// =========================================================================
+// MESSAGES & CROSS-THREAD MEMORY (FTS5)
+// =========================================================================
+
+export async function saveMessage(threadId, userId, role, contentObj) {
+  const db = getDb();
+  db.prepare(`INSERT INTO messages (thread_id, user_id, role, content) VALUES (?, ?, ?, ?)`).run(
+    Number(threadId),
+    String(userId),
+    String(role),
+    JSON.stringify(contentObj)
+  );
+  db.prepare(`UPDATE threads SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(Number(threadId));
+}
+
+export async function getMessages(threadId) {
+  const db = getDb();
+  const rows = db.prepare(
+    `SELECT id, role, content, timestamp FROM messages WHERE thread_id = ? ORDER BY id ASC`
+  ).all(Number(threadId));
+  return rows.map(row => {
+    let parts = [];
+    try { parts = JSON.parse(row.content); } catch { parts = [{ text: String(row.content || '') }]; }
+    return {
+      id: row.id,
+      role: row.role,
+      parts,
+      timestamp: row.timestamp
+    };
+  });
+}
+
+export const MAX_SEARCH_LIMIT = 20;
+export const MAX_FTS_KEYWORDS = 10;
+export const MAX_KEYWORD_CHARS = 40;
+
+function extractMessageDisplayText(role, rawContent) {
+  try {
+    const parts = JSON.parse(rawContent);
+    const rawText = parts?.[0]?.text || '';
+    if (role === 'model') {
+      try {
+        const parsed = JSON.parse(rawText);
+        if (parsed && typeof parsed.reply === 'string') return parsed.reply;
+      } catch {}
+    }
+    return rawText;
+  } catch {
+    return String(rawContent || '');
+  }
+}
+
+/**
+ * Cross-thread FTS5 search across ALL non-deleted threads belonging to a user.
+ * Excludes only the most recent `excludeRecentInCurrentThread` messages in `currentThreadId`.
+ */
+export async function searchUserMessagesFTS(
+  userId,
+  queryOrKeywords,
+  { limit = 6, currentThreadId = null, excludeRecentInCurrentThread = 16 } = {}
+) {
+  const db = getDb();
+  const rawTerms = Array.isArray(queryOrKeywords)
+    ? queryOrKeywords
+    : String(queryOrKeywords || '').split(/\s+OR\s+|\s+/i);
+
+  const terms = Array.from(new Set(
+    rawTerms
+      .map(w => String(w || '').replace(/[^\w]/g, '').slice(0, MAX_KEYWORD_CHARS))
+      .filter(w => w.length > 2)
+  )).slice(0, MAX_FTS_KEYWORDS);
+
+  if (terms.length === 0) return [];
+
+  const safeLimit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, parseInt(limit, 10) || 6));
+  const safeExclude = Math.max(0, Math.min(200, parseInt(excludeRecentInCurrentThread, 10) || 0));
+  const ftsMatchQuery = terms.map(t => `"${t}"*`).join(' OR ');
+
+  let minExcludedId = Infinity;
+  if (currentThreadId && safeExclude > 0) {
+    const minRow = db.prepare(
+      `SELECT COALESCE(MIN(sub.id), 0) AS min_id
+       FROM (
+         SELECT id FROM messages WHERE thread_id = ? ORDER BY id DESC LIMIT ?
+       ) sub`
+    ).get(Number(currentThreadId), safeExclude);
+    minExcludedId = Number(minRow?.min_id || 0);
+  }
+
+  try {
+    const rows = currentThreadId && safeExclude > 0
+      ? db.prepare(
+          `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
+           FROM messages_fts fts
+           JOIN messages m ON fts.rowid = m.id
+           JOIN threads t ON m.thread_id = t.id
+           WHERE fts.user_id = ?
+             AND COALESCE(t.is_deleted, 0) = 0
+             AND m.role IN ('user', 'model')
+             AND (m.thread_id != ? OR m.id < ?)
+             AND messages_fts MATCH ?
+           ORDER BY m.id DESC
+           LIMIT ?`
+        ).all(String(userId), Number(currentThreadId), minExcludedId, ftsMatchQuery, safeLimit)
+      : db.prepare(
+          `SELECT m.id, m.thread_id, t.title AS thread_title, m.role, m.content, m.timestamp
+           FROM messages_fts fts
+           JOIN messages m ON fts.rowid = m.id
+           JOIN threads t ON m.thread_id = t.id
+           WHERE fts.user_id = ?
+             AND COALESCE(t.is_deleted, 0) = 0
+             AND m.role IN ('user', 'model')
+             AND messages_fts MATCH ?
+           ORDER BY m.id DESC
+           LIMIT ?`
+        ).all(String(userId), ftsMatchQuery, safeLimit);
+
+    return rows.map(row => ({
+      id: row.id,
+      threadId: row.thread_id,
+      threadTitle: row.thread_title || 'Conversation',
+      role: row.role,
+      text: extractMessageDisplayText(row.role, row.content).slice(0, 700),
+      timestamp: row.timestamp
+    }));
+  } catch (e) {
+    console.error('[CROSS-THREAD FTS ERROR]:', e);
+    return [];
+  }
+}
+
+/**
+ * Retrieves brief recent excerpts from the user's other active threads so the Mentor
+ * maintains continuity across threads even without keyword overlap.
+ */
+export async function getRecentCrossThreadContext(userId, excludeThreadId = null, limit = 4) {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(10, Number(limit) || 4));
+  const otherThreads = excludeThreadId
+    ? db.prepare(
+        `SELECT id, title, updated_at FROM threads
+         WHERE user_id = ? AND id != ? AND COALESCE(is_deleted, 0) = 0 AND turn_count > 0
+         ORDER BY updated_at DESC LIMIT ?`
+      ).all(String(userId), Number(excludeThreadId), safeLimit)
+    : db.prepare(
+        `SELECT id, title, updated_at FROM threads
+         WHERE user_id = ? AND COALESCE(is_deleted, 0) = 0 AND turn_count > 0
+         ORDER BY updated_at DESC LIMIT ?`
+      ).all(String(userId), safeLimit);
+
+  const snippets = [];
+  for (const th of otherThreads) {
+    const msgs = db.prepare(
+      `SELECT role, content FROM messages
+       WHERE thread_id = ? AND role IN ('user', 'model')
+       ORDER BY id DESC LIMIT 2`
+    ).all(th.id).reverse();
+    if (msgs.length === 0) continue;
+    const formatted = msgs
+      .map(m => `${m.role === 'user' ? 'Brother' : 'Mentor'}: ${extractMessageDisplayText(m.role, m.content).replace(/\s+/g, ' ').trim().slice(0, 260)}`)
+      .join(' | ');
+    snippets.push({
+      threadId: th.id,
+      threadTitle: th.title || 'Conversation',
+      updatedAt: th.updated_at,
+      excerpt: formatted
+    });
+  }
+  return snippets;
+}
+
+// =========================================================================
+// RATE LIMITS & ATOMIC QUOTA COMMIT
+// =========================================================================
+
+export function getUtcHourWindow(now = Date.now()) {
+  const startMs = Math.floor(now / 3_600_000) * 3_600_000;
+  return { startMs, resetAt: startMs + 3_600_000 };
+}
+
+export function getUtcWeekWindow(now = Date.now()) {
+  const d = new Date(now);
+  const daysSinceMonday = (d.getUTCDay() + 6) % 7;
+  const startMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - daysSinceMonday, 0, 0, 0, 0);
+  return { startMs, resetAt: startMs + 7 * 86_400_000 };
+}
+
+function normalizeRateLimitsInput(limitsOrMaxHour) {
+  if (typeof limitsOrMaxHour === 'number') {
+    return { maxPerHour: limitsOrMaxHour, maxPerWeek: null };
+  }
+  if (!limitsOrMaxHour || typeof limitsOrMaxHour !== 'object') {
+    return { maxPerHour: null, maxPerWeek: null };
+  }
+  return {
+    maxPerHour: typeof limitsOrMaxHour.maxPerHour === 'number' ? limitsOrMaxHour.maxPerHour : null,
+    maxPerWeek: typeof limitsOrMaxHour.maxPerWeek === 'number' ? limitsOrMaxHour.maxPerWeek : null
+  };
+}
+
+function queryTurnRateLimitStatus(db, userId, limitsOrMaxHour = 15, now = Date.now()) {
+  const { maxPerHour, maxPerWeek } = normalizeRateLimitsInput(limitsOrMaxHour);
+  const hourWin = getUtcHourWindow(now);
+  const weekWin = getUtcWeekWindow(now);
+
+  let hourly = null;
+  if (typeof maxPerHour === 'number') {
+    const row = db.prepare(`SELECT COUNT(*) AS cnt FROM turn_logs WHERE user_id = ? AND created_at >= ?`).get(String(userId), hourWin.startMs);
+    const used = Number(row?.cnt || 0);
+    hourly = {
+      used,
+      max: maxPerHour,
+      remaining: Math.max(0, maxPerHour - used),
+      resetAt: hourWin.resetAt
+    };
+  }
+
+  let weekly = null;
+  if (typeof maxPerWeek === 'number') {
+    const row = db.prepare(`SELECT COUNT(*) AS cnt FROM turn_logs WHERE user_id = ? AND created_at >= ?`).get(String(userId), weekWin.startMs);
+    const used = Number(row?.cnt || 0);
+    weekly = {
+      used,
+      max: maxPerWeek,
+      remaining: Math.max(0, maxPerWeek - used),
+      resetAt: weekWin.resetAt
+    };
+  }
+
+  return {
+    serverNow: now,
+    max: hourly ? hourly.max : (weekly ? weekly.max : 0),
+    used: hourly ? hourly.used : (weekly ? weekly.used : 0),
+    remaining: Math.min(
+      hourly ? hourly.remaining : Infinity,
+      weekly ? weekly.remaining : Infinity
+    ),
+    resetAt: hourly ? hourly.resetAt : (weekly ? weekly.resetAt : hourWin.resetAt),
+    hourly,
+    weekly
+  };
+}
+
+export function getTurnRateLimitStatus(userId, limitsOrMaxHour = 15, now = Date.now()) {
+  const db = getDb();
+  return queryTurnRateLimitStatus(db, userId, limitsOrMaxHour, now);
+}
+
+export function checkAndRecordActionRateLimit(userId, action, { maxRequests = 20, windowMs = 15 * 60_000, now = Date.now() } = {}) {
+  const db = getDb();
+  return runInImmediateTransaction(db, () => {
+    const cutoff = now - windowMs;
+    db.prepare(`DELETE FROM action_rate_logs WHERE created_at < ?`).run(now - 24 * 3_600_000);
+    const row = db.prepare(
+      `SELECT COUNT(*) AS cnt, MIN(created_at) AS oldest FROM action_rate_logs WHERE user_id = ? AND action = ? AND created_at >= ?`
+    ).get(String(userId), String(action), cutoff);
+    const cnt = Number(row?.cnt || 0);
+    if (cnt >= maxRequests) {
+      const oldest = Number(row?.oldest || now);
+      const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+      return { allowed: false, retryAfterSeconds };
+    }
+    db.prepare(`INSERT INTO action_rate_logs (user_id, action, created_at) VALUES (?, ?, ?)`).run(String(userId), String(action), now);
+    return { allowed: true, retryAfterSeconds: 0 };
+  });
+}
+
+export function commitChatTurnQuotaAndMessage({ userId, threadId, userLimits, userContentObj, now = Date.now() }) {
+  const db = getDb();
+  return runInImmediateTransaction(db, () => {
+    const hasCap = typeof userLimits?.maxTurnsPerHour === 'number' || typeof userLimits?.maxTurnsPerWeek === 'number';
+    if (hasCap) {
+      const status = queryTurnRateLimitStatus(db, userId, {
+        maxPerHour: userLimits.maxTurnsPerHour,
+        maxPerWeek: userLimits.maxTurnsPerWeek
+      }, now);
+      if (status.hourly && status.hourly.max === 0) {
+        return { ok: false, reason: 'HOURLY_LIMIT', rateLimit: status };
+      }
+      if (status.hourly && status.hourly.remaining <= 0) {
+        return { ok: false, reason: 'HOURLY_LIMIT', rateLimit: status };
+      }
+      if (status.weekly && status.weekly.remaining <= 0) {
+        return { ok: false, reason: 'WEEKLY_LIMIT', rateLimit: status };
+      }
+      db.prepare(`INSERT INTO turn_logs (user_id, created_at) VALUES (?, ?)`).run(String(userId), now);
+    }
+
+    db.prepare(`INSERT INTO messages (thread_id, user_id, role, content) VALUES (?, ?, 'user', ?)`).run(
+      Number(threadId),
+      String(userId),
+      JSON.stringify(userContentObj)
+    );
+    db.prepare(`UPDATE threads SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(Number(threadId));
+
+    const updatedRateLimit = hasCap
+      ? queryTurnRateLimitStatus(db, userId, {
+          maxPerHour: userLimits.maxTurnsPerHour,
+          maxPerWeek: userLimits.maxTurnsPerWeek
+        }, now)
+      : null;
+
+    return { ok: true, rateLimit: updatedRateLimit };
+  });
+}
+
+// =========================================================================
+// ADMIN USAGE STATS
+// =========================================================================
+
+export async function getAdminUsageStats() {
+  const db = getDb();
+  const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  const userMap = new Map();
+  const ensureUser = (userId, fallbackEmail = '') => {
+    if (!userId) return null;
+    if (!userMap.has(userId)) {
+      userMap.set(userId, {
+        userId,
+        fallbackEmail: fallbackEmail || '',
+        totalThreads: 0,
+        activeThreads: 0,
+        totalTurns: 0,
+        totalWords: 0,
+        turnsLast7Days: 0,
+        wordsLast7Days: 0,
+        lastActiveMs: null
+      });
+    } else if (fallbackEmail && !userMap.get(userId).fallbackEmail) {
+      userMap.get(userId).fallbackEmail = fallbackEmail;
+    }
+    return userMap.get(userId);
+  };
+
+  for (const table of ['user_agreements', 'global_profiles', 'threads']) {
+    const rows = db.prepare(`SELECT DISTINCT user_id FROM ${table} WHERE user_id IS NOT NULL AND user_id != ''`).all();
+    for (const r of rows) ensureUser(r.user_id);
+  }
+  for (const table of ['user_bans', 'moderation_logs']) {
+    const rows = db.prepare(`SELECT user_id, user_email FROM ${table} WHERE user_id IS NOT NULL AND user_id != ''`).all();
+    for (const r of rows) ensureUser(r.user_id, r.user_email || '');
+  }
+
+  const threadRows = db.prepare(
+    `SELECT id, user_id, turn_count, COALESCE(is_deleted, 0) AS is_deleted, created_at, updated_at FROM threads`
+  ).all();
+
+  const threadById = new Map();
+  for (const t of threadRows) {
+    if (!t.user_id) continue;
+    const u = ensureUser(t.user_id);
+    u.totalThreads += 1;
+    if (!t.is_deleted) u.activeThreads += 1;
+
+    const updatedMs = parseSqliteTimestampMs(t.updated_at) ?? parseSqliteTimestampMs(t.created_at);
+    if (updatedMs !== null && (u.lastActiveMs === null || updatedMs > u.lastActiveMs)) {
+      u.lastActiveMs = updatedMs;
+    }
+
+    threadById.set(t.id, {
+      userId: t.user_id,
+      fallbackTurns: Number(t.turn_count) || 0,
+      modelMsgCount: 0,
+      words: 0
+    });
+  }
+
+  const msgRows = db.prepare(
+    `SELECT thread_id, user_id, role, content, timestamp FROM messages WHERE role IN ('user', 'model')`
+  ).all();
+  const sevenDaysMs = Date.parse(sevenDaysAgoIso);
+
+  for (const row of msgRows) {
+    const thStats = threadById.get(row.thread_id);
+    const u = ensureUser(row.user_id);
+    if (!thStats || !u) continue;
+
+    const txt = extractMessageDisplayText(row.role, row.content).trim();
+    const wordCount = txt ? txt.split(/\s+/).length : 0;
+    thStats.words += wordCount;
+    if (row.role === 'model') thStats.modelMsgCount += 1;
+
+    const tsMs = parseSqliteTimestampMs(row.timestamp);
+    if (tsMs !== null) {
+      if (u.lastActiveMs === null || tsMs > u.lastActiveMs) u.lastActiveMs = tsMs;
+      if (tsMs >= sevenDaysMs) {
+        u.wordsLast7Days += wordCount;
+        if (row.role === 'model') u.turnsLast7Days += 1;
+      }
+    }
+  }
+
+  for (const thStats of threadById.values()) {
+    const u = userMap.get(thStats.userId);
+    if (!u) continue;
+    u.totalTurns += thStats.modelMsgCount > 0 ? thStats.modelMsgCount : thStats.fallbackTurns;
+    u.totalWords += thStats.words;
+  }
+
+  const byUserId = new Map();
+  for (const [userId, u] of userMap.entries()) {
+    byUserId.set(userId, {
+      userId,
+      fallbackEmail: u.fallbackEmail,
+      totalThreads: u.totalThreads,
+      activeThreads: u.activeThreads,
+      totalTurns: u.totalTurns,
+      totalWords: u.totalWords,
+      avgTurnsPerThread: u.totalThreads > 0 ? Number((u.totalTurns / u.totalThreads).toFixed(1)) : 0,
+      avgWordsPerThread: u.totalThreads > 0 ? Math.round(u.totalWords / u.totalThreads) : 0,
+      turnsLast7Days: u.turnsLast7Days,
+      wordsLast7Days: u.wordsLast7Days,
+      rolling7dTurnsPerDay: Number((u.turnsLast7Days / 7).toFixed(1)),
+      rolling7dWordsPerDay: Math.round(u.wordsLast7Days / 7),
+      lastActiveAt: u.lastActiveMs ? new Date(u.lastActiveMs).toISOString() : null
+    });
+  }
+
+  return byUserId;
+}

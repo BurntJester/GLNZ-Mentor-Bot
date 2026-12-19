@@ -1,0 +1,692 @@
+// Primary GLNZ Freemason Mentor interface
+// Three-column layout: Left (Threads & Quick Nav), Center (Mentor Chat + 2 Suggested Topics), Right (Study Notes & Awards)
+
+import { useState, useRef, useEffect } from 'react';
+import { api } from '../api';
+import MilestoneModal from './MilestoneModal';
+
+function parseModelMessage(rawText) {
+    try {
+        const parsed = JSON.parse(rawText);
+        if (parsed && typeof parsed === 'object' && typeof parsed.reply === 'string') {
+            return {
+                reply: parsed.reply,
+                suggested_topics: Array.isArray(parsed.suggested_topics) ? parsed.suggested_topics.slice(0, 2) : []
+            };
+        }
+    } catch {}
+    return { reply: String(rawText || ''), suggested_topics: [] };
+}
+
+function renderInlineFormatted(text) {
+    const parts = String(text || '').split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+    return parts.map((part, idx) => {
+        if (part.startsWith('**') && part.endsWith('**')) {
+            return <strong key={idx} className="font-bold text-neutral-100">{part.slice(2, -2)}</strong>;
+        }
+        if (part.startsWith('*') && part.endsWith('*')) {
+            return <em key={idx} className="italic text-neutral-200">{part.slice(1, -1)}</em>;
+        }
+        if (part.startsWith('`') && part.endsWith('`')) {
+            return <code key={idx} className="px-1 py-0.5 rounded bg-neutral-800 text-sky-300 text-[0.9em] font-mono">{part.slice(1, -1)}</code>;
+        }
+        return part;
+    });
+}
+
+function FormattedMessage({ text }) {
+    const blocks = String(text || '').split(/\n{2,}/);
+    return (
+        <div className="space-y-3 leading-relaxed">
+            {blocks.map((block, bIdx) => {
+                const lines = block.split('\n').filter(l => l.trim() !== '');
+                if (lines.length === 0) return null;
+
+                if (lines.every(l => /^\s*[-*•]\s+/.test(l))) {
+                    return (
+                        <ul key={bIdx} className="list-disc pl-5 space-y-1">
+                            {lines.map((l, lIdx) => (
+                                <li key={lIdx}>{renderInlineFormatted(l.replace(/^\s*[-*•]\s+/, ''))}</li>
+                            ))}
+                        </ul>
+                    );
+                }
+
+                if (lines.length === 1 && /^#{1,3}\s+/.test(lines[0])) {
+                    return (
+                        <h4 key={bIdx} className="font-bold text-amber-300 text-sm pt-1">
+                            {renderInlineFormatted(lines[0].replace(/^#{1,3}\s+/, ''))}
+                        </h4>
+                    );
+                }
+
+                if (lines.length === 1 && lines[0].trim() === '---') {
+                    return <hr key={bIdx} className="border-neutral-800 my-2" />;
+                }
+
+                return (
+                    <p key={bIdx} className="whitespace-pre-wrap">
+                        {lines.map((line, lIdx) => (
+                            <span key={lIdx}>
+                                {lIdx > 0 && <br />}
+                                {renderInlineFormatted(line)}
+                            </span>
+                        ))}
+                    </p>
+                );
+            })}
+        </div>
+    );
+}
+
+export default function MentorInterface({
+    threadId,
+    onSelectThread,
+    onOpenDashboard,
+    onOpenStyle,
+    onOpenAwards,
+    onOpenSubscription,
+    onAccountBanned,
+    externalSettingsNonce = 0
+}) {
+    const [thread, setThread] = useState(null);
+    const [threads, setThreads] = useState([]);
+    const [history, setHistory] = useState([]);
+    const [suggestedTopics, setSuggestedTopics] = useState([]);
+    const [inputText, setInputText] = useState('');
+    const [isSending, setIsSending] = useState(false);
+    const [statusNote, setStatusNote] = useState('');
+    const [errorMsg, setErrorMsg] = useState('');
+
+    // Title editing
+    const [isEditingTitle, setIsEditingTitle] = useState(false);
+    const [titleDraft, setTitleDraft] = useState('');
+
+    // Notes
+    const [notesDraft, setNotesDraft] = useState('');
+    const [notesDirty, setNotesDirty] = useState(false);
+    const [savingNotes, setSavingNotes] = useState(false);
+    const [notesSavedMsg, setNotesSavedMsg] = useState('');
+
+    // Central style, awards & quota
+    const [settings, setSettings] = useState(null);
+    const [awards, setAwards] = useState([]);
+    const [pendingMilestone, setPendingMilestone] = useState(null);
+    const [isMilestoneOpen, setIsMilestoneOpen] = useState(false);
+    const [resolvingMilestone, setResolvingMilestone] = useState(false);
+    const [milestoneError, setMilestoneError] = useState('');
+    const [rateLimit, setRateLimit] = useState(null);
+
+    // Mobile drawer toggle
+    const [mobileSidebar, setMobileSidebar] = useState(null); // null | 'threads' | 'notes'
+
+    const messagesEndRef = useRef(null);
+
+    const loadCurrentThread = async () => {
+        if (!threadId) return;
+        setErrorMsg('');
+        try {
+            const res = await api.loadThread(threadId);
+            if (res?.success) {
+                setThread(res.thread);
+                setTitleDraft(res.thread?.title || 'New Conversation');
+                setNotesDraft(res.thread?.notes || '');
+                setNotesDirty(false);
+                setThreads(res.threads || []);
+                setSettings(res.settings || null);
+                setAwards(res.awards || []);
+                setPendingMilestone(res.pendingMilestone || null);
+                setRateLimit(res.rateLimit || null);
+
+                const hist = res.history || [];
+                setHistory(hist);
+
+                const lastModel = [...hist].reverse().find(m => m.role === 'model');
+                if (lastModel) {
+                    const parsed = parseModelMessage(lastModel.parts?.[0]?.text || '');
+                    setSuggestedTopics(parsed.suggested_topics);
+                } else {
+                    setSuggestedTopics([
+                        'Where should I focus my Masonic study next?',
+                        'Explain the symbolism of the First Degree working tools'
+                    ]);
+                }
+            }
+        } catch (err) {
+            console.error('Failed to load thread:', err);
+            setErrorMsg(err.message || 'Failed to load conversation.');
+        }
+    };
+
+    useEffect(() => {
+        loadCurrentThread();
+    }, [threadId]);
+
+    useEffect(() => {
+        if (externalSettingsNonce > 0) {
+            api.getSettings()
+                .then(res => { if (res?.success) setSettings(res.settings); })
+                .catch(console.error);
+        }
+    }, [externalSettingsNonce]);
+
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [history, isSending]);
+
+    const handleSend = async (overrideText = null) => {
+        const text = String(overrideText ?? inputText).trim();
+        if (!text || isSending || !threadId) return;
+
+        setInputText('');
+        setErrorMsg('');
+        setIsSending(true);
+        setStatusNote('Thinking...');
+        setSuggestedTopics([]);
+
+        const optimisticUser = { role: 'user', parts: [{ text }], timestamp: new Date().toISOString() };
+        setHistory(prev => [...prev, optimisticUser]);
+
+        try {
+            await api.sendChat(threadId, text, (evt) => {
+                if (evt.phase === 'thinking') {
+                    setStatusNote('Reflecting...');
+                } else if (evt.phase === 'reply') {
+                    const modelPayload = JSON.stringify({
+                        reply: evt.text,
+                        suggested_topics: evt.suggested_topics || []
+                    });
+                    setHistory(prev => [
+                        ...prev,
+                        { role: 'model', parts: [{ text: modelPayload }], timestamp: new Date().toISOString() }
+                    ]);
+                    setSuggestedTopics(Array.isArray(evt.suggested_topics) ? evt.suggested_topics.slice(0, 2) : []);
+                    if (evt.rateLimit) setRateLimit(evt.rateLimit);
+                    if (evt.thread_title) {
+                        setThread(prev => prev ? { ...prev, title: evt.thread_title, turn_count: (prev.turn_count || 0) + 1 } : prev);
+                        setTitleDraft(evt.thread_title);
+                        setThreads(prev => prev.map(t => t.id === Number(threadId) ? { ...t, title: evt.thread_title, turn_count: (t.turn_count || 0) + 1 } : t));
+                    }
+                    setStatusNote('');
+                } else if (evt.phase === 'preparing_milestone') {
+                    setStatusNote('Preparing Study Milestone...');
+                } else if (evt.phase === 'milestone_ready' && evt.milestone) {
+                    setPendingMilestone(evt.milestone);
+                    setIsMilestoneOpen(true);
+                    setStatusNote('');
+                } else if (evt.phase === 'error') {
+                    setErrorMsg(evt.error || 'Mentor encountered an error.');
+                    setStatusNote('');
+                } else if (evt.phase === 'complete') {
+                    setStatusNote('');
+                }
+            });
+        } catch (err) {
+            if (err.code === 'MODERATION_BAN' && err.banInfo && onAccountBanned) {
+                onAccountBanned(err.banInfo);
+                return;
+            }
+            if (err.rateLimit) setRateLimit(err.rateLimit);
+            setErrorMsg(err.message || 'Failed to send message.');
+            setHistory(prev => prev.filter(m => m !== optimisticUser));
+            setInputText(text);
+        } finally {
+            setIsSending(false);
+            setStatusNote('');
+        }
+    };
+
+    const handleSaveTitle = async () => {
+        const clean = titleDraft.trim();
+        if (!clean || !threadId) {
+            setIsEditingTitle(false);
+            return;
+        }
+        try {
+            await api.renameThread(threadId, clean);
+            setThread(prev => prev ? { ...prev, title: clean } : prev);
+            setThreads(prev => prev.map(t => t.id === Number(threadId) ? { ...t, title: clean } : t));
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setIsEditingTitle(false);
+        }
+    };
+
+    const handleSaveNotes = async () => {
+        if (!threadId || savingNotes) return;
+        setSavingNotes(true);
+        setNotesSavedMsg('');
+        try {
+            await api.saveThreadNotes(threadId, notesDraft);
+            setNotesDirty(false);
+            setNotesSavedMsg('Saved');
+            setTimeout(() => setNotesSavedMsg(''), 2500);
+        } catch (err) {
+            alert(err.message || 'Failed to save notes.');
+        } finally {
+            setSavingNotes(false);
+        }
+    };
+
+    const handleNewThread = async () => {
+        try {
+            const res = await api.createThread('New Conversation');
+            if (res?.success && res.thread) {
+                setThreads(prev => [res.thread, ...prev]);
+                setMobileSidebar(null);
+                if (onSelectThread) onSelectThread(res.thread.id);
+            }
+        } catch (err) {
+            setErrorMsg(err.message || 'Could not create new thread.');
+        }
+    };
+
+    const handleResolveMilestone = async (payload) => {
+        if (resolvingMilestone) return;
+        setResolvingMilestone(true);
+        setMilestoneError('');
+        try {
+            const res = await api.resolveAward({ ...payload, threadId });
+            if (res?.success) {
+                setPendingMilestone(null);
+                setIsMilestoneOpen(false);
+                if (Array.isArray(res.awards)) setAwards(res.awards);
+                if (res.log_text) {
+                    setHistory(prev => [...prev, { role: 'milestone', parts: [{ text: res.log_text }] }]);
+                }
+            }
+        } catch (err) {
+            setMilestoneError(err.message || 'Failed to save award choice.');
+        } finally {
+            setResolvingMilestone(false);
+        }
+    };
+
+    const handleExportMd = () => {
+        const title = thread?.title || 'GLNZ_Mentor_Notes';
+        const safeName = title.replace(/[^a-z0-9]+/gi, '_').slice(0, 60);
+        let md = `# ${title}\n\n`;
+        if (notesDraft.trim()) md += `## Study Notes\n\n${notesDraft.trim()}\n\n---\n\n`;
+        md += `## Transcript\n\n`;
+        history.forEach(m => {
+            const raw = m.parts?.[0]?.text || '';
+            if (m.role === 'user') md += `**You:** ${raw}\n\n`;
+            else if (m.role === 'model') md += `**Mentor:**\n${parseModelMessage(raw).reply}\n\n`;
+            else if (m.role === 'milestone') md += `> *[Milestone]: ${raw}*\n\n`;
+        });
+        const blob = new Blob([md], { type: 'text/markdown' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${safeName}.md`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    };
+
+    const renderThreadsPanel = () => (
+        <div className="flex flex-col h-full bg-neutral-950 border-r border-neutral-800">
+            <div className="p-3 border-b border-neutral-800 space-y-2">
+                <button
+                    onClick={handleNewThread}
+                    className="w-full py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                >
+                    + New Thread
+                </button>
+                <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                        onClick={onOpenStyle}
+                        className="py-1.5 px-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-sky-400 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+                    >
+                        Style
+                    </button>
+                    <button
+                        onClick={onOpenAwards}
+                        className="py-1.5 px-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-amber-400 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+                    >
+                        Awards ({awards.length})
+                    </button>
+                </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                    Study Threads
+                </div>
+                {threads.map(th => (
+                    <button
+                        key={th.id}
+                        onClick={() => {
+                            setMobileSidebar(null);
+                            if (onSelectThread) onSelectThread(th.id);
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            Number(th.id) === Number(threadId)
+                                ? 'bg-sky-900/35 text-sky-300 border border-sky-700/50 font-bold'
+                                : 'text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200 border border-transparent'
+                        }`}
+                    >
+                        <span className="truncate flex-1">{th.title || 'New Conversation'}</span>
+                        <span className="text-[10px] font-mono text-neutral-600 shrink-0">{th.turn_count || 0}</span>
+                    </button>
+                ))}
+            </div>
+
+            <div className="p-3 border-t border-neutral-800 bg-neutral-900/40 text-[10px] text-neutral-500 leading-snug">
+                One unified Mentor remembers your profile, style, and study notes across all threads.
+            </div>
+        </div>
+    );
+
+    const renderNotesPanel = () => (
+        <div className="flex flex-col h-full bg-neutral-950 border-l border-neutral-800 p-3 space-y-4 overflow-y-auto">
+            {/* Study Notes */}
+            <div className="flex flex-col flex-1 min-h-[220px] space-y-2">
+                <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Study Notes</span>
+                    <div className="flex items-center gap-2">
+                        {notesSavedMsg && <span className="text-[10px] text-emerald-400 font-bold">{notesSavedMsg}</span>}
+                        <button
+                            onClick={handleExportMd}
+                            className="text-[10px] font-bold uppercase text-neutral-400 hover:text-sky-400 cursor-pointer"
+                            title="Export notes & transcript as Markdown"
+                        >
+                            .MD
+                        </button>
+                    </div>
+                </div>
+                <textarea
+                    value={notesDraft}
+                    onChange={(e) => { setNotesDraft(e.target.value); setNotesDirty(true); }}
+                    placeholder="Jot down study notes, questions for your Lodge Mentor, or reading references..."
+                    className="flex-1 w-full bg-neutral-900 border border-neutral-800 focus:border-sky-600 rounded-xl p-3 text-xs text-neutral-200 placeholder-neutral-600 resize-none outline-none"
+                />
+                <button
+                    onClick={handleSaveNotes}
+                    disabled={savingNotes || !notesDirty}
+                    className={`w-full py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors ${
+                        notesDirty
+                            ? 'bg-sky-600 hover:bg-sky-500 text-white cursor-pointer'
+                            : 'bg-neutral-900 border border-neutral-800 text-neutral-500 cursor-not-allowed'
+                    }`}
+                >
+                    {savingNotes ? 'Saving...' : notesDirty ? 'Save Notes' : 'Notes Saved'}
+                </button>
+            </div>
+
+            {/* Central Mentor Style Summary */}
+            <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">Central Mentor Style</span>
+                    <button
+                        onClick={onOpenStyle}
+                        className="text-[10px] font-bold uppercase text-sky-400 hover:text-sky-300 cursor-pointer underline"
+                    >
+                        Edit
+                    </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-[10px] text-neutral-400 font-mono">
+                    <div>Length: <span className="text-neutral-200">{settings?.slider_length ?? 0}</span></div>
+                    <div>Prose: <span className="text-neutral-200">{settings?.slider_prose ?? 0}</span></div>
+                    <div>Depth: <span className="text-neutral-200">{settings?.slider_depth ?? 0}</span></div>
+                    <div>Style: <span className="text-neutral-200">{settings?.slider_tone ?? 0}</span></div>
+                </div>
+                <p className="text-[10px] text-neutral-500">Applies globally across all threads.</p>
+            </div>
+
+            {/* Recent Awards */}
+            <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Earned Awards ({awards.length})</span>
+                    <button
+                        onClick={onOpenAwards}
+                        className="text-[10px] font-bold uppercase text-amber-400 hover:text-amber-300 cursor-pointer underline"
+                    >
+                        View All
+                    </button>
+                </div>
+                {awards.length === 0 ? (
+                    <p className="text-[10px] text-neutral-500 italic">Keep studying to earn your first milestone award.</p>
+                ) : (
+                    <div className="space-y-1.5">
+                        {awards.slice(0, 3).map(a => (
+                            <div key={a.id} className="text-[11px] bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
+                                <span className={a.tier === 'major' ? 'text-amber-300' : 'text-sky-300'}>
+                                    {a.tier === 'major' ? '★' : '✦'}
+                                </span>
+                                <span className="truncate text-neutral-200 font-medium">{a.title}</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+
+    return (
+        <div className="h-full w-full flex overflow-hidden bg-neutral-950 relative">
+            {/* Desktop Left Sidebar */}
+            <aside className="hidden lg:block w-64 shrink-0 h-full">
+                {renderThreadsPanel()}
+            </aside>
+
+            {/* Center Chat Column */}
+            <main className="flex-1 flex flex-col min-w-0 h-full">
+                {/* Thread Toolbar */}
+                <div className="px-4 py-2.5 border-b border-neutral-800 bg-neutral-900/60 flex items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <button
+                            onClick={() => setMobileSidebar(mobileSidebar === 'threads' ? null : 'threads')}
+                            className="lg:hidden px-2.5 py-1 rounded-lg bg-neutral-800 text-neutral-300 text-xs font-bold"
+                        >
+                            Threads
+                        </button>
+
+                        {isEditingTitle ? (
+                            <form
+                                onSubmit={(e) => { e.preventDefault(); handleSaveTitle(); }}
+                                className="flex items-center gap-2 flex-1 max-w-md"
+                            >
+                                <input
+                                    autoFocus
+                                    value={titleDraft}
+                                    onChange={(e) => setTitleDraft(e.target.value)}
+                                    onBlur={handleSaveTitle}
+                                    className="flex-1 bg-neutral-950 border border-sky-600 rounded-lg px-2.5 py-1 text-xs font-bold text-neutral-100 outline-none"
+                                />
+                            </form>
+                        ) : (
+                            <button
+                                onClick={() => setIsEditingTitle(true)}
+                                title="Click to rename conversation"
+                                className="truncate text-sm font-bold text-neutral-100 hover:text-sky-400 transition-colors cursor-pointer text-left"
+                            >
+                                {thread?.title || 'New Conversation'}
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                        {pendingMilestone && (
+                            <button
+                                onClick={() => setIsMilestoneOpen(true)}
+                                className="px-3 py-1 rounded-full bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/60 text-amber-300 text-[10px] font-black uppercase tracking-wider cursor-pointer animate-pulse"
+                            >
+                                ★ Award Earned!
+                            </button>
+                        )}
+
+                        {rateLimit?.hourly && (
+                            <button
+                                onClick={onOpenSubscription}
+                                title="Click to view Membership & Quotas"
+                                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-950 border border-neutral-800 text-[10px] font-mono text-neutral-400 hover:border-sky-700/60 cursor-pointer"
+                            >
+                                <span className={rateLimit.hourly.remaining === 0 ? 'text-amber-400 font-bold' : 'text-sky-400 font-bold'}>
+                                    {rateLimit.hourly.remaining}/{rateLimit.hourly.max}
+                                </span>
+                                <span>/hr</span>
+                            </button>
+                        )}
+
+                        <button
+                            onClick={() => setMobileSidebar(mobileSidebar === 'notes' ? null : 'notes')}
+                            className="xl:hidden px-2.5 py-1 rounded-lg bg-neutral-800 text-neutral-300 text-xs font-bold"
+                        >
+                            Notes
+                        </button>
+                    </div>
+                </div>
+
+                {/* Messages Area */}
+                <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-5">
+                    {history.length === 0 && !isSending && (
+                        <div className="max-w-xl mx-auto text-center py-12 space-y-3">
+                            <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-sky-600 to-amber-600 flex items-center justify-center text-white font-black text-2xl border border-white/15 shadow-lg">
+                                M
+                            </div>
+                            <h2 className="text-lg font-bold text-neutral-100">Welcome, Brother</h2>
+                            <p className="text-xs text-neutral-400 leading-relaxed">
+                                Ask anything about Freemasonry, symbolism, GLNZ history, ritual preparation tips, or Lodge leadership. Your Mentor remembers your journey and style preferences across every thread.
+                            </p>
+                        </div>
+                    )}
+
+                    {history.map((msg, idx) => {
+                        const raw = msg.parts?.[0]?.text || '';
+                        if (msg.role === 'milestone') {
+                            return (
+                                <div key={idx} className="max-w-2xl mx-auto bg-amber-950/35 border border-amber-500/40 rounded-xl px-4 py-2.5 text-center text-xs text-amber-200 font-semibold">
+                                    ★ {raw}
+                                </div>
+                            );
+                        }
+                        if (msg.role === 'user') {
+                            return (
+                                <div key={idx} className="flex justify-end">
+                                    <div className="max-w-[85%] md:max-w-2xl bg-sky-900/40 border border-sky-700/50 text-sky-50 rounded-2xl rounded-br-sm px-4 py-3 text-sm whitespace-pre-wrap shadow-sm">
+                                        {raw}
+                                    </div>
+                                </div>
+                            );
+                        }
+                        const parsed = parseModelMessage(raw);
+                        return (
+                            <div key={idx} className="flex justify-start">
+                                <div className="max-w-[92%] md:max-w-3xl bg-neutral-900 border border-neutral-800 text-neutral-200 rounded-2xl rounded-bl-sm px-5 py-4 text-sm shadow-sm">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400/90 mb-2">
+                                        Mentor
+                                    </div>
+                                    <FormattedMessage text={parsed.reply} />
+                                </div>
+                            </div>
+                        );
+                    })}
+
+                    {isSending && statusNote && (
+                        <div className="flex justify-start">
+                            <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl px-4 py-3 text-xs text-neutral-400 italic flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+                                {statusNote}
+                            </div>
+                        </div>
+                    )}
+
+                    {errorMsg && (
+                        <div className="max-w-2xl mx-auto bg-red-950/45 border border-red-700/60 text-red-200 rounded-xl p-3 text-xs">
+                            {errorMsg}
+                        </div>
+                    )}
+
+                    <div ref={messagesEndRef} />
+                </div>
+
+                {/* 2 Suggested Next Topics Buttons */}
+                {suggestedTopics.length > 0 && !isSending && (
+                    <div className="px-4 md:px-8 pt-2 pb-1 shrink-0">
+                        <div className="max-w-3xl mx-auto">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
+                                Suggested Next Topics
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {suggestedTopics.slice(0, 2).map((topic, idx) => (
+                                    <button
+                                        key={idx}
+                                        type="button"
+                                        onClick={() => handleSend(topic)}
+                                        className="text-left px-3.5 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 hover:border-sky-600/60 text-xs text-neutral-200 hover:text-sky-300 transition-all cursor-pointer"
+                                    >
+                                        {topic}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Message Composer */}
+                <div className="p-3 md:px-8 md:pb-5 pt-2 shrink-0 bg-neutral-950 border-t border-neutral-900">
+                    <div className="max-w-3xl mx-auto flex items-end gap-2">
+                        <textarea
+                            rows={2}
+                            value={inputText}
+                            onChange={(e) => setInputText(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                    e.preventDefault();
+                                    handleSend();
+                                }
+                            }}
+                            disabled={isSending}
+                            placeholder="Ask your Mentor a question... (Enter to send, Shift+Enter for new line)"
+                            className="flex-1 bg-neutral-900 border border-neutral-800 focus:border-sky-500 rounded-xl px-4 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 resize-none outline-none disabled:opacity-60"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => handleSend()}
+                            disabled={isSending || !inputText.trim()}
+                            className="px-5 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                        >
+                            {isSending ? '...' : 'Send'}
+                        </button>
+                    </div>
+                    <p className="max-w-3xl mx-auto text-[10px] text-neutral-600 text-center mt-1.5">
+                        Independent AI companion — not an official GLNZ ruling. Do not enter private ritual secrets or confidential Lodge information.
+                    </p>
+                </div>
+            </main>
+
+            {/* Desktop Right Sidebar */}
+            <aside className="hidden xl:block w-72 shrink-0 h-full">
+                {renderNotesPanel()}
+            </aside>
+
+            {/* Mobile Drawers */}
+            {mobileSidebar && (
+                <div
+                    onClick={() => setMobileSidebar(null)}
+                    className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className={`h-full w-72 max-w-[85vw] ${mobileSidebar === 'notes' ? 'ml-auto' : ''}`}
+                    >
+                        {mobileSidebar === 'threads' ? renderThreadsPanel() : renderNotesPanel()}
+                    </div>
+                </div>
+            )}
+
+            {/* Award / Milestone Modal */}
+            <MilestoneModal
+                milestone={pendingMilestone}
+                isOpen={isMilestoneOpen}
+                isSubmitting={resolvingMilestone}
+                error={milestoneError}
+                onClose={() => setIsMilestoneOpen(false)}
+                onResolve={handleResolveMilestone}
+            />
+        </div>
+    );
+}
