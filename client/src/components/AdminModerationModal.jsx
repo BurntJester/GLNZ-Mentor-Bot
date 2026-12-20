@@ -136,15 +136,15 @@ export default function AdminModerationModal({ onClose }) {
     ).length;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-2 sm:p-4">
-            <div className="bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-oxblood-950/85 backdrop-blur-sm p-2 sm:p-4">
+            <div className="bg-oxblood-900 border border-white/15 shadow-2xl rounded-2xl w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden">
                 {/* Header */}
-                <div className="px-4 sm:px-6 py-4 border-b border-neutral-800 bg-neutral-950 flex flex-wrap items-center justify-between gap-3">
+                <div className="px-4 sm:px-6 py-4 border-b border-white/15 bg-oxblood-950 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3">
-                        <span className="px-2.5 py-1 rounded bg-red-600/20 border border-red-500/40 text-red-400 font-bold text-xs uppercase tracking-wider">
+                        <span className="px-2.5 py-1 rounded bg-rose-900/50 border border-rose-400/50 text-rose-200 font-bold text-xs uppercase tracking-wider">
                             Admin Only
                         </span>
-                        <h2 className="text-sm sm:text-base font-bold text-neutral-100 uppercase tracking-wider">
+                        <h2 className="text-sm sm:text-base font-bold text-white uppercase tracking-wider">
                             Admin Control Panel
                         </h2>
                     </div>
@@ -152,13 +152,13 @@ export default function AdminModerationModal({ onClose }) {
                         <button
                             onClick={loadData}
                             disabled={loading}
-                            className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-cyan-300 text-xs font-bold uppercase cursor-pointer disabled:opacity-50"
+                            className="px-3 py-1.5 rounded-lg bg-oxblood-900 hover:bg-oxblood-800 border border-white/20 text-white text-xs font-bold uppercase cursor-pointer disabled:opacity-50"
                         >
                             {loading ? 'Loading...' : 'Refresh'}
                         </button>
                         <button
                             onClick={onClose}
-                            className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-bold uppercase cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs font-bold uppercase cursor-pointer"
                         >
                             Close
                         </button>
@@ -166,18 +166,18 @@ export default function AdminModerationModal({ onClose }) {
                 </div>
 
                 {/* Top Navigation Headings / Tabs */}
-                <div className="px-4 sm:px-6 py-2.5 border-b border-neutral-800 bg-neutral-950/70 flex flex-wrap gap-2">
+                <div className="px-4 sm:px-6 py-2.5 border-b border-white/15 bg-oxblood-950/75 flex flex-wrap gap-2">
                     <button
                         onClick={() => setActiveTab('incidents')}
                         className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 border ${
                             activeTab === 'incidents'
-                                ? 'bg-red-950/60 border-red-500/60 text-white shadow-sm'
-                                : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/70'
+                                ? 'bg-white border-white text-oxblood-900 shadow-sm'
+                                : 'bg-oxblood-900 border-white/15 text-oxblood-200 hover:text-white hover:bg-oxblood-800'
                         }`}
                     >
                         <span>Incidents &amp; User Bans</span>
                         <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                            activeTab === 'incidents' ? 'bg-red-500/30 text-red-200' : 'bg-neutral-800 text-neutral-400'
+                            activeTab === 'incidents' ? 'bg-oxblood-900/15 text-oxblood-900' : 'bg-oxblood-950 text-rose-200'
                         }`}>
                             {logs.length}
                         </span>
@@ -187,13 +187,13 @@ export default function AdminModerationModal({ onClose }) {
                         onClick={() => setActiveTab('usage')}
                         className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 border ${
                             activeTab === 'usage'
-                                ? 'bg-cyan-950/60 border-cyan-500/60 text-white shadow-sm'
-                                : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/70'
+                                ? 'bg-white border-white text-oxblood-900 shadow-sm'
+                                : 'bg-oxblood-900 border-white/15 text-oxblood-200 hover:text-white hover:bg-oxblood-800'
                         }`}
                     >
                         <span>Usage Rate</span>
                         <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                            activeTab === 'usage' ? 'bg-cyan-500/30 text-cyan-200' : 'bg-neutral-800 text-neutral-400'
+                            activeTab === 'usage' ? 'bg-oxblood-900/15 text-oxblood-900' : 'bg-oxblood-950 text-white'
                         }`}>
                             {usage.length}
                         </span>
@@ -203,13 +203,13 @@ export default function AdminModerationModal({ onClose }) {
                         onClick={() => setActiveTab('profiles')}
                         className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 border ${
                             activeTab === 'profiles'
-                                ? 'bg-amber-950/60 border-amber-500/60 text-white shadow-sm'
-                                : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/70'
+                                ? 'bg-white border-white text-oxblood-900 shadow-sm'
+                                : 'bg-oxblood-900 border-white/15 text-oxblood-200 hover:text-white hover:bg-oxblood-800'
                         }`}
                     >
                         <span>My User Profile</span>
                         <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                            activeTab === 'profiles' ? 'bg-amber-500/30 text-amber-200' : 'bg-neutral-800 text-neutral-400'
+                            activeTab === 'profiles' ? 'bg-oxblood-900/15 text-oxblood-900' : 'bg-oxblood-950 text-amber-200'
                         }`}>
                             {populatedGlobalCount}/10
                         </span>
@@ -219,13 +219,13 @@ export default function AdminModerationModal({ onClose }) {
                         onClick={() => setActiveTab('library')}
                         className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 border ${
                             activeTab === 'library'
-                                ? 'bg-emerald-950/60 border-emerald-500/60 text-white shadow-sm'
-                                : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/70'
+                                ? 'bg-white border-white text-oxblood-900 shadow-sm'
+                                : 'bg-oxblood-900 border-white/15 text-oxblood-200 hover:text-white hover:bg-oxblood-800'
                         }`}
                     >
                         <span>Knowledge Library</span>
                         <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                            activeTab === 'library' ? 'bg-emerald-500/30 text-emerald-200' : 'bg-neutral-800 text-neutral-400'
+                            activeTab === 'library' ? 'bg-oxblood-900/15 text-oxblood-900' : 'bg-oxblood-950 text-emerald-200'
                         }`}>
                             {library?.totalDocuments ?? 0}
                         </span>
@@ -236,14 +236,14 @@ export default function AdminModerationModal({ onClose }) {
                 {activeTab === 'incidents' ? (
                 <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
                     {/* Left: Incident List */}
-                    <div className="w-full md:w-1/3 max-h-56 md:max-h-none border-b md:border-b-0 md:border-r border-neutral-800 overflow-y-auto bg-neutral-950/50 p-3 space-y-2">
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 px-2 py-1">
+                    <div className="w-full md:w-1/3 max-h-56 md:max-h-none border-b md:border-b-0 md:border-r border-white/15 overflow-y-auto bg-oxblood-950/60 p-3 space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-oxblood-300 px-2 py-1">
                             Flagged Incidents ({logs.length})
                         </div>
                         {loading ? (
-                            <p className="text-xs text-neutral-500 p-2">Loading incidents...</p>
+                            <p className="text-xs text-oxblood-300 p-2">Loading incidents...</p>
                         ) : logs.length === 0 ? (
-                            <p className="text-xs text-neutral-500 p-2 italic">No moderation incidents recorded.</p>
+                            <p className="text-xs text-oxblood-300 p-2 italic">No moderation incidents recorded.</p>
                         ) : (
                             logs.map(item => {
                                 const isSelected = selectedIncident?.id === item.id;
@@ -254,8 +254,8 @@ export default function AdminModerationModal({ onClose }) {
                                         onClick={() => setSelectedIncident(item)}
                                         className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer ${
                                             isSelected
-                                                ? 'bg-neutral-800 border-cyan-500/60'
-                                                : 'bg-neutral-900/70 border-neutral-800 hover:bg-neutral-800/60'
+                                                ? 'bg-white/15 border-white/45'
+                                                : 'bg-oxblood-900/80 border-white/15 hover:bg-oxblood-800'
                                         }`}
                                     >
                                         <div className="flex items-center justify-between mb-1">
@@ -264,16 +264,16 @@ export default function AdminModerationModal({ onClose }) {
                                             </span>
                                             <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                                                 isBan
-                                                    ? 'bg-red-500/20 text-red-400 border border-red-500/40'
-                                                    : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                                                    ? 'bg-rose-500/20 text-rose-200 border border-rose-400/50'
+                                                    : 'bg-amber-500/20 text-amber-200 border border-amber-300/50'
                                             }`}>
                                                 {item.action_taken}
                                             </span>
                                         </div>
-                                        <div className="text-[11px] text-neutral-300 truncate">
+                                        <div className="text-[11px] text-oxblood-100 truncate">
                                             {item.user_email || item.user_id}
                                         </div>
-                                        <div className="text-[10px] text-neutral-500 truncate mt-0.5">
+                                        <div className="text-[10px] text-oxblood-300 truncate mt-0.5">
                                             {item.triggered_category}
                                         </div>
                                     </button>
@@ -285,20 +285,20 @@ export default function AdminModerationModal({ onClose }) {
                     {/* Right: Incident Details & Ban Controls */}
                     <div className="flex-1 overflow-y-auto p-6 space-y-5">
                         {!selectedIncident ? (
-                            <div className="h-full flex items-center justify-center text-neutral-500 text-xs italic">
+                            <div className="h-full flex items-center justify-center text-oxblood-300 text-xs italic">
                                 Select an incident from the left to inspect its details and manage the user.
                             </div>
                         ) : (
                             <>
-                                <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-neutral-800">
+                                <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-white/15">
                                     <div>
                                         <h3 className="text-lg font-bold text-white">
                                             Incident #{selectedIncident.id} — {selectedIncident.triggered_category}
                                         </h3>
-                                        <p className="text-xs text-neutral-400 mt-1">
-                                            User: <span className="text-neutral-200 font-semibold">{selectedIncident.user_email || 'No email'}</span> ({selectedIncident.user_id})
+                                        <p className="text-xs text-oxblood-200 mt-1">
+                                            User: <span className="text-white font-semibold">{selectedIncident.user_email || 'No email'}</span> ({selectedIncident.user_id})
                                         </p>
-                                        <p className="text-xs text-neutral-500">
+                                        <p className="text-xs text-oxblood-300">
                                             Thread ID: {selectedIncident.thread_id || 'N/A'} • Timestamp: {selectedIncident.created_at}
                                         </p>
                                     </div>
@@ -311,10 +311,10 @@ export default function AdminModerationModal({ onClose }) {
                                             <div className="flex flex-col items-end gap-2">
                                                 <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${
                                                     currentStatus === 'perm_banned'
-                                                        ? 'bg-red-600/30 text-red-300 border border-red-500'
+                                                        ? 'bg-rose-600/30 text-rose-200 border border-rose-400'
                                                         : currentStatus === 'temp_banned'
-                                                        ? 'bg-amber-600/30 text-amber-300 border border-amber-500'
-                                                        : 'bg-cyan-600/20 text-cyan-300 border border-cyan-500/40'
+                                                        ? 'bg-amber-600/30 text-amber-200 border border-amber-300'
+                                                        : 'bg-white/15 text-white border border-white/35'
                                                 }`}>
                                                     Current User Status: {currentStatus.replace('_', ' ')}
                                                 </span>
@@ -329,7 +329,7 @@ export default function AdminModerationModal({ onClose }) {
                                                             'Cleared by Administrator',
                                                             selectedIncident.id
                                                         )}
-                                                        className="px-3 py-1.5 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold uppercase cursor-pointer"
+                                                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs font-bold uppercase cursor-pointer"
                                                     >
                                                         Unban User
                                                     </button>
@@ -342,7 +342,7 @@ export default function AdminModerationModal({ onClose }) {
                                                             selectedIncident.triggered_category,
                                                             selectedIncident.id
                                                         )}
-                                                        className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-600 text-white text-xs font-bold uppercase cursor-pointer"
+                                                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase cursor-pointer"
                                                     >
                                                         Temp-Ban
                                                     </button>
@@ -355,7 +355,7 @@ export default function AdminModerationModal({ onClose }) {
                                                             `Confirmed Violation (${selectedIncident.triggered_category})`,
                                                             selectedIncident.id
                                                         )}
-                                                        className="px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-bold uppercase cursor-pointer"
+                                                        className="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold uppercase cursor-pointer"
                                                     >
                                                         Permanent Ban
                                                     </button>
@@ -366,28 +366,28 @@ export default function AdminModerationModal({ onClose }) {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <h4 className="text-xs font-bold uppercase tracking-wider text-red-400">
+                                    <h4 className="text-xs font-bold uppercase tracking-wider text-rose-200">
                                         Offending User Message
                                     </h4>
-                                    <pre className="p-4 rounded-xl bg-neutral-950 border border-red-500/30 text-xs text-neutral-200 whitespace-pre-wrap font-mono">
+                                    <pre className="p-4 rounded-xl bg-oxblood-950 border border-rose-400/40 text-xs text-oxblood-100 whitespace-pre-wrap font-mono">
                                         {selectedIncident.offending_prompt || '(Empty)'}
                                     </pre>
                                 </div>
 
                                 <div className="space-y-2">
-                                    <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+                                    <h4 className="text-xs font-bold uppercase tracking-wider text-oxblood-300">
                                         Previous Mentor Context
                                     </h4>
-                                    <pre className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-400 whitespace-pre-wrap font-sans">
+                                    <pre className="p-4 rounded-xl bg-oxblood-950 border border-white/15 text-xs text-oxblood-200 whitespace-pre-wrap font-sans">
                                         {selectedIncident.scene_context || '(Opening scene / None)'}
                                     </pre>
                                 </div>
 
                                 <div className="space-y-2">
-                                    <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+                                    <h4 className="text-xs font-bold uppercase tracking-wider text-oxblood-300">
                                         OpenAI Moderation Category Scores
                                     </h4>
-                                    <pre className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-cyan-300 font-mono">
+                                    <pre className="p-3 rounded-xl bg-oxblood-950 border border-white/15 text-xs text-white font-mono">
                                         {JSON.stringify(selectedIncident.scores || {}, null, 2)}
                                     </pre>
                                 </div>
@@ -396,27 +396,27 @@ export default function AdminModerationModal({ onClose }) {
                     </div>
                 </div>
                 ) : activeTab === 'usage' ? (
-                <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-neutral-900">
+                <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-oxblood-900">
                     {/* Summary Strip */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 sm:p-5 border-b border-neutral-800 bg-neutral-950/40 shrink-0">
-                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Total Users</div>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 sm:p-5 border-b border-white/15 bg-oxblood-950/45 shrink-0">
+                        <div className="bg-oxblood-950 border border-white/15 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300">Total Users</div>
                             <div className="text-xl font-black text-white mt-0.5">{usage.length}</div>
                         </div>
-                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Total Threads Created</div>
-                            <div className="text-xl font-black text-cyan-400 mt-0.5">{totalThreadsAll}</div>
+                        <div className="bg-oxblood-950 border border-white/15 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300">Total Threads Created</div>
+                            <div className="text-xl font-black text-white mt-0.5">{totalThreadsAll}</div>
                         </div>
-                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Active (Last 7 Days)</div>
-                            <div className="text-xl font-black text-emerald-400 mt-0.5">{activeUsers7d}</div>
+                        <div className="bg-oxblood-950 border border-white/15 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300">Active (Last 7 Days)</div>
+                            <div className="text-xl font-black text-emerald-300 mt-0.5">{activeUsers7d}</div>
                         </div>
-                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Site 7-Day Daily Avg</div>
-                            <div className="text-sm font-black text-neutral-100 mt-1">
-                                <span className="text-cyan-400">{total7dTurnsPerDay}</span> turns/day
-                                <span className="text-neutral-600 mx-1.5">•</span>
-                                <span className="text-amber-400">{total7dWordsPerDay.toLocaleString()}</span> words/day
+                        <div className="bg-oxblood-950 border border-white/15 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300">Site 7-Day Daily Avg</div>
+                            <div className="text-sm font-black text-oxblood-100 mt-1">
+                                <span className="text-white">{total7dTurnsPerDay}</span> turns/day
+                                <span className="text-oxblood-300/60 mx-1.5">•</span>
+                                <span className="text-amber-300">{total7dWordsPerDay.toLocaleString()}</span> words/day
                             </div>
                         </div>
                     </div>
@@ -424,19 +424,19 @@ export default function AdminModerationModal({ onClose }) {
                     {/* Players Table */}
                     <div className="flex-1 overflow-auto p-4 sm:p-5">
                         {loading ? (
-                            <div className="h-full flex items-center justify-center text-xs text-neutral-500">
+                            <div className="h-full flex items-center justify-center text-xs text-oxblood-300">
                                 Loading player usage metrics...
                             </div>
                         ) : usage.length === 0 ? (
-                            <div className="h-full flex items-center justify-center text-xs text-neutral-500 italic">
+                            <div className="h-full flex items-center justify-center text-xs text-oxblood-300 italic">
                                 No players recorded yet.
                             </div>
                         ) : (
-                            <div className="border border-neutral-800 rounded-xl overflow-hidden bg-neutral-950/60">
+                            <div className="border border-white/15 rounded-xl overflow-hidden bg-oxblood-950/65">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-left border-collapse text-xs">
                                         <thead>
-                                            <tr className="border-b border-neutral-800 bg-neutral-950 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                                            <tr className="border-b border-white/15 bg-oxblood-950 text-[10px] font-bold uppercase tracking-wider text-oxblood-300">
                                                 <th className="py-3 px-4">User</th>
                                                 <th className="py-3 px-3">Status</th>
                                                 <th className="py-3 px-3 text-right">Threads</th>
@@ -447,7 +447,7 @@ export default function AdminModerationModal({ onClose }) {
                                                 <th className="py-3 px-4 text-right">7d Words / Day</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-neutral-800/70">
+                                        <tbody className="divide-y divide-white/10">
                                             {usage.map(player => {
                                                 const isAdmin = player.status === 'Admin';
                                                 const isWife = player.status === 'Wife';
@@ -456,12 +456,12 @@ export default function AdminModerationModal({ onClose }) {
                                                 const isTier2 = player.status === 'Tier 2';
                                                 const isTier1 = player.status === 'Tier 1';
                                                 return (
-                                                    <tr key={player.userId} className="hover:bg-neutral-900/70 transition-colors">
+                                                    <tr key={player.userId} className="hover:bg-oxblood-900/75 transition-colors">
                                                         <td className="py-3 px-4">
-                                                            <div className="font-semibold text-neutral-100">
+                                                            <div className="font-semibold text-white">
                                                                 {player.email || player.name || player.userId}
                                                             </div>
-                                                            <div className="text-[10px] text-neutral-500 font-mono truncate max-w-[220px]">
+                                                            <div className="text-[10px] text-oxblood-300 font-mono truncate max-w-[220px]">
                                                                 {player.name && player.email ? `${player.name} • ` : ''}{player.userId}
                                                             </div>
                                                         </td>
@@ -469,49 +469,49 @@ export default function AdminModerationModal({ onClose }) {
                                                             <div className="flex flex-wrap items-center gap-1.5">
                                                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                                                                     isAdmin
-                                                                        ? 'bg-purple-950/60 text-purple-300 border-purple-500/50'
+                                                                        ? 'bg-white text-oxblood-900 border-white'
                                                                         : player.status === 'Member'
-                                                                        ? 'bg-amber-950/60 text-amber-300 border-amber-500/50'
+                                                                        ? 'bg-amber-950/70 text-amber-200 border-amber-300/50'
                                                                         : player.status === 'Early Supporter'
-                                                                        ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/40'
-                                                                        : 'bg-neutral-800 text-neutral-300 border-neutral-700'
+                                                                        ? 'bg-white/15 text-white border-white/35'
+                                                                        : 'bg-oxblood-900 text-oxblood-200 border-white/15'
                                                                 }`}>
                                                                     {player.status}
                                                                 </span>
                                                                 {player.banStatus && (
-                                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-red-950/70 text-red-300 border border-red-500/50">
+                                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-950/75 text-rose-200 border border-rose-400/50">
                                                                         {player.banStatus === 'perm_banned' ? 'Perm Ban' : 'Temp Ban'}
                                                                     </span>
                                                                 )}
                                                             </div>
                                                         </td>
                                                         <td className="py-3 px-3 text-right font-mono">
-                                                            <div className="font-bold text-neutral-100">{player.totalThreads}</div>
+                                                            <div className="font-bold text-white">{player.totalThreads}</div>
                                                             {player.totalThreads !== player.activeThreads && (
-                                                                <div className="text-[10px] text-neutral-500">
+                                                                <div className="text-[10px] text-oxblood-300">
                                                                     {player.activeThreads} active
                                                                 </div>
                                                             )}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right font-mono text-neutral-200">
+                                                        <td className="py-3 px-3 text-right font-mono text-oxblood-100">
                                                             {player.avgTurnsPerThread}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right font-mono text-neutral-200">
+                                                        <td className="py-3 px-3 text-right font-mono text-oxblood-100">
                                                             {(player.avgWordsPerThread || 0).toLocaleString()}
                                                         </td>
                                                         <td
-                                                            className="py-3 px-3 whitespace-nowrap text-neutral-300"
+                                                            className="py-3 px-3 whitespace-nowrap text-oxblood-200"
                                                             title={player.lastActiveAt ? new Date(player.lastActiveAt).toLocaleString() : 'No campaign activity recorded'}
                                                         >
                                                             {formatRelativeTime(player.lastActiveAt)}
                                                         </td>
                                                         <td className="py-3 px-3 text-right font-mono">
-                                                            <div className="font-bold text-cyan-300">{player.rolling7dTurnsPerDay}</div>
-                                                            <div className="text-[10px] text-neutral-500">{player.turnsLast7Days} / 7d</div>
+                                                            <div className="font-bold text-white">{player.rolling7dTurnsPerDay}</div>
+                                                            <div className="text-[10px] text-oxblood-300">{player.turnsLast7Days} / 7d</div>
                                                         </td>
                                                         <td className="py-3 px-4 text-right font-mono">
-                                                            <div className="font-bold text-amber-300">{player.rolling7dWordsPerDay.toLocaleString()}</div>
-                                                            <div className="text-[10px] text-neutral-500">{player.wordsLast7Days.toLocaleString()} / 7d</div>
+                                                            <div className="font-bold text-amber-200">{player.rolling7dWordsPerDay.toLocaleString()}</div>
+                                                            <div className="text-[10px] text-oxblood-300">{player.wordsLast7Days.toLocaleString()} / 7d</div>
                                                         </td>
                                                     </tr>
                                                 );
@@ -524,38 +524,38 @@ export default function AdminModerationModal({ onClose }) {
                     </div>
                 </div>
                 ) : activeTab === 'library' ? (
-                <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-neutral-900">
+                <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-oxblood-900">
                     {/* Summary Strip */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 sm:p-5 border-b border-neutral-800 bg-neutral-950/40 shrink-0">
-                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Drive Connection</div>
-                            <div className={`text-sm font-black mt-1 ${library?.configured ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 sm:p-5 border-b border-white/15 bg-oxblood-950/45 shrink-0">
+                        <div className="bg-oxblood-950 border border-white/15 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300">Drive Connection</div>
+                            <div className={`text-sm font-black mt-1 ${library?.configured ? 'text-emerald-300' : 'text-amber-300'}`}>
                                 {library?.configured ? 'Connected' : 'Not Configured'}
                             </div>
-                            <div className="text-[10px] text-neutral-500 mt-0.5">Auto-syncs daily at midnight NZ time</div>
+                            <div className="text-[10px] text-oxblood-300 mt-0.5">Auto-syncs daily at midnight NZ time</div>
                         </div>
-                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Documents</div>
+                        <div className="bg-oxblood-950 border border-white/15 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300">Documents</div>
                             <div className="text-xl font-black text-white mt-0.5">{library?.totalDocuments ?? 0}</div>
                         </div>
-                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Indexed Chunks</div>
-                            <div className="text-xl font-black text-cyan-400 mt-0.5">{(library?.totalChunks ?? 0).toLocaleString()}</div>
+                        <div className="bg-oxblood-950 border border-white/15 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300">Indexed Chunks</div>
+                            <div className="text-xl font-black text-white mt-0.5">{(library?.totalChunks ?? 0).toLocaleString()}</div>
                         </div>
-                        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Last Sync</div>
+                        <div className="bg-oxblood-950 border border-white/15 rounded-xl p-3">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300">Last Sync</div>
                             <div className="flex items-center gap-2 mt-1">
-                                <span className="text-sm font-bold text-neutral-100">
+                                <span className="text-sm font-bold text-white">
                                     {formatRelativeTime(library?.syncStatus?.lastSyncAt)}
                                 </span>
                                 <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase border ${
                                     library?.syncStatus?.status === 'ok'
-                                        ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                        ? 'bg-emerald-950/70 text-emerald-200 border-emerald-400/40'
                                         : library?.syncStatus?.status === 'partial'
-                                        ? 'bg-amber-950/60 text-amber-300 border-amber-500/40'
+                                        ? 'bg-amber-950/70 text-amber-200 border-amber-300/40'
                                         : library?.syncStatus?.status === 'error'
-                                        ? 'bg-red-950/60 text-red-300 border-red-500/40'
-                                        : 'bg-neutral-800 text-neutral-400 border-neutral-700'
+                                        ? 'bg-rose-950/70 text-rose-200 border-rose-400/40'
+                                        : 'bg-oxblood-900 text-oxblood-200 border-white/15'
                                 }`}>
                                     {library?.syncStatus?.status || 'never'}
                                 </span>
@@ -564,22 +564,22 @@ export default function AdminModerationModal({ onClose }) {
                     </div>
 
                     {/* Action Toolbar */}
-                    <div className="px-4 sm:px-5 py-3 border-b border-neutral-800 bg-neutral-950/25 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                        <div className="text-xs text-neutral-400">
-                            Syncs PDFs, Google Docs &amp; text files from your shared <strong className="text-neutral-200">GLNZ Mentor Library</strong> Drive folder.
+                    <div className="px-4 sm:px-5 py-3 border-b border-white/15 bg-oxblood-950/30 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                        <div className="text-xs text-oxblood-200">
+                            Syncs PDFs, Google Docs &amp; text files from your shared <strong className="text-white">GLNZ Mentor Library</strong> Drive folder.
                         </div>
                         <div className="flex items-center gap-2">
                             <button
                                 onClick={() => handleSyncLibrary(false)}
                                 disabled={syncingLibrary || Boolean(library?.syncing) || !library?.configured}
-                                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="px-4 py-2 rounded-xl bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                             >
                                 {syncingLibrary || library?.syncing ? 'Syncing...' : 'Sync Library Now'}
                             </button>
                             <button
                                 onClick={() => handleSyncLibrary(true)}
                                 disabled={syncingLibrary || Boolean(library?.syncing) || !library?.configured}
-                                className="px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="px-3.5 py-2 rounded-xl bg-oxblood-950 hover:bg-oxblood-800 border border-white/20 text-oxblood-100 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                             >
                                 Force Re-Index All
                             </button>
@@ -592,14 +592,14 @@ export default function AdminModerationModal({ onClose }) {
                             {syncFeedback && (
                                 <div className={`p-3 rounded-xl border text-xs ${
                                     syncFeedback.ok
-                                        ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
-                                        : 'bg-red-950/40 border-red-500/40 text-red-200'
+                                        ? 'bg-emerald-950/50 border-emerald-400/45 text-emerald-100'
+                                        : 'bg-rose-950/55 border-rose-400/45 text-rose-100'
                                 }`}>
                                     {syncFeedback.text}
                                 </div>
                             )}
                             {library?.syncStatus?.errorMessage && (
-                                <div className="p-3 rounded-xl bg-red-950/35 border border-red-700/50 text-xs text-red-300">
+                                <div className="p-3 rounded-xl bg-rose-950/45 border border-rose-400/50 text-xs text-rose-200">
                                     <span className="font-bold uppercase tracking-wider mr-1.5">Last Sync Error:</span>
                                     {library.syncStatus.errorMessage}
                                 </div>
@@ -610,21 +610,21 @@ export default function AdminModerationModal({ onClose }) {
                     {/* Documents Table */}
                     <div className="flex-1 overflow-auto p-4 sm:p-5">
                         {loading ? (
-                            <div className="h-full flex items-center justify-center text-xs text-neutral-500">
+                            <div className="h-full flex items-center justify-center text-xs text-oxblood-300">
                                 Loading knowledge library status...
                             </div>
                         ) : !library?.documents?.length ? (
-                            <div className="h-full flex items-center justify-center text-xs text-neutral-500 italic text-center px-4">
+                            <div className="h-full flex items-center justify-center text-xs text-oxblood-300 italic text-center px-4">
                                 {library?.configured
                                     ? 'No documents indexed yet. Click "Sync Library Now" to import files from Google Drive.'
                                     : 'Google Drive sync is not configured on this server yet.'}
                             </div>
                         ) : (
-                            <div className="border border-neutral-800 rounded-xl overflow-hidden bg-neutral-950/60">
+                            <div className="border border-white/15 rounded-xl overflow-hidden bg-oxblood-950/65">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-left border-collapse text-xs">
                                         <thead>
-                                            <tr className="border-b border-neutral-800 bg-neutral-950 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                                            <tr className="border-b border-white/15 bg-oxblood-950 text-[10px] font-bold uppercase tracking-wider text-oxblood-300">
                                                 <th className="py-3 px-4">Document</th>
                                                 <th className="py-3 px-3">Category</th>
                                                 <th className="py-3 px-3">Min Stage</th>
@@ -633,44 +633,44 @@ export default function AdminModerationModal({ onClose }) {
                                                 <th className="py-3 px-4 text-right">Synced</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-neutral-800/70">
+                                        <tbody className="divide-y divide-white/10">
                                             {library.documents.map(doc => (
-                                                <tr key={doc.drive_file_id} className="hover:bg-neutral-900/70 transition-colors">
+                                                <tr key={doc.drive_file_id} className="hover:bg-oxblood-900/75 transition-colors">
                                                     <td className="py-3 px-4">
-                                                        <div className="font-semibold text-neutral-100">{doc.name}</div>
-                                                        <div className="text-[10px] text-neutral-500 mt-0.5">
+                                                        <div className="font-semibold text-white">{doc.name}</div>
+                                                        <div className="text-[10px] text-oxblood-300 mt-0.5">
                                                             {doc.folder_path || 'Root Folder'}
                                                         </div>
                                                     </td>
                                                     <td className="py-3 px-3 whitespace-nowrap">
-                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-sky-950/50 text-sky-300 border border-sky-500/35">
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-white/10 text-white border border-white/25">
                                                             {doc.category}
                                                         </span>
                                                     </td>
                                                     <td className="py-3 px-3 whitespace-nowrap">
-                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-950/50 text-amber-300 border border-amber-500/35">
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-950/60 text-amber-200 border border-amber-300/35">
                                                             {doc.min_stage}
                                                         </span>
                                                     </td>
-                                                    <td className="py-3 px-3 text-right font-mono text-neutral-200 whitespace-nowrap">
+                                                    <td className="py-3 px-3 text-right font-mono text-oxblood-100 whitespace-nowrap">
                                                         {doc.page_count || 0} pp · {(doc.chunk_count || 0).toLocaleString()} chunks
                                                     </td>
                                                     <td className="py-3 px-3">
                                                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                                                             doc.status === 'synced'
-                                                                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
-                                                                : 'bg-red-950/60 text-red-300 border-red-500/40'
+                                                                ? 'bg-emerald-950/70 text-emerald-200 border-emerald-400/40'
+                                                                : 'bg-rose-950/70 text-rose-200 border-rose-400/40'
                                                         }`}>
                                                             {doc.status}
                                                         </span>
                                                         {doc.error_message && (
-                                                            <div className="text-[10px] text-red-400 mt-1 max-w-xs truncate" title={doc.error_message}>
+                                                            <div className="text-[10px] text-rose-200 mt-1 max-w-xs truncate" title={doc.error_message}>
                                                                 {doc.error_message}
                                                             </div>
                                                         )}
                                                     </td>
                                                     <td
-                                                        className="py-3 px-4 text-right whitespace-nowrap text-neutral-400"
+                                                        className="py-3 px-4 text-right whitespace-nowrap text-oxblood-200"
                                                         title={doc.synced_at ? new Date(doc.synced_at).toLocaleString() : ''}
                                                     >
                                                         {formatRelativeTime(doc.synced_at)}
@@ -685,12 +685,12 @@ export default function AdminModerationModal({ onClose }) {
                     </div>
                 </div>
                 ) : (
-                <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-neutral-900">
-                    <div className="px-4 sm:px-6 py-3 border-b border-neutral-800 bg-neutral-950/40 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-oxblood-900">
+                    <div className="px-4 sm:px-6 py-3 border-b border-white/15 bg-oxblood-950/45 flex flex-wrap items-center justify-between gap-3 shrink-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider bg-amber-950/60 border border-amber-500/60 text-amber-200 flex items-center gap-2">
+                            <span className="px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider bg-amber-950/60 border border-amber-300/50 text-amber-200 flex items-center gap-2">
                                 <span>Global User Profile</span>
-                                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-neutral-800 text-neutral-300">
+                                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-oxblood-950 text-white">
                                     {populatedGlobalCount}/10
                                 </span>
                             </span>
@@ -699,14 +699,14 @@ export default function AdminModerationModal({ onClose }) {
 
                     <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
                         {loading ? (
-                            <div className="h-full flex items-center justify-center text-xs text-neutral-500">
+                            <div className="h-full flex items-center justify-center text-xs text-oxblood-300">
                                 Loading your hidden profile...
                             </div>
                         ) : (
                             <>
-                                <div className="p-3.5 rounded-xl bg-neutral-950 border border-amber-500/25 text-xs text-neutral-300">
-                                    <span className="font-bold text-amber-300 uppercase tracking-wider mr-1.5">Admin Read-Only View:</span>
-                                    Your cross-thread Global User Profile. The 1-line <strong className="text-neutral-100">Mentor Summary</strong> per category is injected into Mentor prompts across every thread; the up to 10 <strong className="text-neutral-100">Detailed Observations</strong> are used by the background profiler.
+                                <div className="p-3.5 rounded-xl bg-oxblood-950 border border-amber-300/30 text-xs text-oxblood-100">
+                                    <span className="font-bold text-amber-200 uppercase tracking-wider mr-1.5">Admin Read-Only View:</span>
+                                    Your cross-thread Global User Profile. The 1-line <strong className="text-white">Mentor Summary</strong> per category is injected into Mentor prompts across every thread; the up to 10 <strong className="text-white">Detailed Observations</strong> are used by the background profiler.
                                 </div>
 
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -714,42 +714,42 @@ export default function AdminModerationModal({ onClose }) {
                                         const bullets = Array.isArray(cat.bullets) ? cat.bullets : [];
                                         const hasSummary = Boolean(cat.summary && cat.summary.trim());
                                         return (
-                                            <div key={cat.id} className="bg-neutral-950/80 border border-neutral-800 rounded-xl p-4 space-y-3">
+                                            <div key={cat.id} className="bg-oxblood-950/80 border border-white/15 rounded-xl p-4 space-y-3">
                                                 <div>
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                                                        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-200">
                                                             {idx + 1}. {cat.category}
                                                         </h3>
-                                                        <span className="text-[10px] font-mono text-neutral-500">
+                                                        <span className="text-[10px] font-mono text-oxblood-300">
                                                             {bullets.length}/10 bullets
                                                         </span>
                                                     </div>
-                                                    <p className="text-[11px] text-neutral-500 mt-1">
+                                                    <p className="text-[11px] text-oxblood-300 mt-1">
                                                         {cat.description}
                                                     </p>
                                                 </div>
 
-                                                <div className="p-2.5 rounded-lg bg-neutral-900 border border-sky-500/20">
-                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-1">
+                                                <div className="p-2.5 rounded-lg bg-oxblood-900 border border-white/15">
+                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-white mb-1">
                                                         Mentor Summary (Injected Across All Threads)
                                                     </div>
                                                     {hasSummary ? (
-                                                        <p className="text-xs text-neutral-200 leading-relaxed">
+                                                        <p className="text-xs text-oxblood-100 leading-relaxed">
                                                             {cat.summary}
                                                         </p>
                                                     ) : (
-                                                        <p className="text-xs text-neutral-500 italic">
+                                                        <p className="text-xs text-oxblood-300 italic">
                                                             No observations recorded yet.
                                                         </p>
                                                     )}
                                                 </div>
 
                                                 <div>
-                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1.5">
+                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-200 mb-1.5">
                                                         Detailed Observations ({bullets.length}/10)
                                                     </div>
                                                     {bullets.length > 0 ? (
-                                                        <ul className="space-y-1 text-xs text-neutral-300 list-disc pl-4">
+                                                        <ul className="space-y-1 text-xs text-oxblood-100 list-disc pl-4">
                                                             {bullets.map((b, bIdx) => (
                                                                 <li key={bIdx} className="leading-relaxed">
                                                                     {b}
@@ -757,7 +757,7 @@ export default function AdminModerationModal({ onClose }) {
                                                             ))}
                                                         </ul>
                                                     ) : (
-                                                        <p className="text-xs text-neutral-500 italic">
+                                                        <p className="text-xs text-oxblood-300 italic">
                                                             None recorded yet.
                                                         </p>
                                                     )}

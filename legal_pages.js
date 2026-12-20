@@ -18,16 +18,16 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
       body {
         margin: 0;
         min-height: 100vh;
-        background-color: #0a0a0a;
-        color: #d4d4d4;
+        background-color: #40070c;
+        color: #f5e9ea;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         line-height: 1.65;
       }
-      a { color: #38bdf8; text-decoration: underline; }
-      a:hover { color: #7dd3fc; }
+      a { color: #ffffff; text-decoration: underline; }
+      a:hover { color: #e8c6ca; }
       .topbar {
-        background: #171717;
-        border-bottom: 1px solid #262626;
+        background: #260407;
+        border-bottom: 1px solid rgba(255,255,255,0.16);
         padding: 14px 24px;
         display: flex;
         align-items: center;
@@ -40,18 +40,18 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
         align-items: center;
         gap: 12px;
         text-decoration: none;
-        color: #f5f5f5;
+        color: #ffffff;
       }
       .brand-badge {
         width: 34px;
         height: 34px;
         border-radius: 8px;
-        background: #0a0a0a;
+        background: #40070c;
         padding: 5px;
         display: flex;
         align-items: center;
         justify-content: center;
-        border: 1px solid #262626;
+        border: 1px solid rgba(255,255,255,0.22);
       }
       .brand-badge img {
         width: 100%;
@@ -74,15 +74,15 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
         text-transform: uppercase;
         letter-spacing: 0.05em;
       }
-      .nav-links a { text-decoration: none; color: #a3a3a3; }
-      .nav-links a:hover { color: #38bdf8; }
+      .nav-links a { text-decoration: none; color: #e0bfc2; }
+      .nav-links a:hover { color: #ffffff; }
       .container { max-width: 820px; margin: 36px auto 64px; padding: 0 20px; }
       .card {
-        background: #171717;
-        border: 1px solid #262626;
+        background: #2e0508;
+        border: 1px solid rgba(255,255,255,0.16);
         border-radius: 16px;
         padding: 28px 28px 32px;
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
       }
       .header-row {
         display: flex;
@@ -92,17 +92,17 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
         flex-wrap: wrap;
         padding-bottom: 20px;
         margin-bottom: 24px;
-        border-bottom: 1px solid #262626;
+        border-bottom: 1px solid rgba(255,255,255,0.14);
       }
       h1 {
         margin: 0 0 4px;
         font-size: 22px;
         font-weight: 800;
-        color: #f5f5f5;
+        color: #ffffff;
         letter-spacing: 0.04em;
         text-transform: uppercase;
       }
-      .subtitle { margin: 0; font-size: 13px; color: #a3a3a3; }
+      .subtitle { margin: 0; font-size: 13px; color: #dfbfc2; }
       .badge {
         display: inline-block;
         padding: 4px 10px;
@@ -111,17 +111,17 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
         font-weight: 800;
         letter-spacing: 0.08em;
         text-transform: uppercase;
-        background: rgba(217, 119, 6, 0.14);
-        color: #fbbf24;
-        border: 1px solid rgba(217, 119, 6, 0.35);
+        background: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.28);
       }
       .alert-box {
-        background: rgba(69, 10, 10, 0.45);
-        border: 1px solid rgba(239, 68, 68, 0.45);
+        background: rgba(159, 18, 57, 0.35);
+        border: 1px solid rgba(253, 164, 175, 0.45);
         border-radius: 12px;
         padding: 16px 18px;
         margin-bottom: 24px;
-        color: #fecaca;
+        color: #fff1f2;
         font-size: 13px;
       }
       .alert-title {
@@ -129,7 +129,7 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
         font-size: 12px;
         letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: #f87171;
+        color: #fecdd3;
         margin-bottom: 8px;
       }
       h2 {
@@ -137,17 +137,17 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
         font-weight: 800;
         text-transform: uppercase;
         letter-spacing: 0.06em;
-        color: #f5f5f5;
+        color: #ffffff;
         margin: 24px 0 8px;
       }
-      p, li { font-size: 13.5px; color: #d4d4d4; margin: 0 0 10px; }
+      p, li { font-size: 13.5px; color: #f5e9ea; margin: 0 0 10px; }
       ul { margin: 6px 0 12px; padding-left: 20px; }
       .footer-note {
         margin-top: 28px;
         padding-top: 18px;
-        border-top: 1px solid #262626;
+        border-top: 1px solid rgba(255,255,255,0.14);
         font-size: 12px;
-        color: #737373;
+        color: #dfbfc2;
         display: flex;
         justify-content: space-between;
         flex-wrap: wrap;

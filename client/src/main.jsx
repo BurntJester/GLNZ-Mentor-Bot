@@ -22,6 +22,17 @@ createRoot(document.getElementById('root')).render(
       afterSignOutUrl={APP_BASE_URL}
       signInFallbackRedirectUrl={APP_BASE_URL}
       signUpFallbackRedirectUrl={APP_BASE_URL}
+      appearance={{
+        variables: {
+          colorPrimary: '#40070c',
+          colorBackground: '#ffffff',
+          colorText: '#260407',
+          colorTextSecondary: '#643236',
+          colorInputBackground: '#ffffff',
+          colorInputText: '#260407',
+          borderRadius: '0.75rem',
+        },
+      }}
     >
       <App />
     </ClerkProvider>

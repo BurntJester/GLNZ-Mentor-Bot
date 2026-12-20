@@ -157,7 +157,7 @@ export default function SearchableSelect({
                 onKeyDown={handleKeyDown}
                 onBlur={handleBlur}
                 placeholder={placeholder}
-                className="w-full min-w-0 bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl pl-3.5 pr-14 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                className="w-full min-w-0 bg-oxblood-950 border border-white/20 focus:border-white rounded-xl pl-3.5 pr-14 py-2.5 text-sm text-white placeholder-oxblood-300/50 outline-none"
             />
 
             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
@@ -174,7 +174,7 @@ export default function SearchableSelect({
                             setHighlightIndex(0);
                             setIsOpen(true);
                         }}
-                        className="p-1 text-neutral-500 hover:text-neutral-200 transition-colors cursor-pointer"
+                        className="p-1 text-oxblood-300 hover:text-white transition-colors cursor-pointer"
                     >
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
@@ -195,7 +195,7 @@ export default function SearchableSelect({
                             setHighlightIndex(0);
                         }
                     }}
-                    className="p-1 text-neutral-500 hover:text-neutral-200 transition-colors cursor-pointer"
+                    className="p-1 text-oxblood-300 hover:text-white transition-colors cursor-pointer"
                 >
                     <svg className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
@@ -207,10 +207,10 @@ export default function SearchableSelect({
                 <div
                     ref={listRef}
                     role="listbox"
-                    className="absolute left-0 right-0 top-full mt-1.5 z-50 max-h-60 overflow-y-auto bg-neutral-900 border border-neutral-700 rounded-xl shadow-2xl py-1"
+                    className="absolute left-0 right-0 top-full mt-1.5 z-50 max-h-60 overflow-y-auto bg-oxblood-950 border border-white/25 rounded-xl shadow-2xl py-1"
                 >
                     {filteredOptions.length === 0 ? (
-                        <div className="px-3.5 py-2.5 text-xs text-neutral-400 italic">
+                        <div className="px-3.5 py-2.5 text-xs text-oxblood-300 italic">
                             {emptyMessage}. Only listed entries can be selected.
                         </div>
                     ) : (
@@ -231,15 +231,15 @@ export default function SearchableSelect({
                                     }}
                                     className={`w-full text-left px-3.5 py-2 text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                                         isHighlighted
-                                            ? 'bg-sky-600/25 text-sky-200'
+                                            ? 'bg-white text-oxblood-900 font-semibold'
                                             : isSelected
-                                            ? 'bg-neutral-800/80 text-amber-300 font-semibold'
-                                            : 'text-neutral-200 hover:bg-neutral-800'
+                                            ? 'bg-white/15 text-amber-200 font-semibold'
+                                            : 'text-oxblood-100 hover:bg-oxblood-800'
                                     }`}
                                 >
                                     <span className="truncate">{opt}</span>
                                     {isSelected && (
-                                        <span className="text-[10px] font-bold uppercase text-amber-400 shrink-0">✓</span>
+                                        <span className={`text-[10px] font-bold uppercase shrink-0 ${isHighlighted ? 'text-oxblood-900' : 'text-amber-300'}`}>✓</span>
                                     )}
                                 </button>
                             );

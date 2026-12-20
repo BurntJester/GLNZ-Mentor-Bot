@@ -497,7 +497,7 @@ export default function GlobalProfileModal({
 
     const renderThreadDetails = () => {
         if (!selectedThreadDetails) {
-            return <div className="p-8 text-neutral-500 italic text-center">Loading conversation details...</div>;
+            return <div className="p-8 text-oxblood-300 italic text-center">Loading conversation details...</div>;
         }
         const modelMsgs = (selectedThreadDetails.history || []).filter(m => m.role === 'model');
         const lastReply = modelMsgs.length > 0
@@ -506,35 +506,35 @@ export default function GlobalProfileModal({
 
         return (
             <div className="p-4 md:p-8 fade-in h-full flex flex-col relative pb-28 min-w-0">
-                <div className="border-b border-neutral-800 pb-4 mb-5 shrink-0">
-                    <h3 className="text-xl md:text-2xl font-bold text-sky-400">
+                <div className="border-b border-white/15 pb-4 mb-5 shrink-0">
+                    <h3 className="text-xl md:text-2xl font-bold text-white">
                         {selectedThreadDetails.title || 'New Conversation'}
                     </h3>
-                    <div className="text-xs text-neutral-500 mt-1">
+                    <div className="text-xs text-oxblood-300 mt-1">
                         {selectedThreadDetails.turn_count || 0} exchanges · Updated {selectedThreadDetails.updated_at || 'recently'}
                     </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto space-y-5 pr-1">
                     <div>
-                        <h4 className="font-bold text-neutral-500 uppercase text-[10px] mb-2">Study Notes Preview</h4>
-                        <div className="bg-neutral-950 p-4 rounded-xl border border-neutral-800 text-xs text-neutral-300 max-h-40 overflow-y-auto whitespace-pre-wrap">
-                            {selectedThreadDetails.notes || <span className="text-neutral-600 italic">No study notes saved yet.</span>}
+                        <h4 className="font-bold text-oxblood-300 uppercase text-[10px] mb-2">Study Notes Preview</h4>
+                        <div className="bg-oxblood-950/75 p-4 rounded-xl border border-white/15 text-xs text-oxblood-100 max-h-40 overflow-y-auto whitespace-pre-wrap">
+                            {selectedThreadDetails.notes || <span className="text-oxblood-300/70 italic">No study notes saved yet.</span>}
                         </div>
                     </div>
 
                     <div>
-                        <h4 className="font-bold text-neutral-500 uppercase text-[10px] mb-2">Last Mentor Reply</h4>
-                        <div className="bg-neutral-950 p-4 rounded-xl border border-neutral-800 text-xs text-neutral-300 max-h-56 overflow-y-auto leading-relaxed whitespace-pre-wrap">
+                        <h4 className="font-bold text-oxblood-300 uppercase text-[10px] mb-2">Last Mentor Reply</h4>
+                        <div className="bg-oxblood-950/75 p-4 rounded-xl border border-white/15 text-xs text-oxblood-100 max-h-56 overflow-y-auto leading-relaxed whitespace-pre-wrap">
                             {lastReply}
                         </div>
                     </div>
                 </div>
 
-                <div className="absolute bottom-0 left-0 w-full bg-neutral-900 border-t border-neutral-800 p-4 md:px-8 flex flex-wrap justify-between items-center gap-3 rounded-b-2xl md:rounded-br-2xl shrink-0">
+                <div className="absolute bottom-0 left-0 w-full bg-oxblood-950/95 border-t border-white/15 p-4 md:px-8 flex flex-wrap justify-between items-center gap-3 rounded-b-2xl md:rounded-br-2xl shrink-0">
                     <button
                         onClick={() => onSelectThread && onSelectThread(selectedThreadDetails.id)}
-                        className="bg-sky-600 hover:bg-sky-500 text-white text-xs md:text-sm font-bold py-2.5 px-6 rounded-xl transition-colors cursor-pointer shadow-[0_0_15px_rgba(2,132,199,0.3)]"
+                        className="bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs md:text-sm font-black py-2.5 px-6 rounded-xl transition-colors cursor-pointer shadow-[0_0_16px_rgba(255,255,255,0.18)]"
                     >
                         Resume Conversation ➔
                     </button>
@@ -542,14 +542,14 @@ export default function GlobalProfileModal({
                     <div className="flex items-center gap-2">
                         <button
                             onClick={handleExportMarkdown}
-                            className="text-neutral-300 hover:text-sky-400 text-[10px] font-bold uppercase tracking-wider border border-neutral-800 hover:border-sky-800/60 bg-neutral-950 px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
+                            className="text-oxblood-100 hover:text-white text-[10px] font-bold uppercase tracking-wider border border-white/20 hover:border-white/45 bg-oxblood-950 hover:bg-oxblood-800 px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
                         >
                             Export .MD
                         </button>
                         <button
                             onClick={handleDeleteThread}
                             disabled={isDeleting}
-                            className="bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                            className="bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                         >
                             {isDeleting ? 'Deleting...' : 'Delete'}
                         </button>
@@ -571,31 +571,31 @@ export default function GlobalProfileModal({
             <form onSubmit={handleSaveProfile} className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <h3 className="text-lg md:text-2xl font-bold text-neutral-100">My Profile</h3>
-                        <p className="text-xs text-neutral-400 mt-1">
-                            Share your Masonic details so your Mentor can tailor guidance and reference materials across <strong className="text-neutral-200">every conversation thread</strong>.
+                        <h3 className="text-lg md:text-2xl font-bold text-white">My Profile</h3>
+                        <p className="text-xs text-oxblood-200 mt-1">
+                            Share your Masonic details so your Mentor can tailor guidance and reference materials across <strong className="text-white">every conversation thread</strong>.
                         </p>
                     </div>
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
                         <button
                             type="submit"
                             disabled={savingProfile}
-                            className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider shadow-[0_0_15px_rgba(2,132,199,0.28)] cursor-pointer disabled:opacity-50"
+                            className="px-6 py-2.5 rounded-xl bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs font-black uppercase tracking-wider shadow-[0_0_16px_rgba(255,255,255,0.18)] cursor-pointer disabled:opacity-50 transition-colors"
                         >
                             {savingProfile ? 'Saving...' : 'Save Profile'}
                         </button>
-                        {profileErrorMsg && <span className="text-xs text-red-400 font-semibold text-right">{profileErrorMsg}</span>}
-                        {!profileErrorMsg && profileSavedMsg && <span className="text-xs text-emerald-400 font-semibold text-right">{profileSavedMsg}</span>}
+                        {profileErrorMsg && <span className="text-xs text-rose-200 font-semibold text-right">{profileErrorMsg}</span>}
+                        {!profileErrorMsg && profileSavedMsg && <span className="text-xs text-emerald-300 font-semibold text-right">{profileSavedMsg}</span>}
                     </div>
                 </div>
 
                 {/* Name */}
-                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-2.5">
+                <div className="bg-oxblood-950/70 border border-white/15 rounded-2xl p-4 sm:p-5 space-y-2.5">
                     <div>
-                        <label htmlFor="profile-display-name" className="text-xs font-bold uppercase tracking-wider text-sky-400 block">
+                        <label htmlFor="profile-display-name" className="text-xs font-bold uppercase tracking-wider text-white block">
                             Name
                         </label>
-                        <p className="text-[11px] text-neutral-500 mt-0.5">
+                        <p className="text-[11px] text-oxblood-300 mt-0.5">
                             How you would like your Mentor to address you.
                         </p>
                     </div>
@@ -606,22 +606,22 @@ export default function GlobalProfileModal({
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="e.g., Bro. John Smith"
-                        className="w-full sm:max-w-md bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                        className="w-full sm:max-w-md bg-oxblood-950 border border-white/20 focus:border-white rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-oxblood-300/50 outline-none"
                     />
                 </div>
 
                 {/* Masonic Stage (moved from Mentor Style) */}
-                <div className="bg-neutral-950 border border-amber-500/35 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="bg-oxblood-950/70 border border-amber-300/40 rounded-2xl p-4 sm:p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <label htmlFor="profile-masonic-stage" className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
+                            <label htmlFor="profile-masonic-stage" className="text-xs font-bold uppercase tracking-wider text-amber-300 block">
                                 My Masonic Stage
                             </label>
-                            <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">
+                            <p className="text-[11px] text-oxblood-300 mt-0.5 leading-relaxed">
                                 Select your current stage so your Mentor draws from the appropriate GLNZ reference folders (cumulative — higher stages include earlier ones, plus public Constitution &amp; Regulations). Only GLNZ-approved non-secret materials are stored.
                             </p>
                         </div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-950/60 border border-amber-500/40 px-2.5 py-1 rounded-full shrink-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200 bg-amber-950/60 border border-amber-300/40 px-2.5 py-1 rounded-full shrink-0">
                             {activeStageObj?.label || 'Prospective / General'}
                         </span>
                     </div>
@@ -630,7 +630,7 @@ export default function GlobalProfileModal({
                         id="profile-masonic-stage"
                         value={masonicStage}
                         onChange={(e) => setMasonicStage(e.target.value)}
-                        className="w-full sm:w-auto sm:min-w-[280px] bg-neutral-900 border border-neutral-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 outline-none cursor-pointer"
+                        className="w-full sm:w-auto sm:min-w-[280px] bg-oxblood-950 border border-white/20 focus:border-amber-300 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none cursor-pointer"
                     >
                         {masonicStages.map(stage => (
                             <option key={stage.key} value={stage.key}>
@@ -641,22 +641,22 @@ export default function GlobalProfileModal({
                 </div>
 
                 {/* Grand Lodge Officer Role */}
-                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="bg-oxblood-950/70 border border-white/15 rounded-2xl p-4 sm:p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <label htmlFor="profile-grand-lodge-role" className="text-xs font-bold uppercase tracking-wider text-sky-400 block">
+                            <label htmlFor="profile-grand-lodge-role" className="text-xs font-bold uppercase tracking-wider text-white block">
                                 Grand Lodge Officer Role
                             </label>
-                            <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">
+                            <p className="text-[11px] text-oxblood-300 mt-0.5 leading-relaxed">
                                 Select any Grand Lodge office (or Installed Master rank) you hold or have held. Choose &ldquo;Other&rdquo; for historical roles no longer in use.
                             </p>
                         </div>
                         {roleBadgeText ? (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-950/60 border border-amber-500/40 px-2.5 py-1 rounded-full shrink-0">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200 bg-amber-950/60 border border-amber-300/40 px-2.5 py-1 rounded-full shrink-0">
                                 {roleBadgeText}
                             </span>
                         ) : (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full shrink-0">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300 bg-oxblood-900 border border-white/15 px-2.5 py-0.5 rounded-full shrink-0">
                                 Optional
                             </span>
                         )}
@@ -667,7 +667,7 @@ export default function GlobalProfileModal({
                             id="profile-grand-lodge-role"
                             value={grandLodgeRole}
                             onChange={(e) => handleGrandLodgeRoleChange(e.target.value)}
-                            className="w-full sm:w-auto sm:min-w-[300px] bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 outline-none cursor-pointer"
+                            className="w-full sm:w-auto sm:min-w-[300px] bg-oxblood-950 border border-white/20 focus:border-white rounded-xl px-3.5 py-2.5 text-sm text-white outline-none cursor-pointer"
                         >
                             <option value="">None / Not Applicable</option>
                             <optgroup label="Craft Lodge Chair">
@@ -691,26 +691,26 @@ export default function GlobalProfileModal({
 
                         <div className={`flex items-center gap-3 px-3.5 py-2 rounded-xl border transition-opacity ${
                             grandLodgeRole
-                                ? 'bg-neutral-900 border-neutral-700'
-                                : 'bg-neutral-900/50 border-neutral-800 opacity-50'
+                                ? 'bg-oxblood-950 border-white/20'
+                                : 'bg-oxblood-950/50 border-white/15 opacity-50'
                         }`}>
-                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-neutral-200 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
+                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-oxblood-100 cursor-pointer' : 'text-oxblood-300/60 cursor-not-allowed'}`}>
                                 <input
                                     type="checkbox"
                                     disabled={!grandLodgeRole}
                                     checked={Boolean(grandLodgeRole && grandLodgeRoleStatus === 'present')}
                                     onChange={() => setGrandLodgeRoleStatus('present')}
-                                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer disabled:cursor-not-allowed"
+                                    className="w-4 h-4 accent-white rounded cursor-pointer disabled:cursor-not-allowed"
                                 />
                                 <span>Present</span>
                             </label>
-                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-neutral-200 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
+                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-oxblood-100 cursor-pointer' : 'text-oxblood-300/60 cursor-not-allowed'}`}>
                                 <input
                                     type="checkbox"
                                     disabled={!grandLodgeRole}
                                     checked={Boolean(grandLodgeRole && grandLodgeRoleStatus === 'past')}
                                     onChange={() => setGrandLodgeRoleStatus('past')}
-                                    className="w-4 h-4 accent-amber-500 rounded cursor-pointer disabled:cursor-not-allowed"
+                                    className="w-4 h-4 accent-white rounded cursor-pointer disabled:cursor-not-allowed"
                                 />
                                 <span>Past</span>
                             </label>
@@ -719,7 +719,7 @@ export default function GlobalProfileModal({
 
                     {grandLodgeRole === 'other' && (
                         <div className="space-y-1.5 pt-1">
-                            <label htmlFor="profile-grand-lodge-role-other" className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 block">
+                            <label htmlFor="profile-grand-lodge-role-other" className="text-[11px] font-bold uppercase tracking-wider text-oxblood-200 block">
                                 Historical / Discontinued Role
                             </label>
                             <input
@@ -729,7 +729,7 @@ export default function GlobalProfileModal({
                                 value={grandLodgeRoleOther}
                                 onChange={(e) => setGrandLodgeRoleOther(e.target.value)}
                                 placeholder="e.g., District Grand Master, Provincial Grand Master, Grand Lecturer, Grand Pursuivant"
-                                className="w-full sm:max-w-lg bg-neutral-900 border border-neutral-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                                className="w-full sm:max-w-lg bg-oxblood-950 border border-white/20 focus:border-amber-300 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-oxblood-300/50 outline-none"
                             />
                         </div>
                     )}
@@ -738,11 +738,11 @@ export default function GlobalProfileModal({
                 {/* Affiliate Lodges & Royal Arch Chapters */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Affiliate Lodges */}
-                    <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
+                    <div className="bg-oxblood-950/70 border border-white/15 rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
                         <div>
-                            <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Affiliate Lodges</div>
-                            <p className="text-[11px] text-neutral-500 mt-0.5">
-                                Search and select your Mother Lodge and any other GLNZ Lodges you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Lodge.
+                            <div className="text-xs font-bold uppercase tracking-wider text-white">Affiliate Lodges</div>
+                            <p className="text-[11px] text-oxblood-300 mt-0.5">
+                                Search and select your Mother Lodge and any other GLNZ Lodges you belong to. Click the <span className="text-white font-bold">+</span> icon to add another Lodge.
                             </p>
                         </div>
 
@@ -767,7 +767,7 @@ export default function GlobalProfileModal({
                                                 onClick={() => handleRemoveLodge(idx)}
                                                 aria-label={`Remove lodge ${idx + 1}`}
                                                 title="Remove Lodge"
-                                                className="w-10 h-10 rounded-xl bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 hover:border-red-700/60 text-neutral-400 hover:text-red-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                                className="w-10 h-10 rounded-xl bg-oxblood-950 hover:bg-rose-900/80 border border-white/20 hover:border-rose-300/60 text-oxblood-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
                                             >
                                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -780,7 +780,7 @@ export default function GlobalProfileModal({
                                                 onClick={handleAddLodge}
                                                 aria-label="Add another affiliate lodge"
                                                 title="Add another Lodge"
-                                                className="w-10 h-10 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/50 text-sky-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                                className="w-10 h-10 rounded-xl bg-white/12 hover:bg-white border border-white/30 text-white hover:text-oxblood-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                                             >
                                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 5v14M5 12h14" />
@@ -794,15 +794,15 @@ export default function GlobalProfileModal({
                     </div>
 
                     {/* Royal Arch Chapters */}
-                    <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
+                    <div className="bg-oxblood-950/70 border border-white/15 rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                             <div>
-                                <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Royal Arch Chapters</div>
-                                <p className="text-[11px] text-neutral-500 mt-0.5">
-                                    Search and select any Royal Arch Chapters you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Chapter.
+                                <div className="text-xs font-bold uppercase tracking-wider text-white">Royal Arch Chapters</div>
+                                <p className="text-[11px] text-oxblood-300 mt-0.5">
+                                    Search and select any Royal Arch Chapters you belong to. Click the <span className="text-white font-bold">+</span> icon to add another Chapter.
                                 </p>
                             </div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full shrink-0">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300 bg-oxblood-900 border border-white/15 px-2.5 py-0.5 rounded-full shrink-0">
                                 Optional
                             </span>
                         </div>
@@ -828,7 +828,7 @@ export default function GlobalProfileModal({
                                                 onClick={() => handleRemoveChapter(idx)}
                                                 aria-label={`Remove chapter ${idx + 1}`}
                                                 title="Remove Chapter"
-                                                className="w-10 h-10 rounded-xl bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 hover:border-red-700/60 text-neutral-400 hover:text-red-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                                className="w-10 h-10 rounded-xl bg-oxblood-950 hover:bg-rose-900/80 border border-white/20 hover:border-rose-300/60 text-oxblood-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
                                             >
                                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -841,7 +841,7 @@ export default function GlobalProfileModal({
                                                 onClick={handleAddChapter}
                                                 aria-label="Add another Royal Arch Chapter"
                                                 title="Add another Chapter"
-                                                className="w-10 h-10 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/50 text-sky-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                                className="w-10 h-10 rounded-xl bg-white/12 hover:bg-white border border-white/30 text-white hover:text-oxblood-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                                             >
                                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 5v14M5 12h14" />
@@ -856,15 +856,15 @@ export default function GlobalProfileModal({
                 </div>
 
                 {/* Side-Orders */}
-                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="bg-oxblood-950/70 border border-white/15 rounded-2xl p-4 sm:p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Side-Orders</div>
-                            <p className="text-[11px] text-neutral-500 mt-0.5">
+                            <div className="text-xs font-bold uppercase tracking-wider text-white">Side-Orders</div>
+                            <p className="text-[11px] text-oxblood-300 mt-0.5">
                                 Select any appendant orders you belong to, or add your own below.
                             </p>
                         </div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300 bg-oxblood-900 border border-white/15 px-2.5 py-0.5 rounded-full">
                             Optional
                         </span>
                     </div>
@@ -877,10 +877,10 @@ export default function GlobalProfileModal({
                                     key={order}
                                     type="button"
                                     onClick={() => handleToggleSideOrder(order)}
-                                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                                    className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
                                         selected
-                                            ? 'bg-amber-600/25 border-amber-500/60 text-amber-200'
-                                            : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:border-neutral-600'
+                                            ? 'bg-white border-white text-oxblood-900 font-bold'
+                                            : 'bg-oxblood-950/80 border-white/20 text-oxblood-200 hover:text-white hover:border-white/45 font-semibold'
                                     }`}
                                 >
                                     {selected ? '✓ ' : ''}{order}
@@ -894,14 +894,14 @@ export default function GlobalProfileModal({
                             {customSideOrders.map(order => (
                                 <span
                                     key={order}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-950/60 border border-sky-600/50 text-sky-200"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 border border-white/35 text-white"
                                 >
                                     {order}
                                     <button
                                         type="button"
                                         onClick={() => handleRemoveSideOrder(order)}
                                         aria-label={`Remove ${order}`}
-                                        className="text-sky-400 hover:text-white cursor-pointer leading-none"
+                                        className="text-oxblood-200 hover:text-white cursor-pointer leading-none"
                                     >
                                         ×
                                     </button>
@@ -923,14 +923,14 @@ export default function GlobalProfileModal({
                                 }
                             }}
                             placeholder="Add another side-order..."
-                            className="flex-1 sm:max-w-md bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-xs text-neutral-100 placeholder-neutral-600 outline-none"
+                            className="flex-1 sm:max-w-md bg-oxblood-950 border border-white/20 focus:border-white rounded-xl px-3.5 py-2 text-xs text-white placeholder-oxblood-300/50 outline-none"
                         />
                         <button
                             type="button"
                             onClick={handleAddCustomSideOrder}
                             aria-label="Add custom side-order"
                             title="Add side-order"
-                            className="w-9 h-9 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/50 text-sky-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            className="w-9 h-9 rounded-xl bg-white/12 hover:bg-white border border-white/30 text-white hover:text-oxblood-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 5v14M5 12h14" />
@@ -945,9 +945,9 @@ export default function GlobalProfileModal({
     const renderStyleTab = () => (
         <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
             <div>
-                <h3 className="text-lg md:text-2xl font-bold text-neutral-100">Mentor Options</h3>
-                <p className="text-xs text-neutral-400 mt-1">
-                    Configure how your Mentor communicates. These preferences are stored centrally and apply across <strong className="text-neutral-200">every conversation thread</strong>.
+                <h3 className="text-lg md:text-2xl font-bold text-white">Mentor Options</h3>
+                <p className="text-xs text-oxblood-200 mt-1">
+                    Configure how your Mentor communicates. These preferences are stored centrally and apply across <strong className="text-white">every conversation thread</strong>.
                 </p>
             </div>
 
@@ -955,13 +955,13 @@ export default function GlobalProfileModal({
                 {SLIDER_DEFS.map(def => {
                     const value = Number(sliders[def.key]) || 0;
                     return (
-                        <div key={def.key} className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                        <div key={def.key} className="bg-oxblood-950/70 border border-white/15 rounded-2xl p-4 sm:p-5 space-y-3">
                             <div className="flex items-center justify-between gap-2">
                                 <div>
-                                    <div className="text-xs font-bold uppercase tracking-wider text-sky-400">{def.label}</div>
-                                    <p className="text-[11px] text-neutral-500 mt-0.5">{def.description}</p>
+                                    <div className="text-xs font-bold uppercase tracking-wider text-white">{def.label}</div>
+                                    <p className="text-[11px] text-oxblood-300 mt-0.5">{def.description}</p>
                                 </div>
-                                <span className="text-xs font-mono font-bold text-neutral-300 bg-neutral-900 border border-neutral-800 px-2.5 py-1 rounded-lg">
+                                <span className="text-xs font-mono font-bold text-white bg-oxblood-900 border border-white/15 px-2.5 py-1 rounded-lg">
                                     {value > 0 ? `+${value}` : value}
                                 </span>
                             </div>
@@ -973,12 +973,12 @@ export default function GlobalProfileModal({
                                 step={5}
                                 value={value}
                                 onChange={(e) => setSliders(prev => ({ ...prev, [def.key]: Number(e.target.value) }))}
-                                className="w-full accent-sky-500 cursor-pointer"
+                                className="w-full accent-white cursor-pointer"
                             />
 
-                            <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                            <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider text-oxblood-200">
                                 <span>{def.leftLabel}</span>
-                                <span className="text-neutral-600">Balanced (0)</span>
+                                <span className="text-oxblood-300/70">Balanced (0)</span>
                                 <span>{def.rightLabel}</span>
                             </div>
                         </div>
@@ -990,18 +990,18 @@ export default function GlobalProfileModal({
                 <button
                     type="button"
                     onClick={() => setSliders({ slider_length: 0, slider_prose: 0, slider_depth: 0, slider_tone: 0 })}
-                    className="px-4 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 border border-neutral-800 text-neutral-400 hover:text-neutral-200 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-oxblood-950 hover:bg-oxblood-800 border border-white/20 text-oxblood-100 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
                 >
                     Reset to Balanced
                 </button>
 
                 <div className="flex items-center gap-3">
-                    {sliderSavedMsg && <span className="text-xs text-emerald-400 font-semibold">{sliderSavedMsg}</span>}
+                    {sliderSavedMsg && <span className="text-xs text-emerald-300 font-semibold">{sliderSavedMsg}</span>}
                     <button
                         type="button"
                         onClick={handleSaveSliders}
                         disabled={savingSliders}
-                        className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider shadow-[0_0_15px_rgba(2,132,199,0.28)] cursor-pointer disabled:opacity-50"
+                        className="px-6 py-2.5 rounded-xl bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs font-black uppercase tracking-wider shadow-[0_0_16px_rgba(255,255,255,0.18)] cursor-pointer disabled:opacity-50 transition-colors"
                     >
                         {savingSliders ? 'Saving...' : 'Save Mentor Options'}
                     </button>
@@ -1015,26 +1015,26 @@ export default function GlobalProfileModal({
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h3 className="text-lg md:text-2xl font-bold text-amber-300">Study Awards &amp; Milestones</h3>
-                    <p className="text-xs text-neutral-400 mt-1">
+                    <p className="text-xs text-oxblood-200 mt-1">
                         Recognition earned across all of your study threads ({eligibility?.totalTurns ?? 0} total mentoring exchanges recorded).
                     </p>
                 </div>
             </div>
 
             {pendingMilestone && (
-                <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/60 flex flex-wrap items-center justify-between gap-3">
+                <div className="p-4 rounded-2xl bg-amber-950/45 border border-amber-300/55 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <div className="text-[10px] font-black uppercase tracking-wider text-amber-400">
+                        <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
                             Award Waiting
                         </div>
-                        <div className="text-sm font-bold text-neutral-100 mt-0.5">
+                        <div className="text-sm font-bold text-white mt-0.5">
                             {pendingMilestone.award?.title || 'New Study Milestone'}
                         </div>
                     </div>
                     {onOpenPendingAward && (
                         <button
                             onClick={() => onOpenPendingAward(pendingMilestone)}
-                            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black uppercase tracking-wider cursor-pointer"
+                            className="px-4 py-2 rounded-xl bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
                         >
                             Review &amp; Claim
                         </button>
@@ -1043,10 +1043,10 @@ export default function GlobalProfileModal({
             )}
 
             {awards.length === 0 ? (
-                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-8 text-center space-y-2">
-                    <div className="text-3xl text-neutral-700">✦</div>
-                    <p className="text-sm font-semibold text-neutral-300">No awards earned yet</p>
-                    <p className="text-xs text-neutral-500">
+                <div className="bg-oxblood-950/70 border border-white/15 rounded-2xl p-8 text-center space-y-2">
+                    <div className="text-3xl text-oxblood-300/70">✦</div>
+                    <p className="text-sm font-semibold text-white">No awards earned yet</p>
+                    <p className="text-xs text-oxblood-300">
                         Continue studying and reflecting with your Mentor. Study Milestones unlock starting around 10 exchanges across your threads.
                     </p>
                 </div>
@@ -1059,31 +1059,31 @@ export default function GlobalProfileModal({
                                 key={award.id}
                                 className={`rounded-2xl border p-4 space-y-2 ${
                                     isMajor
-                                        ? 'bg-amber-950/20 border-amber-500/45'
-                                        : 'bg-neutral-950 border-neutral-800'
+                                        ? 'bg-oxblood-950/85 border-amber-300/50'
+                                        : 'bg-oxblood-950/70 border-white/15'
                                 }`}
                             >
                                 <div className="flex items-center justify-between gap-2">
                                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
                                         isMajor
-                                            ? 'bg-amber-950 text-amber-300 border-amber-500/50'
-                                            : 'bg-sky-950 text-sky-300 border-sky-500/40'
+                                            ? 'bg-amber-950/80 text-amber-200 border-amber-300/50'
+                                            : 'bg-white/10 text-white border-white/30'
                                     }`}>
                                         {isMajor ? '★ Major Distinction' : '✦ Study Milestone'}
                                     </span>
-                                    <span className="text-[10px] text-neutral-500">
+                                    <span className="text-[10px] text-oxblood-300">
                                         {award.awarded_at ? new Date(award.awarded_at).toLocaleDateString() : ''}
                                     </span>
                                 </div>
-                                <div className="text-sm font-bold text-neutral-100">{award.title}</div>
-                                <div className="text-[11px] text-neutral-400 leading-relaxed">{award.description}</div>
+                                <div className="text-sm font-bold text-white">{award.title}</div>
+                                <div className="text-[11px] text-oxblood-200 leading-relaxed">{award.description}</div>
                             </div>
                         );
                     })}
                 </div>
             )}
 
-            <p className="text-[11px] text-neutral-500 leading-relaxed">
+            <p className="text-[11px] text-oxblood-300 leading-relaxed">
                 Note: These mentoring milestones are personal encouragement badges within the app and are not official Grand Lodge of New Zealand honours or ranks.
             </p>
         </div>
@@ -1103,36 +1103,36 @@ export default function GlobalProfileModal({
 
     return (
         <div className={onClose
-            ? "fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4"
-            : "h-full w-full flex items-center justify-center bg-neutral-950 p-2 sm:p-6 overflow-hidden"
+            ? "fixed inset-0 z-50 flex items-center justify-center bg-oxblood-950/85 backdrop-blur-sm p-2 sm:p-4"
+            : "h-full w-full flex items-center justify-center bg-oxblood-950 p-2 sm:p-6 overflow-hidden"
         }>
-            <div className={`bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-7xl ${onClose ? 'h-[92vh] md:h-[85vh]' : 'h-full max-h-full'} flex flex-col overflow-hidden relative fade-in`}>
+            <div className={`bg-oxblood-900 border border-white/15 shadow-2xl rounded-2xl w-full max-w-7xl ${onClose ? 'h-[92vh] md:h-[85vh]' : 'h-full max-h-full'} flex flex-col overflow-hidden relative fade-in`}>
                 {onClose && (
                     <button
                         onClick={onClose}
                         aria-label="Close Dashboard"
-                        className="absolute top-3 right-3 z-50 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white rounded-full p-2 transition-colors cursor-pointer shadow-lg border border-neutral-700"
+                        className="absolute top-3 right-3 z-50 bg-oxblood-950 hover:bg-white text-oxblood-200 hover:text-oxblood-900 rounded-full p-2 transition-colors cursor-pointer shadow-lg border border-white/20"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                     </button>
                 )}
 
                 {/* Top Dashboard Header & Horizontal Navigation */}
-                <div className={`bg-neutral-950 border-b border-neutral-800 px-3.5 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 ${onClose ? 'pr-14' : ''}`}>
-                    <h2 className="font-bold text-sky-400 tracking-wide uppercase text-sm shrink-0">Dashboard</h2>
+                <div className={`bg-oxblood-950/85 border-b border-white/15 px-3.5 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 ${onClose ? 'pr-14' : ''}`}>
+                    <h2 className="font-bold text-white tracking-wide uppercase text-sm shrink-0">Dashboard</h2>
 
                     <nav className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <button
                             type="button"
                             onClick={() => handleSelectTab('profile')}
-                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer ${
+                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer border ${
                                 selectedTab === 'profile'
-                                    ? 'bg-sky-950/60 text-sky-300 border border-sky-700/60 font-bold'
-                                    : 'bg-neutral-900/60 text-neutral-200 hover:bg-neutral-900 border border-neutral-800 font-semibold'
+                                    ? 'bg-white text-oxblood-900 border-white font-bold shadow-sm'
+                                    : 'bg-oxblood-900/90 text-oxblood-100 hover:bg-oxblood-800 border-white/15 font-semibold'
                             }`}
                         >
                             <span>Profile</span>
-                            <span className="text-[9px] uppercase font-mono text-amber-400/90">
+                            <span className={`text-[9px] uppercase font-mono ${selectedTab === 'profile' ? 'text-oxblood-700' : 'text-amber-300'}`}>
                                 {masonicStage}
                             </span>
                         </button>
@@ -1140,27 +1140,27 @@ export default function GlobalProfileModal({
                         <button
                             type="button"
                             onClick={() => handleSelectTab('style')}
-                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer ${
+                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer border ${
                                 selectedTab === 'style'
-                                    ? 'bg-sky-950/60 text-sky-300 border border-sky-700/60 font-bold'
-                                    : 'bg-neutral-900/60 text-sky-400/90 hover:bg-neutral-900 border border-neutral-800 font-semibold'
+                                    ? 'bg-white text-oxblood-900 border-white font-bold shadow-sm'
+                                    : 'bg-oxblood-900/90 text-oxblood-100 hover:bg-oxblood-800 border-white/15 font-semibold'
                             }`}
                         >
                             <span>Mentor Options</span>
-                            <span className="text-[9px] uppercase font-mono text-neutral-500">Global</span>
+                            <span className={`text-[9px] uppercase font-mono ${selectedTab === 'style' ? 'text-oxblood-700' : 'text-oxblood-300'}`}>Global</span>
                         </button>
 
                         <button
                             type="button"
                             onClick={() => handleSelectTab('awards')}
-                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer ${
+                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer border ${
                                 selectedTab === 'awards'
-                                    ? 'bg-amber-950/60 text-amber-300 border border-amber-700/60 font-bold'
-                                    : 'bg-neutral-900/60 text-amber-400/90 hover:bg-neutral-900 border border-neutral-800 font-semibold'
+                                    ? 'bg-white text-oxblood-900 border-white font-bold shadow-sm'
+                                    : 'bg-oxblood-900/90 text-oxblood-100 hover:bg-oxblood-800 border-white/15 font-semibold'
                             }`}
                         >
                             <span>Awards</span>
-                            <span className="text-[10px] font-mono text-amber-400/90">
+                            <span className={`text-[10px] font-mono ${selectedTab === 'awards' ? 'text-oxblood-700' : 'text-amber-300'}`}>
                                 {pendingMilestone ? '● ' : ''}{awards.length}
                             </span>
                         </button>
@@ -1168,14 +1168,14 @@ export default function GlobalProfileModal({
                         <button
                             type="button"
                             onClick={() => handleSelectTab('subscription')}
-                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer ${
+                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer border ${
                                 selectedTab === 'subscription'
-                                    ? 'bg-emerald-950/50 text-emerald-300 border border-emerald-700/60 font-bold'
-                                    : 'bg-neutral-900/60 text-emerald-400/90 hover:bg-neutral-900 border border-neutral-800 font-semibold'
+                                    ? 'bg-white text-oxblood-900 border-white font-bold shadow-sm'
+                                    : 'bg-oxblood-900/90 text-oxblood-100 hover:bg-oxblood-800 border-white/15 font-semibold'
                             }`}
                         >
                             <span>Membership</span>
-                            <span className="text-[10px] font-mono uppercase text-emerald-400/80">
+                            <span className={`text-[10px] font-mono uppercase ${selectedTab === 'subscription' ? 'text-oxblood-700' : 'text-emerald-300'}`}>
                                 {userRole}
                             </span>
                         </button>
@@ -1185,15 +1185,15 @@ export default function GlobalProfileModal({
                 {/* Body: Conversations Sidebar + Main Content */}
                 <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden relative">
                     {/* Sidebar */}
-                    <div className="w-full h-full md:h-auto md:w-64 bg-neutral-950 md:border-r border-neutral-800 flex flex-col flex-1 md:flex-none md:shrink-0 overflow-hidden">
+                    <div className="w-full h-full md:h-auto md:w-64 bg-oxblood-950/80 md:border-r border-white/15 flex flex-col flex-1 md:flex-none md:shrink-0 overflow-hidden">
                         <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
                             <button
                                 onClick={handleNewConversation}
                                 disabled={isAtThreadLimit || isCreating}
-                                className={`w-full font-bold py-2.5 rounded-lg transition-colors text-xs flex items-center justify-center gap-2 ${
+                                className={`w-full font-black py-2.5 rounded-lg transition-colors text-xs flex items-center justify-center gap-2 ${
                                     isAtThreadLimit
-                                        ? 'bg-neutral-800 text-neutral-500 border border-neutral-700 cursor-not-allowed'
-                                        : 'bg-sky-600 hover:bg-sky-500 text-white shadow-[0_0_10px_rgba(2,132,199,0.2)] cursor-pointer'
+                                        ? 'bg-oxblood-900 text-oxblood-300/60 border border-white/15 cursor-not-allowed'
+                                        : 'bg-white hover:bg-oxblood-100 text-oxblood-900 shadow-[0_0_12px_rgba(255,255,255,0.16)] cursor-pointer'
                                 }`}
                             >
                                 <span>
@@ -1206,11 +1206,11 @@ export default function GlobalProfileModal({
                             </button>
 
                             {isAtThreadLimit && (
-                                <p className="text-[10px] text-neutral-500 text-center pb-1 px-2">
+                                <p className="text-[10px] text-oxblood-300 text-center pb-1 px-2">
                                     <button
                                         type="button"
                                         onClick={() => handleSelectTab('subscription')}
-                                        className="text-sky-400 hover:text-sky-300 underline font-semibold cursor-pointer"
+                                        className="text-white hover:text-oxblood-200 underline font-semibold cursor-pointer"
                                     >
                                         Upgrade plan
                                     </button>{' '}
@@ -1221,7 +1221,7 @@ export default function GlobalProfileModal({
                             <button
                                 type="button"
                                 onClick={() => setThreadsOpen(prev => !prev)}
-                                className="w-full pt-3 pb-1 px-2 flex items-center justify-between text-[10px] font-bold text-neutral-500 hover:text-neutral-300 uppercase tracking-wider cursor-pointer"
+                                className="w-full pt-3 pb-1 px-2 flex items-center justify-between text-[10px] font-bold text-oxblood-300 hover:text-white uppercase tracking-wider cursor-pointer"
                             >
                                 <span>Conversations {maxThreads ? `(${threads.length}/${maxThreads})` : `(${threads.length})`}</span>
                                 <svg className={`w-3.5 h-3.5 transition-transform ${threadsOpen ? '' : '-rotate-90'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1231,9 +1231,9 @@ export default function GlobalProfileModal({
 
                             {threadsOpen && (
                                 errorMessage ? (
-                                    <div className="px-3 py-2 text-xs text-red-400 bg-red-950/30 border border-red-900/50 rounded-lg">{errorMessage}</div>
+                                    <div className="px-3 py-2 text-xs text-rose-200 bg-rose-950/60 border border-rose-400/50 rounded-lg">{errorMessage}</div>
                                 ) : isLoading ? (
-                                    <div className="px-3 text-xs text-neutral-500 italic">Loading threads...</div>
+                                    <div className="px-3 text-xs text-oxblood-300 italic">Loading threads...</div>
                                 ) : threads.length > 0 ? (
                                     threads.map(th => (
                                         <button
@@ -1241,27 +1241,27 @@ export default function GlobalProfileModal({
                                             onClick={() => handleSelectTab(th.id)}
                                             className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                                                 selectedTab === th.id
-                                                    ? 'bg-sky-900/30 text-sky-300 border border-sky-800/50 font-bold'
-                                                    : 'text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200 border border-transparent'
+                                                    ? 'bg-white/15 text-white border border-white/35 font-bold'
+                                                    : 'text-oxblood-200 hover:bg-oxblood-850 hover:text-white border border-transparent'
                                             }`}
                                         >
                                             <span className="truncate flex-1">{th.title || 'New Conversation'}</span>
-                                            <span className="text-[10px] text-neutral-600 font-mono shrink-0">{th.turn_count || 0}</span>
+                                            <span className="text-[10px] text-oxblood-300 font-mono shrink-0">{th.turn_count || 0}</span>
                                         </button>
                                     ))
                                 ) : (
-                                    <div className="px-3 text-xs text-neutral-500 italic">No conversations yet. Click + New Conversation to begin.</div>
+                                    <div className="px-3 text-xs text-oxblood-300 italic">No conversations yet. Click + New Conversation to begin.</div>
                                 )
                             )}
                         </div>
 
-                        <div className="p-3 border-t border-neutral-800 bg-neutral-900/50 flex items-center justify-between gap-3">
+                        <div className="p-3 border-t border-white/15 bg-oxblood-950/95 flex items-center justify-between gap-3">
                             <button
                                 onClick={() => handleSelectTab('account')}
-                                className={`flex-1 text-left px-3 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
+                                className={`flex-1 text-left px-3 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border ${
                                     selectedTab === 'account'
-                                        ? 'bg-sky-900/30 text-sky-300 border border-sky-800/50'
-                                        : 'text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200 border border-neutral-800'
+                                        ? 'bg-white text-oxblood-900 border-white'
+                                        : 'text-oxblood-200 hover:bg-oxblood-850 hover:text-white border-white/15'
                                 }`}
                             >
                                 <span>Account</span>
@@ -1274,20 +1274,20 @@ export default function GlobalProfileModal({
                     <div
                         onClick={() => { if (mobileDetailOpen) setMobileDetailOpen(false); }}
                         className={mobileDetailOpen
-                            ? "absolute inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-3 md:static md:inset-auto md:z-auto md:bg-transparent md:backdrop-blur-none md:p-0 md:flex-1 md:min-w-0 md:min-h-0"
+                            ? "absolute inset-0 z-40 flex items-center justify-center bg-oxblood-950/85 backdrop-blur-sm p-2 sm:p-3 md:static md:inset-auto md:z-auto md:bg-transparent md:backdrop-blur-none md:p-0 md:flex-1 md:min-w-0 md:min-h-0"
                             : "hidden md:flex md:flex-1 md:min-w-0 md:min-h-0"
                         }
                     >
                         <div
                             onClick={(e) => e.stopPropagation()}
-                            className="w-full h-full flex flex-col bg-neutral-900 border border-neutral-700 md:border-0 rounded-2xl md:rounded-none overflow-hidden min-w-0"
+                            className="w-full h-full flex flex-col bg-oxblood-900 border border-white/20 md:border-0 rounded-2xl md:rounded-none overflow-hidden min-w-0"
                         >
-                            <div className="md:hidden flex items-center justify-between px-4 py-3 border-b border-neutral-800 bg-neutral-950/90 shrink-0">
-                                <span className="text-xs font-bold uppercase tracking-wider text-sky-400">{mobileDetailTitle}</span>
+                            <div className="md:hidden flex items-center justify-between px-4 py-3 border-b border-white/15 bg-oxblood-950/90 shrink-0">
+                                <span className="text-xs font-bold uppercase tracking-wider text-white">{mobileDetailTitle}</span>
                                 <button
                                     type="button"
                                     onClick={() => setMobileDetailOpen(false)}
-                                    className="px-2.5 py-1 rounded-lg bg-neutral-800 text-neutral-300 text-xs font-semibold"
+                                    className="px-2.5 py-1 rounded-lg bg-oxblood-950 hover:bg-oxblood-800 border border-white/20 text-oxblood-100 hover:text-white text-xs font-semibold cursor-pointer"
                                 >
                                     Back
                                 </button>

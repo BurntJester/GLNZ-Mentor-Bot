@@ -75,13 +75,13 @@ function renderInlineFormatted(text) {
     const parts = String(text || '').split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
     return parts.map((part, idx) => {
         if (part.startsWith('**') && part.endsWith('**')) {
-            return <strong key={idx} className="font-bold text-neutral-100">{part.slice(2, -2)}</strong>;
+            return <strong key={idx} className="font-bold text-white">{part.slice(2, -2)}</strong>;
         }
         if (part.startsWith('*') && part.endsWith('*')) {
-            return <em key={idx} className="italic text-neutral-200">{part.slice(1, -1)}</em>;
+            return <em key={idx} className="italic text-oxblood-100">{part.slice(1, -1)}</em>;
         }
         if (part.startsWith('`') && part.endsWith('`')) {
-            return <code key={idx} className="px-1 py-0.5 rounded bg-neutral-800 text-sky-300 text-[0.9em] font-mono">{part.slice(1, -1)}</code>;
+            return <code key={idx} className="px-1 py-0.5 rounded bg-oxblood-950 border border-white/15 text-white text-[0.9em] font-mono">{part.slice(1, -1)}</code>;
         }
         return part;
     });
@@ -107,14 +107,14 @@ function FormattedMessage({ text }) {
 
                 if (lines.length === 1 && /^#{1,3}\s+/.test(lines[0])) {
                     return (
-                        <h4 key={bIdx} className="font-bold text-amber-300 text-sm pt-1">
+                        <h4 key={bIdx} className="font-bold text-amber-200 text-sm pt-1">
                             {renderInlineFormatted(lines[0].replace(/^#{1,3}\s+/, ''))}
                         </h4>
                     );
                 }
 
                 if (lines.length === 1 && lines[0].trim() === '---') {
-                    return <hr key={bIdx} className="border-neutral-800 my-2" />;
+                    return <hr key={bIdx} className="border-white/15 my-2" />;
                 }
 
                 return (
@@ -381,24 +381,24 @@ export default function MentorInterface({
     };
 
     const renderThreadsPanel = () => (
-        <div className="flex flex-col h-full bg-neutral-950 border-r border-neutral-800">
-            <div className="p-3 border-b border-neutral-800 space-y-2">
+        <div className="flex flex-col h-full bg-oxblood-900 border-r border-white/15">
+            <div className="p-3 border-b border-white/15 space-y-2">
                 <button
                     onClick={handleNewThread}
-                    className="w-full py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                    className="w-full py-2 px-3 rounded-xl bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
                 >
                     + New Thread
                 </button>
                 <div className="grid grid-cols-2 gap-1.5">
                     <button
                         onClick={onOpenStyle}
-                        className="py-1.5 px-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-sky-400 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg bg-oxblood-950/80 hover:bg-oxblood-800 border border-white/15 text-white text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
                     >
                         Style
                     </button>
                     <button
                         onClick={onOpenAwards}
-                        className="py-1.5 px-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-amber-400 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg bg-oxblood-950/80 hover:bg-oxblood-800 border border-white/15 text-amber-300 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
                     >
                         Awards ({awards.length})
                     </button>
@@ -406,7 +406,7 @@ export default function MentorInterface({
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-oxblood-300">
                     Study Threads
                 </div>
                 {threads.map(th => (
@@ -418,33 +418,33 @@ export default function MentorInterface({
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                             Number(th.id) === Number(threadId)
-                                ? 'bg-sky-900/35 text-sky-300 border border-sky-700/50 font-bold'
-                                : 'text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200 border border-transparent'
+                                ? 'bg-white/15 text-white border border-white/35 font-bold'
+                                : 'text-oxblood-200 hover:bg-oxblood-850 hover:text-white border border-transparent'
                         }`}
                     >
                         <span className="truncate flex-1">{th.title || 'New Conversation'}</span>
-                        <span className="text-[10px] font-mono text-neutral-600 shrink-0">{th.turn_count || 0}</span>
+                        <span className="text-[10px] font-mono text-oxblood-300 shrink-0">{th.turn_count || 0}</span>
                     </button>
                 ))}
             </div>
 
-            <div className="p-3 border-t border-neutral-800 bg-neutral-900/40 text-[10px] text-neutral-500 leading-snug">
+            <div className="p-3 border-t border-white/15 bg-oxblood-950/60 text-[10px] text-oxblood-300 leading-snug">
                 One unified Mentor remembers your profile, style, and study notes across all threads.
             </div>
         </div>
     );
 
     const renderNotesPanel = () => (
-        <div className="flex flex-col h-full bg-neutral-950 border-l border-neutral-800 p-3 space-y-4 overflow-y-auto">
+        <div className="flex flex-col h-full bg-oxblood-900 border-l border-white/15 p-3 space-y-4 overflow-y-auto">
             {/* Study Notes */}
             <div className="flex flex-col flex-1 min-h-[220px] space-y-2">
                 <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Study Notes</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-oxblood-200">Study Notes</span>
                     <div className="flex items-center gap-2">
-                        {notesSavedMsg && <span className="text-[10px] text-emerald-400 font-bold">{notesSavedMsg}</span>}
+                        {notesSavedMsg && <span className="text-[10px] text-emerald-300 font-bold">{notesSavedMsg}</span>}
                         <button
                             onClick={handleExportMd}
-                            className="text-[10px] font-bold uppercase text-neutral-400 hover:text-sky-400 cursor-pointer"
+                            className="text-[10px] font-bold uppercase text-oxblood-200 hover:text-white cursor-pointer"
                             title="Export notes & transcript as Markdown"
                         >
                             .MD
@@ -455,15 +455,15 @@ export default function MentorInterface({
                     value={notesDraft}
                     onChange={(e) => { setNotesDraft(e.target.value); setNotesDirty(true); }}
                     placeholder="Jot down study notes, questions for your Lodge Mentor, or reading references..."
-                    className="flex-1 w-full bg-neutral-900 border border-neutral-800 focus:border-sky-600 rounded-xl p-3 text-xs text-neutral-200 placeholder-neutral-600 resize-none outline-none"
+                    className="flex-1 w-full bg-oxblood-950/75 border border-white/15 focus:border-white rounded-xl p-3 text-xs text-white placeholder-oxblood-300/50 resize-none outline-none"
                 />
                 <button
                     onClick={handleSaveNotes}
                     disabled={savingNotes || !notesDirty}
-                    className={`w-full py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors ${
+                    className={`w-full py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${
                         notesDirty
-                            ? 'bg-sky-600 hover:bg-sky-500 text-white cursor-pointer'
-                            : 'bg-neutral-900 border border-neutral-800 text-neutral-500 cursor-not-allowed'
+                            ? 'bg-white hover:bg-oxblood-100 text-oxblood-900 cursor-pointer'
+                            : 'bg-oxblood-950/70 border border-white/15 text-oxblood-300/70 cursor-not-allowed'
                     }`}
                 >
                     {savingNotes ? 'Saving...' : notesDirty ? 'Save Notes' : 'Notes Saved'}
@@ -471,88 +471,88 @@ export default function MentorInterface({
             </div>
 
             {/* Brother Profile Summary */}
-            <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-3 space-y-1.5">
+            <div className="bg-oxblood-950/75 border border-white/15 rounded-xl p-3 space-y-1.5">
                 <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Brother Profile</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Brother Profile</span>
                     <button
                         onClick={onOpenProfile || onOpenDashboard}
-                        className="text-[10px] font-bold uppercase text-amber-400 hover:text-amber-300 cursor-pointer underline"
+                        className="text-[10px] font-bold uppercase text-amber-300 hover:text-amber-200 cursor-pointer underline"
                     >
                         Edit
                     </button>
                 </div>
                 {settings?.display_name && (
-                    <div className="text-[10px] text-neutral-400 truncate">
-                        Name: <span className="text-neutral-200 font-semibold">{settings.display_name}</span>
+                    <div className="text-[10px] text-oxblood-300 truncate">
+                        Name: <span className="text-white font-semibold">{settings.display_name}</span>
                     </div>
                 )}
-                <div className="text-[10px] text-neutral-400">
-                    Stage: <span className="text-amber-300 font-semibold">{STAGE_LABELS[settings?.masonic_stage] || 'Prospective / General'}</span>
+                <div className="text-[10px] text-oxblood-300">
+                    Stage: <span className="text-amber-200 font-semibold">{STAGE_LABELS[settings?.masonic_stage] || 'Prospective / General'}</span>
                 </div>
                 {formatGrandLodgeRank(settings) && (
-                    <div className="text-[10px] text-neutral-400 truncate">
-                        Rank: <span className="text-sky-300 font-semibold">{formatGrandLodgeRank(settings)}</span>
+                    <div className="text-[10px] text-oxblood-300 truncate">
+                        Rank: <span className="text-white font-semibold">{formatGrandLodgeRank(settings)}</span>
                     </div>
                 )}
                 {settings?.affiliate_lodges?.length > 0 && (
-                    <div className="text-[10px] text-neutral-400 truncate">
-                        Lodge: <span className="text-neutral-200">{settings.affiliate_lodges[0]}</span>
+                    <div className="text-[10px] text-oxblood-300 truncate">
+                        Lodge: <span className="text-oxblood-100">{settings.affiliate_lodges[0]}</span>
                         {settings.affiliate_lodges.length > 1 && (
-                            <span className="text-neutral-500 ml-1">+{settings.affiliate_lodges.length - 1} more</span>
+                            <span className="text-oxblood-300 ml-1">+{settings.affiliate_lodges.length - 1} more</span>
                         )}
                     </div>
                 )}
                 {settings?.royal_arch_chapters?.length > 0 && (
-                    <div className="text-[10px] text-neutral-400 truncate">
-                        Chapter: <span className="text-neutral-200">{settings.royal_arch_chapters[0]}</span>
+                    <div className="text-[10px] text-oxblood-300 truncate">
+                        Chapter: <span className="text-oxblood-100">{settings.royal_arch_chapters[0]}</span>
                         {settings.royal_arch_chapters.length > 1 && (
-                            <span className="text-neutral-500 ml-1">+{settings.royal_arch_chapters.length - 1} more</span>
+                            <span className="text-oxblood-300 ml-1">+{settings.royal_arch_chapters.length - 1} more</span>
                         )}
                     </div>
                 )}
             </div>
 
             {/* Central Mentor Style Summary */}
-            <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-3 space-y-2">
+            <div className="bg-oxblood-950/75 border border-white/15 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400">Central Mentor Style</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-white">Central Mentor Style</span>
                     <button
                         onClick={onOpenStyle}
-                        className="text-[10px] font-bold uppercase text-sky-400 hover:text-sky-300 cursor-pointer underline"
+                        className="text-[10px] font-bold uppercase text-white hover:text-oxblood-200 cursor-pointer underline"
                     >
                         Edit
                     </button>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 text-[10px] text-neutral-400 font-mono">
-                    <div>Length: <span className="text-neutral-200">{settings?.slider_length ?? 0}</span></div>
-                    <div>Prose: <span className="text-neutral-200">{settings?.slider_prose ?? 0}</span></div>
-                    <div>Depth: <span className="text-neutral-200">{settings?.slider_depth ?? 0}</span></div>
-                    <div>Style: <span className="text-neutral-200">{settings?.slider_tone ?? 0}</span></div>
+                <div className="grid grid-cols-2 gap-1.5 text-[10px] text-oxblood-300 font-mono">
+                    <div>Length: <span className="text-white">{settings?.slider_length ?? 0}</span></div>
+                    <div>Prose: <span className="text-white">{settings?.slider_prose ?? 0}</span></div>
+                    <div>Depth: <span className="text-white">{settings?.slider_depth ?? 0}</span></div>
+                    <div>Style: <span className="text-white">{settings?.slider_tone ?? 0}</span></div>
                 </div>
-                <p className="text-[10px] text-neutral-500">Applies globally across all threads.</p>
+                <p className="text-[10px] text-oxblood-300">Applies globally across all threads.</p>
             </div>
 
             {/* Recent Awards */}
-            <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-3 space-y-2">
+            <div className="bg-oxblood-950/75 border border-white/15 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Earned Awards ({awards.length})</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Earned Awards ({awards.length})</span>
                     <button
                         onClick={onOpenAwards}
-                        className="text-[10px] font-bold uppercase text-amber-400 hover:text-amber-300 cursor-pointer underline"
+                        className="text-[10px] font-bold uppercase text-amber-300 hover:text-amber-200 cursor-pointer underline"
                     >
                         View All
                     </button>
                 </div>
                 {awards.length === 0 ? (
-                    <p className="text-[10px] text-neutral-500 italic">Keep studying to earn your first milestone award.</p>
+                    <p className="text-[10px] text-oxblood-300 italic">Keep studying to earn your first milestone award.</p>
                 ) : (
                     <div className="space-y-1.5">
                         {awards.slice(0, 3).map(a => (
-                            <div key={a.id} className="text-[11px] bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
-                                <span className={a.tier === 'major' ? 'text-amber-300' : 'text-sky-300'}>
+                            <div key={a.id} className="text-[11px] bg-oxblood-900 border border-white/15 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
+                                <span className={a.tier === 'major' ? 'text-amber-300' : 'text-white'}>
                                     {a.tier === 'major' ? '★' : '✦'}
                                 </span>
-                                <span className="truncate text-neutral-200 font-medium">{a.title}</span>
+                                <span className="truncate text-white font-medium">{a.title}</span>
                             </div>
                         ))}
                     </div>
@@ -562,7 +562,7 @@ export default function MentorInterface({
     );
 
     return (
-        <div className="h-full w-full flex overflow-hidden bg-neutral-950 relative">
+        <div className="h-full w-full flex overflow-hidden bg-oxblood-950 relative">
             {/* Desktop Left Sidebar */}
             <aside className="hidden lg:block w-64 shrink-0 h-full">
                 {renderThreadsPanel()}
@@ -571,11 +571,11 @@ export default function MentorInterface({
             {/* Center Chat Column */}
             <main className="flex-1 flex flex-col min-w-0 h-full">
                 {/* Thread Toolbar */}
-                <div className="px-4 py-2.5 border-b border-neutral-800 bg-neutral-900/60 flex items-center justify-between gap-3 shrink-0">
+                <div className="px-4 py-2.5 border-b border-white/15 bg-oxblood-900/95 flex items-center justify-between gap-3 shrink-0">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                         <button
                             onClick={() => setMobileSidebar(mobileSidebar === 'threads' ? null : 'threads')}
-                            className="lg:hidden px-2.5 py-1 rounded-lg bg-neutral-800 text-neutral-300 text-xs font-bold"
+                            className="lg:hidden px-2.5 py-1 rounded-lg bg-oxblood-950 border border-white/15 text-oxblood-100 text-xs font-bold"
                         >
                             Threads
                         </button>
@@ -590,14 +590,14 @@ export default function MentorInterface({
                                     value={titleDraft}
                                     onChange={(e) => setTitleDraft(e.target.value)}
                                     onBlur={handleSaveTitle}
-                                    className="flex-1 bg-neutral-950 border border-sky-600 rounded-lg px-2.5 py-1 text-xs font-bold text-neutral-100 outline-none"
+                                    className="flex-1 bg-oxblood-950 border border-white rounded-lg px-2.5 py-1 text-xs font-bold text-white outline-none"
                                 />
                             </form>
                         ) : (
                             <button
                                 onClick={() => setIsEditingTitle(true)}
                                 title="Click to rename conversation"
-                                className="truncate text-sm font-bold text-neutral-100 hover:text-sky-400 transition-colors cursor-pointer text-left"
+                                className="truncate text-sm font-bold text-white hover:text-oxblood-200 transition-colors cursor-pointer text-left"
                             >
                                 {thread?.title || 'New Conversation'}
                             </button>
@@ -608,7 +608,7 @@ export default function MentorInterface({
                         {pendingMilestone && (
                             <button
                                 onClick={() => setIsMilestoneOpen(true)}
-                                className="px-3 py-1 rounded-full bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/60 text-amber-300 text-[10px] font-black uppercase tracking-wider cursor-pointer animate-pulse"
+                                className="px-3 py-1 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-300/60 text-amber-200 text-[10px] font-black uppercase tracking-wider cursor-pointer animate-pulse"
                             >
                                 ★ Award Earned!
                             </button>
@@ -618,9 +618,9 @@ export default function MentorInterface({
                             <button
                                 onClick={onOpenSubscription}
                                 title="Click to view Membership & Quotas"
-                                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-950 border border-neutral-800 text-[10px] font-mono text-neutral-400 hover:border-sky-700/60 cursor-pointer"
+                                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-oxblood-950 border border-white/15 text-[10px] font-mono text-oxblood-200 hover:border-white/45 cursor-pointer"
                             >
-                                <span className={rateLimit.hourly.remaining === 0 ? 'text-amber-400 font-bold' : 'text-sky-400 font-bold'}>
+                                <span className={rateLimit.hourly.remaining === 0 ? 'text-amber-300 font-bold' : 'text-white font-bold'}>
                                     {rateLimit.hourly.remaining}/{rateLimit.hourly.max}
                                 </span>
                                 <span>/hr</span>
@@ -629,7 +629,7 @@ export default function MentorInterface({
 
                         <button
                             onClick={() => setMobileSidebar(mobileSidebar === 'notes' ? null : 'notes')}
-                            className="xl:hidden px-2.5 py-1 rounded-lg bg-neutral-800 text-neutral-300 text-xs font-bold"
+                            className="xl:hidden px-2.5 py-1 rounded-lg bg-oxblood-950 border border-white/15 text-oxblood-100 text-xs font-bold"
                         >
                             Notes
                         </button>
@@ -643,10 +643,10 @@ export default function MentorInterface({
                             <img
                                 src={logoOutline}
                                 alt="GLNZ Freemason Mentor"
-                                className="w-16 h-16 sm:w-20 sm:h-20 mx-auto object-contain drop-shadow-[0_0_18px_rgba(56,189,248,0.18)] select-none"
+                                className="w-16 h-16 sm:w-20 sm:h-20 mx-auto object-contain drop-shadow-[0_0_18px_rgba(255,255,255,0.18)] select-none"
                             />
-                            <h2 className="text-lg font-bold text-neutral-100">Welcome, Brother</h2>
-                            <p className="text-xs text-neutral-400 leading-relaxed">
+                            <h2 className="text-lg font-bold text-white">Welcome, Brother</h2>
+                            <p className="text-xs text-oxblood-200 leading-relaxed">
                                 Ask anything about Freemasonry, symbolism, GLNZ history, ritual preparation tips, or Lodge leadership. Your Mentor remembers your journey and style preferences across every thread.
                             </p>
                         </div>
@@ -656,7 +656,7 @@ export default function MentorInterface({
                         const raw = msg.parts?.[0]?.text || '';
                         if (msg.role === 'milestone') {
                             return (
-                                <div key={idx} className="max-w-2xl mx-auto bg-amber-950/35 border border-amber-500/40 rounded-xl px-4 py-2.5 text-center text-xs text-amber-200 font-semibold">
+                                <div key={idx} className="max-w-2xl mx-auto bg-oxblood-900 border border-amber-300/45 rounded-xl px-4 py-2.5 text-center text-xs text-amber-200 font-semibold">
                                     ★ {raw}
                                 </div>
                             );
@@ -664,7 +664,7 @@ export default function MentorInterface({
                         if (msg.role === 'user') {
                             return (
                                 <div key={idx} className="flex justify-end">
-                                    <div className="max-w-[85%] md:max-w-2xl bg-sky-900/40 border border-sky-700/50 text-sky-50 rounded-2xl rounded-br-sm px-4 py-3 text-sm whitespace-pre-wrap shadow-sm">
+                                    <div className="max-w-[85%] md:max-w-2xl bg-white border border-white text-oxblood-950 rounded-2xl rounded-br-sm px-4 py-3 text-sm font-medium whitespace-pre-wrap shadow-sm">
                                         {raw}
                                     </div>
                                 </div>
@@ -673,8 +673,8 @@ export default function MentorInterface({
                         const parsed = parseModelMessage(raw);
                         return (
                             <div key={idx} className="flex justify-start">
-                                <div className="max-w-[92%] md:max-w-3xl bg-neutral-900 border border-neutral-800 text-neutral-200 rounded-2xl rounded-bl-sm px-5 py-4 text-sm shadow-sm">
-                                    <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400/90 mb-2">
+                                <div className="max-w-[92%] md:max-w-3xl bg-oxblood-900 border border-white/15 text-oxblood-100 rounded-2xl rounded-bl-sm px-5 py-4 text-sm shadow-sm">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300 mb-2">
                                         Mentor
                                     </div>
                                     <FormattedMessage text={parsed.reply} />
@@ -685,15 +685,15 @@ export default function MentorInterface({
 
                     {isSending && statusNote && (
                         <div className="flex justify-start">
-                            <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl px-4 py-3 text-xs text-neutral-400 italic flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+                            <div className="bg-oxblood-900/90 border border-white/15 rounded-2xl px-4 py-3 text-xs text-oxblood-200 italic flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
                                 {statusNote}
                             </div>
                         </div>
                     )}
 
                     {errorMsg && (
-                        <div className="max-w-2xl mx-auto bg-red-950/45 border border-red-700/60 text-red-200 rounded-xl p-3 text-xs">
+                        <div className="max-w-2xl mx-auto bg-rose-950/70 border border-rose-400/60 text-rose-100 rounded-xl p-3 text-xs">
                             {errorMsg}
                         </div>
                     )}
@@ -705,7 +705,7 @@ export default function MentorInterface({
                 {suggestedTopics.length > 0 && !isSending && (
                     <div className="px-4 md:px-8 pt-2 pb-1 shrink-0">
                         <div className="max-w-3xl mx-auto">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-oxblood-300 mb-1.5">
                                 Suggested Next Topics
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -714,7 +714,7 @@ export default function MentorInterface({
                                         key={idx}
                                         type="button"
                                         onClick={() => handleSend(topic)}
-                                        className="text-left px-3.5 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 hover:border-sky-600/60 text-xs text-neutral-200 hover:text-sky-300 transition-all cursor-pointer"
+                                        className="text-left px-3.5 py-2.5 rounded-xl bg-oxblood-900 hover:bg-oxblood-800 border border-white/15 hover:border-white/45 text-xs text-oxblood-100 hover:text-white transition-all cursor-pointer"
                                     >
                                         {topic}
                                     </button>
@@ -725,7 +725,7 @@ export default function MentorInterface({
                 )}
 
                 {/* Message Composer */}
-                <div className="p-3 md:px-8 md:pb-5 pt-2 shrink-0 bg-neutral-950 border-t border-neutral-900">
+                <div className="p-3 md:px-8 md:pb-5 pt-2 shrink-0 bg-oxblood-900/95 border-t border-white/15">
                     <div className="max-w-3xl mx-auto flex items-end gap-2">
                         <textarea
                             rows={2}
@@ -739,18 +739,18 @@ export default function MentorInterface({
                             }}
                             disabled={isSending}
                             placeholder="Ask your Mentor a question... (Enter to send, Shift+Enter for new line)"
-                            className="flex-1 bg-neutral-900 border border-neutral-800 focus:border-sky-500 rounded-xl px-4 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 resize-none outline-none disabled:opacity-60"
+                            className="flex-1 bg-oxblood-950 border border-white/20 focus:border-white rounded-xl px-4 py-2.5 text-sm text-white placeholder-oxblood-300/50 resize-none outline-none disabled:opacity-60"
                         />
                         <button
                             type="button"
                             onClick={() => handleSend()}
                             disabled={isSending || !inputText.trim()}
-                            className="px-5 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                            className="px-5 py-3 rounded-xl bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                         >
                             {isSending ? '...' : 'Send'}
                         </button>
                     </div>
-                    <p className="max-w-3xl mx-auto text-[10px] text-neutral-600 text-center mt-1.5">
+                    <p className="max-w-3xl mx-auto text-[10px] text-oxblood-300/80 text-center mt-1.5">
                         Independent AI companion — not an official GLNZ ruling. Do not enter private ritual secrets or confidential Lodge information.
                     </p>
                 </div>
