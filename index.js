@@ -65,7 +65,9 @@ import {
   upsertUserSubscription,
   getAllUserSubscriptions,
   MASONIC_STAGES,
-  normalizeMasonicStage
+  normalizeMasonicStage,
+  GRAND_LODGE_ROLES,
+  formatGrandLodgeRoleDisplay
 } from './database.js';
 import {
   retrieveKnowledgeContext,
@@ -1189,6 +1191,9 @@ function extractProfileFromSettings(settings = {}) {
     masonic_stage: settings.masonic_stage || 'public',
     affiliate_lodges: Array.isArray(settings.affiliate_lodges) ? settings.affiliate_lodges : [],
     side_orders: Array.isArray(settings.side_orders) ? settings.side_orders : [],
+    grand_lodge_role: settings.grand_lodge_role || '',
+    grand_lodge_role_status: settings.grand_lodge_role_status || '',
+    grand_lodge_role_other: settings.grand_lodge_role_other || '',
     profile_updated_at: settings.profile_updated_at || null
   };
 }
@@ -1200,7 +1205,8 @@ app.get('/api/profile', requireAuth, async (c) => {
       success: true,
       profile: extractProfileFromSettings(settings),
       settings,
-      masonicStages: MASONIC_STAGES
+      masonicStages: MASONIC_STAGES,
+      grandLodgeRoles: GRAND_LODGE_ROLES
     });
   } catch (error) {
     console.error('Failed to fetch profile:', error);
@@ -1216,7 +1222,8 @@ app.put('/api/profile', requireAuth, async (c) => {
       success: true,
       profile: extractProfileFromSettings(settings),
       settings,
-      masonicStages: MASONIC_STAGES
+      masonicStages: MASONIC_STAGES,
+      grandLodgeRoles: GRAND_LODGE_ROLES
     });
   } catch (error) {
     console.error('Failed to update profile:', error);
@@ -1227,7 +1234,7 @@ app.put('/api/profile', requireAuth, async (c) => {
 app.get('/api/settings', requireAuth, async (c) => {
   try {
     const settings = await getUserSettings(c.get('userId'));
-    return c.json({ success: true, settings, masonicStages: MASONIC_STAGES });
+    return c.json({ success: true, settings, masonicStages: MASONIC_STAGES, grandLodgeRoles: GRAND_LODGE_ROLES });
   } catch (error) {
     console.error('Failed to fetch settings:', error);
     return c.json({ error: 'Failed to fetch Mentor style settings.' }, 500);
@@ -1242,7 +1249,7 @@ app.put('/api/settings', requireAuth, async (c) => {
       ? { ...normalized, masonic_stage: normalizeMasonicStage(body.masonic_stage) }
       : normalized;
     const settings = await updateUserSettings(c.get('userId'), payload);
-    return c.json({ success: true, settings, masonicStages: MASONIC_STAGES });
+    return c.json({ success: true, settings, masonicStages: MASONIC_STAGES, grandLodgeRoles: GRAND_LODGE_ROLES });
   } catch (error) {
     console.error('Failed to update settings:', error);
     return c.json({ error: 'Failed to save Mentor style settings.' }, 500);
@@ -1325,6 +1332,7 @@ app.get('/api/threads', requireAuth, async (c) => {
       threads,
       settings,
       masonicStages: MASONIC_STAGES,
+      grandLodgeRoles: GRAND_LODGE_ROLES,
       awardsCount: awards.length,
       pendingMilestone: milestoneState.pending_milestone,
       role: c.get('userRole'),
@@ -1675,9 +1683,11 @@ app.post('/api/chat', requireAuth, async (c) => {
           : 'None earned yet.';
 
         const activeStageLabel = MASONIC_STAGES.find(s => s.key === userSettings.masonic_stage)?.label || 'Prospective / General';
+        const grandLodgeRoleDisplay = formatGrandLodgeRoleDisplay(userSettings);
         const memberProfileBlock = [
           `- Name: ${userSettings.display_name || 'Not specified'}`,
           `- Masonic Stage: ${activeStageLabel} (${userSettings.masonic_stage})`,
+          `- Grand Lodge Rank / Office: ${grandLodgeRoleDisplay || 'None listed'}`,
           `- Affiliate Lodges: ${userSettings.affiliate_lodges?.length ? userSettings.affiliate_lodges.join(', ') : 'None listed'}`,
           `- Side-Orders / Appendant Bodies: ${userSettings.side_orders?.length ? userSettings.side_orders.join(', ') : 'None listed'}`
         ].join('\n');

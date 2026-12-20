@@ -15,6 +15,48 @@ const STAGE_LABELS = {
     royal_arch: 'Royal Arch Mason'
 };
 
+const GRAND_LODGE_ROLE_LABELS = {
+    installed_master: 'Installed Master',
+    grand_master: 'Grand Master',
+    pro_grand_master: 'Pro Grand Master',
+    deputy_grand_master: 'Deputy Grand Master',
+    divisional_grand_master: 'Divisional Grand Master',
+    senior_grand_warden: 'Senior Grand Warden',
+    junior_grand_warden: 'Junior Grand Warden',
+    grand_almoner: 'Grand Almoner',
+    grand_secretary: 'Grand Secretary',
+    grand_superintendent_of_region: 'Grand Superintendent of Region',
+    grand_chaplain: 'Grand Chaplain',
+    grand_registrar: 'Grand Registrar',
+    grand_treasurer: 'Grand Treasurer',
+    grand_superintendent_of_works: 'Grand Superintendent of Works',
+    grand_superintendent_of_ceremonies: 'Grand Superintendent of Ceremonies',
+    grand_superintendent_of_research_education: 'Grand Superintendent of Research & Education',
+    grand_director_of_ceremonies: 'Grand Director of Ceremonies',
+    divisional_grand_almoner: 'Divisional Grand Almoner',
+    senior_grand_deacon: 'Senior Grand Deacon',
+    junior_grand_deacon: 'Junior Grand Deacon',
+    grand_sword_bearer: 'Grand Sword Bearer',
+    grand_standard_bearer: 'Grand Standard Bearer',
+    grand_organist: 'Grand Organist',
+    grand_inner_guard: 'Grand Inner Guard',
+    grand_steward: 'Grand Steward',
+    grand_tyler: 'Grand Tyler'
+};
+
+function formatGrandLodgeRank(settings) {
+    const roleKey = settings?.grand_lodge_role || '';
+    if (!roleKey) return '';
+    const rawLabel = roleKey === 'other'
+        ? String(settings?.grand_lodge_role_other || '').trim()
+        : (GRAND_LODGE_ROLE_LABELS[roleKey] || '');
+    if (!rawLabel) return '';
+    const status = settings?.grand_lodge_role_status || '';
+    if (status === 'past') return /^past\b/i.test(rawLabel) ? rawLabel : `Past ${rawLabel}`;
+    if (status === 'present') return /^present\b/i.test(rawLabel) ? rawLabel : `Present ${rawLabel}`;
+    return rawLabel;
+}
+
 function parseModelMessage(rawText) {
     try {
         const parsed = JSON.parse(rawText);
@@ -446,6 +488,11 @@ export default function MentorInterface({
                 <div className="text-[10px] text-neutral-400">
                     Stage: <span className="text-amber-300 font-semibold">{STAGE_LABELS[settings?.masonic_stage] || 'Prospective / General'}</span>
                 </div>
+                {formatGrandLodgeRank(settings) && (
+                    <div className="text-[10px] text-neutral-400 truncate">
+                        Rank: <span className="text-sky-300 font-semibold">{formatGrandLodgeRank(settings)}</span>
+                    </div>
+                )}
                 {settings?.affiliate_lodges?.length > 0 && (
                     <div className="text-[10px] text-neutral-400 truncate">
                         Lodge: <span className="text-neutral-200">{settings.affiliate_lodges[0]}</span>

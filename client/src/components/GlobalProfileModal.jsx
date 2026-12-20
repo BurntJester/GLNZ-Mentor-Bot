@@ -45,8 +45,6 @@ const DEFAULT_MASONIC_STAGES = [
 ];
 
 const PRESET_SIDE_ORDERS = [
-    'Royal Arch (Chapter)',
-    'Mark Master Mason',
     'Cryptic Council',
     'Knights Templar & Malta',
     'Rose Croix (A&AR)',
@@ -55,9 +53,49 @@ const PRESET_SIDE_ORDERS = [
     'Allied Masonic Degrees',
     'Royal Ark Mariner',
     'Royal Order of Scotland',
-    'SRIA',
-    'Shriners'
+    'SRIA'
 ];
+
+// Mirrors GRAND_LODGE_ROLES in database.js (GLNZ Book of Constitution Oct 2025, Rule 122 + Installed Master).
+const DEFAULT_GRAND_LODGE_ROLES = [
+    { key: 'installed_master', label: 'Installed Master', group: 'craft' },
+    { key: 'grand_master', label: 'Grand Master', group: 'grand_lodge' },
+    { key: 'pro_grand_master', label: 'Pro Grand Master', group: 'grand_lodge' },
+    { key: 'deputy_grand_master', label: 'Deputy Grand Master', group: 'grand_lodge' },
+    { key: 'divisional_grand_master', label: 'Divisional Grand Master', group: 'grand_lodge' },
+    { key: 'senior_grand_warden', label: 'Senior Grand Warden', group: 'grand_lodge' },
+    { key: 'junior_grand_warden', label: 'Junior Grand Warden', group: 'grand_lodge' },
+    { key: 'grand_almoner', label: 'Grand Almoner', group: 'grand_lodge' },
+    { key: 'grand_secretary', label: 'Grand Secretary', group: 'grand_lodge' },
+    { key: 'grand_superintendent_of_region', label: 'Grand Superintendent of Region', group: 'grand_lodge' },
+    { key: 'grand_chaplain', label: 'Grand Chaplain', group: 'grand_lodge' },
+    { key: 'grand_registrar', label: 'Grand Registrar', group: 'grand_lodge' },
+    { key: 'grand_treasurer', label: 'Grand Treasurer', group: 'grand_lodge' },
+    { key: 'grand_superintendent_of_works', label: 'Grand Superintendent of Works', group: 'grand_lodge' },
+    { key: 'grand_superintendent_of_ceremonies', label: 'Grand Superintendent of Ceremonies', group: 'grand_lodge' },
+    { key: 'grand_superintendent_of_research_education', label: 'Grand Superintendent of Research & Education', group: 'grand_lodge' },
+    { key: 'grand_director_of_ceremonies', label: 'Grand Director of Ceremonies', group: 'grand_lodge' },
+    { key: 'divisional_grand_almoner', label: 'Divisional Grand Almoner', group: 'grand_lodge' },
+    { key: 'senior_grand_deacon', label: 'Senior Grand Deacon', group: 'grand_lodge' },
+    { key: 'junior_grand_deacon', label: 'Junior Grand Deacon', group: 'grand_lodge' },
+    { key: 'grand_sword_bearer', label: 'Grand Sword Bearer', group: 'grand_lodge' },
+    { key: 'grand_standard_bearer', label: 'Grand Standard Bearer', group: 'grand_lodge' },
+    { key: 'grand_organist', label: 'Grand Organist', group: 'grand_lodge' },
+    { key: 'grand_inner_guard', label: 'Grand Inner Guard', group: 'grand_lodge' },
+    { key: 'grand_steward', label: 'Grand Steward', group: 'grand_lodge' },
+    { key: 'grand_tyler', label: 'Grand Tyler', group: 'grand_lodge' }
+];
+
+function formatRoleBadge(roleKey, status, otherText, roleList) {
+    if (!roleKey) return '';
+    const rawLabel = roleKey === 'other'
+        ? String(otherText || '').trim()
+        : (roleList.find(r => r.key === roleKey)?.label || '');
+    if (!rawLabel) return '';
+    if (status === 'past') return /^past\b/i.test(rawLabel) ? rawLabel : `Past ${rawLabel}`;
+    if (status === 'present') return /^present\b/i.test(rawLabel) ? rawLabel : `Present ${rawLabel}`;
+    return rawLabel;
+}
 
 const MAX_AFFILIATE_LODGES = 20;
 const MAX_SIDE_ORDERS = 25;
@@ -101,6 +139,10 @@ export default function GlobalProfileModal({
     const [displayName, setDisplayName] = useState('');
     const [masonicStage, setMasonicStage] = useState('public');
     const [masonicStages, setMasonicStages] = useState(DEFAULT_MASONIC_STAGES);
+    const [grandLodgeRole, setGrandLodgeRole] = useState('');
+    const [grandLodgeRoleStatus, setGrandLodgeRoleStatus] = useState('');
+    const [grandLodgeRoleOther, setGrandLodgeRoleOther] = useState('');
+    const [grandLodgeRoles, setGrandLodgeRoles] = useState(DEFAULT_GRAND_LODGE_ROLES);
     const [affiliateLodges, setAffiliateLodges] = useState(['']);
     const [sideOrders, setSideOrders] = useState([]);
     const [customSideOrderDraft, setCustomSideOrderDraft] = useState('');
@@ -174,9 +216,15 @@ export default function GlobalProfileModal({
                     setSideOrders(Array.isArray(threadsRes.settings.side_orders)
                         ? threadsRes.settings.side_orders
                         : []);
+                    setGrandLodgeRole(threadsRes.settings.grand_lodge_role || '');
+                    setGrandLodgeRoleStatus(threadsRes.settings.grand_lodge_role_status || '');
+                    setGrandLodgeRoleOther(threadsRes.settings.grand_lodge_role_other || '');
                 }
                 if (Array.isArray(threadsRes.masonicStages) && threadsRes.masonicStages.length > 0) {
                     setMasonicStages(threadsRes.masonicStages);
+                }
+                if (Array.isArray(threadsRes.grandLodgeRoles) && threadsRes.grandLodgeRoles.length > 0) {
+                    setGrandLodgeRoles(threadsRes.grandLodgeRoles);
                 }
             }
             if (awardsRes?.success) {
@@ -259,6 +307,19 @@ export default function GlobalProfileModal({
         }
     };
 
+    const handleGrandLodgeRoleChange = (nextRole) => {
+        setGrandLodgeRole(nextRole);
+        if (!nextRole) {
+            setGrandLodgeRoleStatus('');
+            setGrandLodgeRoleOther('');
+        } else if (nextRole === 'other') {
+            setGrandLodgeRoleStatus(prev => (prev === 'present' || prev === 'past' ? prev : 'past'));
+        } else {
+            setGrandLodgeRoleStatus(prev => (prev === 'present' || prev === 'past' ? prev : 'present'));
+            setGrandLodgeRoleOther('');
+        }
+    };
+
     const handleLodgeChange = (idx, value) => {
         setAffiliateLodges(prev => prev.map((entry, i) => (i === idx ? value : entry)));
     };
@@ -323,12 +384,20 @@ export default function GlobalProfileModal({
                 display_name: displayName,
                 masonic_stage: masonicStage,
                 affiliate_lodges: affiliateLodges,
-                side_orders: nextSideOrders
+                side_orders: nextSideOrders,
+                grand_lodge_role: grandLodgeRole,
+                grand_lodge_role_status: grandLodgeRole
+                    ? (grandLodgeRoleStatus || (grandLodgeRole === 'other' ? 'past' : 'present'))
+                    : '',
+                grand_lodge_role_other: grandLodgeRole === 'other' ? grandLodgeRoleOther : ''
             });
             if (res?.success) {
                 const saved = res.profile || res.settings || {};
                 setDisplayName(saved.display_name || '');
                 setMasonicStage(saved.masonic_stage || 'public');
+                setGrandLodgeRole(saved.grand_lodge_role || '');
+                setGrandLodgeRoleStatus(saved.grand_lodge_role_status || '');
+                setGrandLodgeRoleOther(saved.grand_lodge_role_other || '');
                 const savedLodges = Array.isArray(saved.affiliate_lodges) ? saved.affiliate_lodges : [];
                 setAffiliateLodges(savedLodges.length > 0 ? savedLodges : ['']);
                 setSideOrders(Array.isArray(saved.side_orders) ? saved.side_orders : []);
@@ -466,6 +535,9 @@ export default function GlobalProfileModal({
 
     const renderProfileTab = () => {
         const activeStageObj = masonicStages.find(s => s.key === masonicStage) || masonicStages[0];
+        const craftRoles = grandLodgeRoles.filter(r => r.group === 'craft');
+        const grandLodgeOfficerRoles = grandLodgeRoles.filter(r => r.group !== 'craft');
+        const roleBadgeText = formatRoleBadge(grandLodgeRole, grandLodgeRoleStatus, grandLodgeRoleOther, grandLodgeRoles);
         const presetKeys = new Set(PRESET_SIDE_ORDERS.map(item => item.toLowerCase()));
         const customSideOrders = sideOrders.filter(item => !presetKeys.has(item.toLowerCase()));
 
@@ -527,6 +599,101 @@ export default function GlobalProfileModal({
                             </option>
                         ))}
                     </select>
+                </div>
+
+                {/* Grand Lodge Officer Role */}
+                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <label htmlFor="profile-grand-lodge-role" className="text-xs font-bold uppercase tracking-wider text-sky-400 block">
+                                Grand Lodge Officer Role
+                            </label>
+                            <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">
+                                Select any Grand Lodge office (or Installed Master rank) you hold or have held. Choose &ldquo;Other&rdquo; for historical roles no longer in use.
+                            </p>
+                        </div>
+                        {roleBadgeText ? (
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-950/60 border border-amber-500/40 px-2.5 py-1 rounded-full shrink-0">
+                                {roleBadgeText}
+                            </span>
+                        ) : (
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full shrink-0">
+                                Optional
+                            </span>
+                        )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                        <select
+                            id="profile-grand-lodge-role"
+                            value={grandLodgeRole}
+                            onChange={(e) => handleGrandLodgeRoleChange(e.target.value)}
+                            className="w-full sm:w-auto sm:min-w-[300px] bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 outline-none cursor-pointer"
+                        >
+                            <option value="">None / Not Applicable</option>
+                            <optgroup label="Craft Lodge Chair">
+                                {craftRoles.map(role => (
+                                    <option key={role.key} value={role.key}>
+                                        {role.label}
+                                    </option>
+                                ))}
+                            </optgroup>
+                            <optgroup label="Grand Lodge Officers (GLNZ Constitution)">
+                                {grandLodgeOfficerRoles.map(role => (
+                                    <option key={role.key} value={role.key}>
+                                        {role.label}
+                                    </option>
+                                ))}
+                            </optgroup>
+                            <optgroup label="Historical / Discontinued">
+                                <option value="other">Other (role no longer in use)</option>
+                            </optgroup>
+                        </select>
+
+                        <div className={`flex items-center gap-3 px-3.5 py-2 rounded-xl border transition-opacity ${
+                            grandLodgeRole
+                                ? 'bg-neutral-900 border-neutral-700'
+                                : 'bg-neutral-900/50 border-neutral-800 opacity-50'
+                        }`}>
+                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-neutral-200 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
+                                <input
+                                    type="checkbox"
+                                    disabled={!grandLodgeRole}
+                                    checked={Boolean(grandLodgeRole && grandLodgeRoleStatus === 'present')}
+                                    onChange={() => setGrandLodgeRoleStatus('present')}
+                                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer disabled:cursor-not-allowed"
+                                />
+                                <span>Present</span>
+                            </label>
+                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-neutral-200 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
+                                <input
+                                    type="checkbox"
+                                    disabled={!grandLodgeRole}
+                                    checked={Boolean(grandLodgeRole && grandLodgeRoleStatus === 'past')}
+                                    onChange={() => setGrandLodgeRoleStatus('past')}
+                                    className="w-4 h-4 accent-amber-500 rounded cursor-pointer disabled:cursor-not-allowed"
+                                />
+                                <span>Past</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    {grandLodgeRole === 'other' && (
+                        <div className="space-y-1.5 pt-1">
+                            <label htmlFor="profile-grand-lodge-role-other" className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 block">
+                                Historical / Discontinued Role
+                            </label>
+                            <input
+                                id="profile-grand-lodge-role-other"
+                                type="text"
+                                maxLength={120}
+                                value={grandLodgeRoleOther}
+                                onChange={(e) => setGrandLodgeRoleOther(e.target.value)}
+                                placeholder="e.g., District Grand Master, Provincial Grand Master, Grand Lecturer, Grand Pursuivant"
+                                className="w-full sm:max-w-lg bg-neutral-900 border border-neutral-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                            />
+                        </div>
+                    )}
                 </div>
 
                 {/* Affiliate Lodges */}
@@ -690,14 +857,7 @@ export default function GlobalProfileModal({
             <div className={onClose ? 'md:pr-10' : ''}>
                 <h3 className="text-lg md:text-2xl font-bold text-neutral-100">Central Mentor Style</h3>
                 <p className="text-xs text-neutral-400 mt-1">
-                    Configure how your Mentor communicates. These preferences are stored centrally and apply across <strong className="text-neutral-200">every conversation thread</strong>. Looking for your Masonic stage? Manage it in{' '}
-                    <button
-                        type="button"
-                        onClick={() => handleSelectTab('profile')}
-                        className="text-amber-400 hover:text-amber-300 underline font-semibold cursor-pointer"
-                    >
-                        Profile
-                    </button>.
+                    Configure how your Mentor communicates. These preferences are stored centrally and apply across <strong className="text-neutral-200">every conversation thread</strong>.
                 </p>
             </div>
 

@@ -54,6 +54,74 @@ export function getMasonicStageRank(stageKey) {
   return found ? found.rank : 0;
 }
 
+// Grand Lodge Officers from Rule 122 of the GLNZ Book of Constitution (Oct 2025), plus Installed Master.
+export const GRAND_LODGE_ROLES = [
+  { key: 'installed_master', label: 'Installed Master', group: 'craft' },
+  { key: 'grand_master', label: 'Grand Master', group: 'grand_lodge' },
+  { key: 'pro_grand_master', label: 'Pro Grand Master', group: 'grand_lodge' },
+  { key: 'deputy_grand_master', label: 'Deputy Grand Master', group: 'grand_lodge' },
+  { key: 'divisional_grand_master', label: 'Divisional Grand Master', group: 'grand_lodge' },
+  { key: 'senior_grand_warden', label: 'Senior Grand Warden', group: 'grand_lodge' },
+  { key: 'junior_grand_warden', label: 'Junior Grand Warden', group: 'grand_lodge' },
+  { key: 'grand_almoner', label: 'Grand Almoner', group: 'grand_lodge' },
+  { key: 'grand_secretary', label: 'Grand Secretary', group: 'grand_lodge' },
+  { key: 'grand_superintendent_of_region', label: 'Grand Superintendent of Region', group: 'grand_lodge' },
+  { key: 'grand_chaplain', label: 'Grand Chaplain', group: 'grand_lodge' },
+  { key: 'grand_registrar', label: 'Grand Registrar', group: 'grand_lodge' },
+  { key: 'grand_treasurer', label: 'Grand Treasurer', group: 'grand_lodge' },
+  { key: 'grand_superintendent_of_works', label: 'Grand Superintendent of Works', group: 'grand_lodge' },
+  { key: 'grand_superintendent_of_ceremonies', label: 'Grand Superintendent of Ceremonies', group: 'grand_lodge' },
+  { key: 'grand_superintendent_of_research_education', label: 'Grand Superintendent of Research & Education', group: 'grand_lodge' },
+  { key: 'grand_director_of_ceremonies', label: 'Grand Director of Ceremonies', group: 'grand_lodge' },
+  { key: 'divisional_grand_almoner', label: 'Divisional Grand Almoner', group: 'grand_lodge' },
+  { key: 'senior_grand_deacon', label: 'Senior Grand Deacon', group: 'grand_lodge' },
+  { key: 'junior_grand_deacon', label: 'Junior Grand Deacon', group: 'grand_lodge' },
+  { key: 'grand_sword_bearer', label: 'Grand Sword Bearer', group: 'grand_lodge' },
+  { key: 'grand_standard_bearer', label: 'Grand Standard Bearer', group: 'grand_lodge' },
+  { key: 'grand_organist', label: 'Grand Organist', group: 'grand_lodge' },
+  { key: 'grand_inner_guard', label: 'Grand Inner Guard', group: 'grand_lodge' },
+  { key: 'grand_steward', label: 'Grand Steward', group: 'grand_lodge' },
+  { key: 'grand_tyler', label: 'Grand Tyler', group: 'grand_lodge' }
+];
+
+const GRAND_LODGE_ROLE_KEYS = new Set(GRAND_LODGE_ROLES.map(r => r.key));
+
+export function normalizeGrandLodgeRole(raw) {
+  const cleaned = String(raw || '').trim().toLowerCase();
+  if (cleaned === 'other') return 'other';
+  return GRAND_LODGE_ROLE_KEYS.has(cleaned) ? cleaned : '';
+}
+
+export function normalizeGrandLodgeRoleStatus(raw, roleKey) {
+  if (!roleKey) return '';
+  const cleaned = String(raw || '').trim().toLowerCase();
+  if (cleaned === 'past') return 'past';
+  if (cleaned === 'present') return 'present';
+  return roleKey === 'other' ? 'past' : 'present';
+}
+
+export function normalizeGrandLodgeRoleOther(raw, roleKey) {
+  if (roleKey !== 'other') return '';
+  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+export function formatGrandLodgeRoleDisplay(settings) {
+  const roleKey = normalizeGrandLodgeRole(settings?.grand_lodge_role);
+  if (!roleKey) return '';
+  const status = normalizeGrandLodgeRoleStatus(settings?.grand_lodge_role_status, roleKey);
+  const rawLabel = roleKey === 'other'
+    ? normalizeGrandLodgeRoleOther(settings?.grand_lodge_role_other, roleKey)
+    : (GRAND_LODGE_ROLES.find(r => r.key === roleKey)?.label || '');
+  if (!rawLabel) return '';
+  if (status === 'past') {
+    return /^past\b/i.test(rawLabel) ? rawLabel : `Past ${rawLabel}`;
+  }
+  if (status === 'present') {
+    return /^present\b/i.test(rawLabel) ? rawLabel : `Present ${rawLabel}`;
+  }
+  return rawLabel;
+}
+
 let dbInstance = null;
 
 function runInImmediateTransaction(db, fn) {
@@ -115,6 +183,9 @@ export function getDb() {
       display_name TEXT DEFAULT '',
       affiliate_lodges_json TEXT DEFAULT '[]',
       side_orders_json TEXT DEFAULT '[]',
+      grand_lodge_role TEXT DEFAULT '',
+      grand_lodge_role_status TEXT DEFAULT '',
+      grand_lodge_role_other TEXT DEFAULT '',
       profile_updated_at TEXT DEFAULT NULL,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -326,6 +397,15 @@ export function getDb() {
   }
   if (!hasSettingsCol('side_orders_json')) {
     dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN side_orders_json TEXT DEFAULT '[]'`);
+  }
+  if (!hasSettingsCol('grand_lodge_role')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN grand_lodge_role TEXT DEFAULT ''`);
+  }
+  if (!hasSettingsCol('grand_lodge_role_status')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN grand_lodge_role_status TEXT DEFAULT ''`);
+  }
+  if (!hasSettingsCol('grand_lodge_role_other')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN grand_lodge_role_other TEXT DEFAULT ''`);
   }
   if (!hasSettingsCol('profile_updated_at')) {
     dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN profile_updated_at TEXT DEFAULT NULL`);
@@ -743,6 +823,9 @@ export async function getUserSettings(userId) {
     display_name: '',
     affiliate_lodges: [],
     side_orders: [],
+    grand_lodge_role: '',
+    grand_lodge_role_status: '',
+    grand_lodge_role_other: '',
     profile_updated_at: null,
     updated_at: null
   };
@@ -750,16 +833,22 @@ export async function getUserSettings(userId) {
   const db = getDb();
   const row = db.prepare(
     `SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
-            display_name, affiliate_lodges_json, side_orders_json, profile_updated_at, updated_at
+            display_name, affiliate_lodges_json, side_orders_json,
+            grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
+            profile_updated_at, updated_at
      FROM user_settings WHERE user_id = ?`
   ).get(String(userId));
   if (!row) return defaultObj;
+  const roleKey = normalizeGrandLodgeRole(row.grand_lodge_role);
   return {
     ...normalizeMentorSliders(row),
     masonic_stage: normalizeMasonicStage(row.masonic_stage),
     display_name: normalizeDisplayName(row.display_name),
     affiliate_lodges: parseStoredStringList(row.affiliate_lodges_json),
     side_orders: parseStoredStringList(row.side_orders_json),
+    grand_lodge_role: roleKey,
+    grand_lodge_role_status: normalizeGrandLodgeRoleStatus(row.grand_lodge_role_status, roleKey),
+    grand_lodge_role_other: normalizeGrandLodgeRoleOther(row.grand_lodge_role_other, roleKey),
     profile_updated_at: row.profile_updated_at || null,
     updated_at: row.updated_at || null
   };
@@ -770,7 +859,9 @@ export async function updateUserSettings(userId, rawSettings) {
   const db = getDb();
   const normalized = normalizeMentorSliders(rawSettings);
   const existing = db.prepare(
-    `SELECT masonic_stage, display_name, affiliate_lodges_json, side_orders_json, profile_updated_at
+    `SELECT masonic_stage, display_name, affiliate_lodges_json, side_orders_json,
+            grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
+            profile_updated_at
      FROM user_settings WHERE user_id = ?`
   ).get(String(userId));
   const nextStage =
@@ -780,14 +871,19 @@ export async function updateUserSettings(userId, rawSettings) {
   const nextDisplayName = normalizeDisplayName(existing?.display_name);
   const nextAffiliateLodges = parseStoredStringList(existing?.affiliate_lodges_json);
   const nextSideOrders = parseStoredStringList(existing?.side_orders_json);
+  const nextRole = normalizeGrandLodgeRole(existing?.grand_lodge_role);
+  const nextRoleStatus = normalizeGrandLodgeRoleStatus(existing?.grand_lodge_role_status, nextRole);
+  const nextRoleOther = normalizeGrandLodgeRoleOther(existing?.grand_lodge_role_other, nextRole);
   const nextProfileUpdatedAt = existing?.profile_updated_at || null;
   const nowIso = new Date().toISOString();
   db.prepare(
     `INSERT INTO user_settings (
        user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
-       display_name, affiliate_lodges_json, side_orders_json, profile_updated_at, updated_at
+       display_name, affiliate_lodges_json, side_orders_json,
+       grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
+       profile_updated_at, updated_at
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        slider_length = excluded.slider_length,
        slider_prose = excluded.slider_prose,
@@ -797,6 +893,9 @@ export async function updateUserSettings(userId, rawSettings) {
        display_name = excluded.display_name,
        affiliate_lodges_json = excluded.affiliate_lodges_json,
        side_orders_json = excluded.side_orders_json,
+       grand_lodge_role = excluded.grand_lodge_role,
+       grand_lodge_role_status = excluded.grand_lodge_role_status,
+       grand_lodge_role_other = excluded.grand_lodge_role_other,
        profile_updated_at = excluded.profile_updated_at,
        updated_at = excluded.updated_at`
   ).run(
@@ -809,6 +908,9 @@ export async function updateUserSettings(userId, rawSettings) {
     nextDisplayName,
     JSON.stringify(nextAffiliateLodges),
     JSON.stringify(nextSideOrders),
+    nextRole,
+    nextRoleStatus,
+    nextRoleOther,
     nextProfileUpdatedAt,
     nowIso
   );
@@ -818,6 +920,9 @@ export async function updateUserSettings(userId, rawSettings) {
     display_name: nextDisplayName,
     affiliate_lodges: nextAffiliateLodges,
     side_orders: nextSideOrders,
+    grand_lodge_role: nextRole,
+    grand_lodge_role_status: nextRoleStatus,
+    grand_lodge_role_other: nextRoleOther,
     profile_updated_at: nextProfileUpdatedAt,
     updated_at: nowIso
   };
@@ -829,7 +934,8 @@ export async function updateUserProfile(userId, rawProfile = {}) {
   const hasOwn = (key) => rawProfile && Object.prototype.hasOwnProperty.call(rawProfile, key) && rawProfile[key] !== undefined;
   const existing = db.prepare(
     `SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
-            display_name, affiliate_lodges_json, side_orders_json
+            display_name, affiliate_lodges_json, side_orders_json,
+            grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other
      FROM user_settings WHERE user_id = ?`
   ).get(String(userId));
   const sliders = existing ? normalizeMentorSliders(existing) : { ...DEFAULT_MENTOR_SLIDERS };
@@ -845,19 +951,33 @@ export async function updateUserProfile(userId, rawProfile = {}) {
   const nextSideOrders = hasOwn('side_orders')
     ? normalizeProfileStringList(rawProfile.side_orders)
     : parseStoredStringList(existing?.side_orders_json);
+  const nextRole = hasOwn('grand_lodge_role')
+    ? normalizeGrandLodgeRole(rawProfile.grand_lodge_role)
+    : normalizeGrandLodgeRole(existing?.grand_lodge_role);
+  const nextRoleStatus = hasOwn('grand_lodge_role_status')
+    ? normalizeGrandLodgeRoleStatus(rawProfile.grand_lodge_role_status, nextRole)
+    : normalizeGrandLodgeRoleStatus(existing?.grand_lodge_role_status, nextRole);
+  const nextRoleOther = hasOwn('grand_lodge_role_other')
+    ? normalizeGrandLodgeRoleOther(rawProfile.grand_lodge_role_other, nextRole)
+    : normalizeGrandLodgeRoleOther(existing?.grand_lodge_role_other, nextRole);
   const nowIso = new Date().toISOString();
 
   db.prepare(
     `INSERT INTO user_settings (
        user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
-       display_name, affiliate_lodges_json, side_orders_json, profile_updated_at, updated_at
+       display_name, affiliate_lodges_json, side_orders_json,
+       grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
+       profile_updated_at, updated_at
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        masonic_stage = excluded.masonic_stage,
        display_name = excluded.display_name,
        affiliate_lodges_json = excluded.affiliate_lodges_json,
        side_orders_json = excluded.side_orders_json,
+       grand_lodge_role = excluded.grand_lodge_role,
+       grand_lodge_role_status = excluded.grand_lodge_role_status,
+       grand_lodge_role_other = excluded.grand_lodge_role_other,
        profile_updated_at = excluded.profile_updated_at,
        updated_at = excluded.updated_at`
   ).run(
@@ -870,6 +990,9 @@ export async function updateUserProfile(userId, rawProfile = {}) {
     nextDisplayName,
     JSON.stringify(nextAffiliateLodges),
     JSON.stringify(nextSideOrders),
+    nextRole,
+    nextRoleStatus,
+    nextRoleOther,
     nowIso,
     nowIso
   );
