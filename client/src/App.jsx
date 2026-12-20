@@ -148,11 +148,11 @@ export default function App() {
                         <div className="flex flex-col items-center justify-center text-center lg:flex-1">
                             <img
                                 src={logoOutline}
-                                alt="GLNZ Freemason Mentor"
-                                className="w-24 h-24 lg:w-44 lg:h-44 object-contain drop-shadow-[0_0_28px_rgba(255,255,255,0.2)] mb-4 lg:mb-6 select-none"
+                                alt="Masonic Advisor"
+                                className="w-36 h-36 sm:w-44 sm:h-44 lg:w-64 lg:h-64 object-contain drop-shadow-[0_0_28px_rgba(255,255,255,0.2)] mb-4 lg:mb-6 select-none"
                             />
                             <h1 className="text-2xl lg:text-5xl font-black text-white tracking-[0.14em] uppercase">
-                                GLNZ Mentor
+                                Masonic Advisor
                             </h1>
                             <div className="w-16 h-px bg-white/30 mt-4"></div>
                             <p className="text-xs lg:text-sm text-oxblood-200 max-w-sm mt-3 leading-relaxed">
