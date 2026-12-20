@@ -506,7 +506,7 @@ export default function GlobalProfileModal({
 
         return (
             <div className="p-4 md:p-8 fade-in h-full flex flex-col relative pb-28 min-w-0">
-                <div className={`border-b border-neutral-800 pb-4 mb-5 shrink-0 ${onClose ? 'md:pr-10' : ''}`}>
+                <div className="border-b border-neutral-800 pb-4 mb-5 shrink-0">
                     <h3 className="text-xl md:text-2xl font-bold text-sky-400">
                         {selectedThreadDetails.title || 'New Conversation'}
                     </h3>
@@ -569,7 +569,7 @@ export default function GlobalProfileModal({
 
         return (
             <form onSubmit={handleSaveProfile} className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
-                <div className={onClose ? 'md:pr-10' : ''}>
+                <div>
                     <h3 className="text-lg md:text-2xl font-bold text-neutral-100">My Profile</h3>
                     <p className="text-xs text-neutral-400 mt-1">
                         Share your Masonic details so your Mentor can tailor guidance and reference materials across <strong className="text-neutral-200">every conversation thread</strong>.
@@ -946,8 +946,8 @@ export default function GlobalProfileModal({
 
     const renderStyleTab = () => (
         <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
-            <div className={onClose ? 'md:pr-10' : ''}>
-                <h3 className="text-lg md:text-2xl font-bold text-neutral-100">Central Mentor Style</h3>
+            <div>
+                <h3 className="text-lg md:text-2xl font-bold text-neutral-100">Mentor Options</h3>
                 <p className="text-xs text-neutral-400 mt-1">
                     Configure how your Mentor communicates. These preferences are stored centrally and apply across <strong className="text-neutral-200">every conversation thread</strong>.
                 </p>
@@ -1005,7 +1005,7 @@ export default function GlobalProfileModal({
                         disabled={savingSliders}
                         className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider shadow-[0_0_15px_rgba(2,132,199,0.28)] cursor-pointer disabled:opacity-50"
                     >
-                        {savingSliders ? 'Saving...' : 'Save Mentor Style'}
+                        {savingSliders ? 'Saving...' : 'Save Mentor Options'}
                     </button>
                 </div>
             </div>
@@ -1014,7 +1014,7 @@ export default function GlobalProfileModal({
 
     const renderAwardsTab = () => (
         <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
-            <div className={`flex flex-wrap items-start justify-between gap-3 ${onClose ? 'md:pr-10' : ''}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h3 className="text-lg md:text-2xl font-bold text-amber-300">Study Awards &amp; Milestones</h3>
                     <p className="text-xs text-neutral-400 mt-1">
@@ -1096,7 +1096,7 @@ export default function GlobalProfileModal({
         : selectedTab === 'account'
         ? 'Account'
         : selectedTab === 'style'
-        ? 'Mentor Style'
+        ? 'Mentor Options'
         : selectedTab === 'awards'
         ? 'Awards'
         : selectedTab === 'subscription'
@@ -1108,7 +1108,7 @@ export default function GlobalProfileModal({
             ? "fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4"
             : "h-full w-full flex items-center justify-center bg-neutral-950 p-2 sm:p-6 overflow-hidden"
         }>
-            <div className={`bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-7xl ${onClose ? 'h-[92vh] md:h-[85vh]' : 'h-full max-h-full'} flex flex-col md:flex-row overflow-hidden relative fade-in`}>
+            <div className={`bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-7xl ${onClose ? 'h-[92vh] md:h-[85vh]' : 'h-full max-h-full'} flex flex-col overflow-hidden relative fade-in`}>
                 {onClose && (
                     <button
                         onClick={onClose}
@@ -1119,47 +1119,15 @@ export default function GlobalProfileModal({
                     </button>
                 )}
 
-                {/* Sidebar */}
-                <div className="w-full h-full md:h-auto md:w-64 bg-neutral-950 md:border-r border-neutral-800 flex flex-col flex-1 md:flex-none md:shrink-0 overflow-hidden">
-                    <div className={`p-3.5 md:p-4 border-b border-neutral-800 bg-neutral-900/50 flex items-center justify-between ${onClose ? 'pr-14 md:pr-4' : ''}`}>
-                        <h2 className="font-bold text-sky-400 tracking-wide uppercase text-sm">Dashboard</h2>
-                    </div>
+                {/* Top Dashboard Header & Horizontal Navigation */}
+                <div className={`bg-neutral-950 border-b border-neutral-800 px-3.5 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 ${onClose ? 'pr-14' : ''}`}>
+                    <h2 className="font-bold text-sky-400 tracking-wide uppercase text-sm shrink-0">Dashboard</h2>
 
-                    <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+                    <nav className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <button
-                            onClick={handleNewConversation}
-                            disabled={isAtThreadLimit || isCreating}
-                            className={`w-full font-bold py-2.5 rounded-lg transition-colors text-xs flex items-center justify-center gap-2 ${
-                                isAtThreadLimit
-                                    ? 'bg-neutral-800 text-neutral-500 border border-neutral-700 cursor-not-allowed'
-                                    : 'bg-sky-600 hover:bg-sky-500 text-white shadow-[0_0_10px_rgba(2,132,199,0.2)] cursor-pointer'
-                            }`}
-                        >
-                            <span>
-                                {isCreating
-                                    ? 'Starting...'
-                                    : isAtThreadLimit
-                                    ? `${threads.length} / ${maxThreads} Threads (Limit)`
-                                    : '+ New Conversation'}
-                            </span>
-                        </button>
-
-                        {isAtThreadLimit && (
-                            <p className="text-[10px] text-neutral-500 text-center pb-1 px-2">
-                                <button
-                                    type="button"
-                                    onClick={() => handleSelectTab('subscription')}
-                                    className="text-sky-400 hover:text-sky-300 underline font-semibold cursor-pointer"
-                                >
-                                    Upgrade plan
-                                </button>{' '}
-                                or delete a thread to start another.
-                            </p>
-                        )}
-
-                        <button
+                            type="button"
                             onClick={() => handleSelectTab('profile')}
-                            className={`w-full text-left px-3.5 py-2.5 rounded-lg text-xs md:text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer ${
                                 selectedTab === 'profile'
                                     ? 'bg-sky-950/60 text-sky-300 border border-sky-700/60 font-bold'
                                     : 'bg-neutral-900/60 text-neutral-200 hover:bg-neutral-900 border border-neutral-800 font-semibold'
@@ -1172,20 +1140,22 @@ export default function GlobalProfileModal({
                         </button>
 
                         <button
+                            type="button"
                             onClick={() => handleSelectTab('style')}
-                            className={`w-full text-left px-3.5 py-2.5 rounded-lg text-xs md:text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer ${
                                 selectedTab === 'style'
                                     ? 'bg-sky-950/60 text-sky-300 border border-sky-700/60 font-bold'
                                     : 'bg-neutral-900/60 text-sky-400/90 hover:bg-neutral-900 border border-neutral-800 font-semibold'
                             }`}
                         >
-                            <span>Mentor Style</span>
+                            <span>Mentor Options</span>
                             <span className="text-[9px] uppercase font-mono text-neutral-500">Global</span>
                         </button>
 
                         <button
+                            type="button"
                             onClick={() => handleSelectTab('awards')}
-                            className={`w-full text-left px-3.5 py-2.5 rounded-lg text-xs md:text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer ${
                                 selectedTab === 'awards'
                                     ? 'bg-amber-950/60 text-amber-300 border border-amber-700/60 font-bold'
                                     : 'bg-neutral-900/60 text-amber-400/90 hover:bg-neutral-900 border border-neutral-800 font-semibold'
@@ -1198,8 +1168,9 @@ export default function GlobalProfileModal({
                         </button>
 
                         <button
+                            type="button"
                             onClick={() => handleSelectTab('subscription')}
-                            className={`w-full text-left px-3.5 py-2.5 rounded-lg text-xs md:text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer ${
                                 selectedTab === 'subscription'
                                     ? 'bg-emerald-950/50 text-emerald-300 border border-emerald-700/60 font-bold'
                                     : 'bg-neutral-900/60 text-emerald-400/90 hover:bg-neutral-900 border border-neutral-800 font-semibold'
@@ -1210,98 +1181,137 @@ export default function GlobalProfileModal({
                                 {userRole}
                             </span>
                         </button>
-
-                        <button
-                            type="button"
-                            onClick={() => setThreadsOpen(prev => !prev)}
-                            className="w-full pt-3 pb-1 px-2 flex items-center justify-between text-[10px] font-bold text-neutral-500 hover:text-neutral-300 uppercase tracking-wider cursor-pointer"
-                        >
-                            <span>Conversations {maxThreads ? `(${threads.length}/${maxThreads})` : `(${threads.length})`}</span>
-                            <svg className={`w-3.5 h-3.5 transition-transform ${threadsOpen ? '' : '-rotate-90'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-
-                        {threadsOpen && (
-                            errorMessage ? (
-                                <div className="px-3 py-2 text-xs text-red-400 bg-red-950/30 border border-red-900/50 rounded-lg">{errorMessage}</div>
-                            ) : isLoading ? (
-                                <div className="px-3 text-xs text-neutral-500 italic">Loading threads...</div>
-                            ) : threads.length > 0 ? (
-                                threads.map(th => (
-                                    <button
-                                        key={th.id}
-                                        onClick={() => handleSelectTab(th.id)}
-                                        className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
-                                            selectedTab === th.id
-                                                ? 'bg-sky-900/30 text-sky-300 border border-sky-800/50 font-bold'
-                                                : 'text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200 border border-transparent'
-                                        }`}
-                                    >
-                                        <span className="truncate flex-1">{th.title || 'New Conversation'}</span>
-                                        <span className="text-[10px] text-neutral-600 font-mono shrink-0">{th.turn_count || 0}</span>
-                                    </button>
-                                ))
-                            ) : (
-                                <div className="px-3 text-xs text-neutral-500 italic">No conversations yet. Click + New Conversation to begin.</div>
-                            )
-                        )}
-                    </div>
-
-                    <div className="p-3 border-t border-neutral-800 bg-neutral-900/50 flex items-center justify-between gap-3">
-                        <button
-                            onClick={() => handleSelectTab('account')}
-                            className={`flex-1 text-left px-3 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
-                                selectedTab === 'account'
-                                    ? 'bg-sky-900/30 text-sky-300 border border-sky-800/50'
-                                    : 'text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200 border border-neutral-800'
-                            }`}
-                        >
-                            <span>Account</span>
-                        </button>
-                        <UserButton />
-                    </div>
+                    </nav>
                 </div>
 
-                {/* Main Content Area */}
-                <div
-                    onClick={() => { if (mobileDetailOpen) setMobileDetailOpen(false); }}
-                    className={mobileDetailOpen
-                        ? "absolute inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-3 md:static md:inset-auto md:z-auto md:bg-transparent md:backdrop-blur-none md:p-0 md:flex-1 md:min-w-0 md:min-h-0"
-                        : "hidden md:flex md:flex-1 md:min-w-0 md:min-h-0"
-                    }
-                >
-                    <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="w-full h-full flex flex-col bg-neutral-900 border border-neutral-700 md:border-0 rounded-2xl md:rounded-none overflow-hidden min-w-0"
-                    >
-                        <div className="md:hidden flex items-center justify-between px-4 py-3 border-b border-neutral-800 bg-neutral-950/90 shrink-0">
-                            <span className="text-xs font-bold uppercase tracking-wider text-sky-400">{mobileDetailTitle}</span>
+                {/* Body: Conversations Sidebar + Main Content */}
+                <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden relative">
+                    {/* Sidebar */}
+                    <div className="w-full h-full md:h-auto md:w-64 bg-neutral-950 md:border-r border-neutral-800 flex flex-col flex-1 md:flex-none md:shrink-0 overflow-hidden">
+                        <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+                            <button
+                                onClick={handleNewConversation}
+                                disabled={isAtThreadLimit || isCreating}
+                                className={`w-full font-bold py-2.5 rounded-lg transition-colors text-xs flex items-center justify-center gap-2 ${
+                                    isAtThreadLimit
+                                        ? 'bg-neutral-800 text-neutral-500 border border-neutral-700 cursor-not-allowed'
+                                        : 'bg-sky-600 hover:bg-sky-500 text-white shadow-[0_0_10px_rgba(2,132,199,0.2)] cursor-pointer'
+                                }`}
+                            >
+                                <span>
+                                    {isCreating
+                                        ? 'Starting...'
+                                        : isAtThreadLimit
+                                        ? `${threads.length} / ${maxThreads} Threads (Limit)`
+                                        : '+ New Conversation'}
+                                </span>
+                            </button>
+
+                            {isAtThreadLimit && (
+                                <p className="text-[10px] text-neutral-500 text-center pb-1 px-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectTab('subscription')}
+                                        className="text-sky-400 hover:text-sky-300 underline font-semibold cursor-pointer"
+                                    >
+                                        Upgrade plan
+                                    </button>{' '}
+                                    or delete a thread to start another.
+                                </p>
+                            )}
+
                             <button
                                 type="button"
-                                onClick={() => setMobileDetailOpen(false)}
-                                className="px-2.5 py-1 rounded-lg bg-neutral-800 text-neutral-300 text-xs font-semibold"
+                                onClick={() => setThreadsOpen(prev => !prev)}
+                                className="w-full pt-3 pb-1 px-2 flex items-center justify-between text-[10px] font-bold text-neutral-500 hover:text-neutral-300 uppercase tracking-wider cursor-pointer"
                             >
-                                Back
+                                <span>Conversations {maxThreads ? `(${threads.length}/${maxThreads})` : `(${threads.length})`}</span>
+                                <svg className={`w-3.5 h-3.5 transition-transform ${threadsOpen ? '' : '-rotate-90'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                </svg>
                             </button>
+
+                            {threadsOpen && (
+                                errorMessage ? (
+                                    <div className="px-3 py-2 text-xs text-red-400 bg-red-950/30 border border-red-900/50 rounded-lg">{errorMessage}</div>
+                                ) : isLoading ? (
+                                    <div className="px-3 text-xs text-neutral-500 italic">Loading threads...</div>
+                                ) : threads.length > 0 ? (
+                                    threads.map(th => (
+                                        <button
+                                            key={th.id}
+                                            onClick={() => handleSelectTab(th.id)}
+                                            className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                                                selectedTab === th.id
+                                                    ? 'bg-sky-900/30 text-sky-300 border border-sky-800/50 font-bold'
+                                                    : 'text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200 border border-transparent'
+                                            }`}
+                                        >
+                                            <span className="truncate flex-1">{th.title || 'New Conversation'}</span>
+                                            <span className="text-[10px] text-neutral-600 font-mono shrink-0">{th.turn_count || 0}</span>
+                                        </button>
+                                    ))
+                                ) : (
+                                    <div className="px-3 text-xs text-neutral-500 italic">No conversations yet. Click + New Conversation to begin.</div>
+                                )
+                            )}
                         </div>
 
-                        <div className="flex-1 min-h-0 overflow-hidden">
-                            {selectedTab === 'profile' ? (
-                                renderProfileTab()
-                            ) : selectedTab === 'account' ? (
-                                <div className="h-full overflow-y-auto p-4 md:p-8 flex justify-center">
-                                    <UserProfile routing="hash" />
-                                </div>
-                            ) : selectedTab === 'style' ? (
-                                renderStyleTab()
-                            ) : selectedTab === 'awards' ? (
-                                renderAwardsTab()
-                            ) : selectedTab === 'subscription' ? (
-                                <SubscriptionPanel checkoutSuccess={checkoutSuccess} onRoleSynced={onRoleSynced} />
-                            ) : (
-                                renderThreadDetails()
-                            )}
+                        <div className="p-3 border-t border-neutral-800 bg-neutral-900/50 flex items-center justify-between gap-3">
+                            <button
+                                onClick={() => handleSelectTab('account')}
+                                className={`flex-1 text-left px-3 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
+                                    selectedTab === 'account'
+                                        ? 'bg-sky-900/30 text-sky-300 border border-sky-800/50'
+                                        : 'text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200 border border-neutral-800'
+                                }`}
+                            >
+                                <span>Account</span>
+                            </button>
+                            <UserButton />
+                        </div>
+                    </div>
+
+                    {/* Main Content Area */}
+                    <div
+                        onClick={() => { if (mobileDetailOpen) setMobileDetailOpen(false); }}
+                        className={mobileDetailOpen
+                            ? "absolute inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-3 md:static md:inset-auto md:z-auto md:bg-transparent md:backdrop-blur-none md:p-0 md:flex-1 md:min-w-0 md:min-h-0"
+                            : "hidden md:flex md:flex-1 md:min-w-0 md:min-h-0"
+                        }
+                    >
+                        <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full h-full flex flex-col bg-neutral-900 border border-neutral-700 md:border-0 rounded-2xl md:rounded-none overflow-hidden min-w-0"
+                        >
+                            <div className="md:hidden flex items-center justify-between px-4 py-3 border-b border-neutral-800 bg-neutral-950/90 shrink-0">
+                                <span className="text-xs font-bold uppercase tracking-wider text-sky-400">{mobileDetailTitle}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileDetailOpen(false)}
+                                    className="px-2.5 py-1 rounded-lg bg-neutral-800 text-neutral-300 text-xs font-semibold"
+                                >
+                                    Back
+                                </button>
+                            </div>
+
+                            <div className="flex-1 min-h-0 overflow-hidden">
+                                {selectedTab === 'profile' ? (
+                                    renderProfileTab()
+                                ) : selectedTab === 'account' ? (
+                                    <div className="h-full overflow-y-auto p-4 md:p-8 flex justify-center">
+                                        <UserProfile routing="hash" />
+                                    </div>
+                                ) : selectedTab === 'style' ? (
+                                    renderStyleTab()
+                                ) : selectedTab === 'awards' ? (
+                                    renderAwardsTab()
+                                ) : selectedTab === 'subscription' ? (
+                                    <SubscriptionPanel checkoutSuccess={checkoutSuccess} onRoleSynced={onRoleSynced} />
+                                ) : (
+                                    renderThreadDetails()
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
