@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { UserProfile, UserButton, useUser } from "@clerk/react";
 import { api } from '../api';
 import SubscriptionPanel from './SubscriptionPanel';
+import SearchableSelect from './SearchableSelect';
+import { GLNZ_LODGES, ROYAL_ARCH_CHAPTERS } from '../data/masonicDirectory';
 
 const SLIDER_DEFS = [
     {
@@ -727,22 +729,24 @@ export default function GlobalProfileModal({
                         <div>
                             <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Affiliate Lodges</div>
                             <p className="text-[11px] text-neutral-500 mt-0.5">
-                                Add your Mother Lodge and any other Lodges you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Lodge.
+                                Search and select your Mother Lodge and any other GLNZ Lodges you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Lodge.
                             </p>
                         </div>
 
                         <div className="space-y-2.5">
                             {affiliateLodges.map((lodge, idx) => {
                                 const isLast = idx === affiliateLodges.length - 1;
+                                const excludedLodges = affiliateLodges.filter((_, i) => i !== idx && Boolean(affiliateLodges[i]));
                                 return (
                                     <div key={idx} className="flex items-center gap-2 min-w-0">
-                                        <input
-                                            type="text"
-                                            maxLength={120}
+                                        <SearchableSelect
+                                            options={GLNZ_LODGES}
                                             value={lodge}
-                                            onChange={(e) => handleLodgeChange(idx, e.target.value)}
-                                            placeholder={idx === 0 ? 'e.g., Lodge Ara No. 348' : 'Additional affiliate Lodge'}
-                                            className="flex-1 min-w-0 bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                                            onChange={(val) => handleLodgeChange(idx, val)}
+                                            excludedValues={excludedLodges}
+                                            placeholder={idx === 0 ? 'Search & select your Lodge...' : 'Search & select another Lodge...'}
+                                            emptyMessage="No matching GLNZ Lodge found"
+                                            ariaLabel={`Affiliate Lodge ${idx + 1}`}
                                         />
                                         {affiliateLodges.length > 1 && (
                                             <button
@@ -782,7 +786,7 @@ export default function GlobalProfileModal({
                             <div>
                                 <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Royal Arch Chapters</div>
                                 <p className="text-[11px] text-neutral-500 mt-0.5">
-                                    Add any Royal Arch Chapters you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Chapter.
+                                    Search and select any Royal Arch Chapters you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Chapter.
                                 </p>
                             </div>
                             <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full shrink-0">
@@ -793,15 +797,17 @@ export default function GlobalProfileModal({
                         <div className="space-y-2.5">
                             {royalArchChapters.map((chapter, idx) => {
                                 const isLast = idx === royalArchChapters.length - 1;
+                                const excludedChapters = royalArchChapters.filter((_, i) => i !== idx && Boolean(royalArchChapters[i]));
                                 return (
                                     <div key={idx} className="flex items-center gap-2 min-w-0">
-                                        <input
-                                            type="text"
-                                            maxLength={120}
+                                        <SearchableSelect
+                                            options={ROYAL_ARCH_CHAPTERS}
                                             value={chapter}
-                                            onChange={(e) => handleChapterChange(idx, e.target.value)}
-                                            placeholder={idx === 0 ? 'e.g., Chapter Ara No. 1' : 'Additional Royal Arch Chapter'}
-                                            className="flex-1 min-w-0 bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                                            onChange={(val) => handleChapterChange(idx, val)}
+                                            excludedValues={excludedChapters}
+                                            placeholder={idx === 0 ? 'Search & select a Chapter...' : 'Search & select another Chapter...'}
+                                            emptyMessage="No matching Royal Arch Chapter found"
+                                            ariaLabel={`Royal Arch Chapter ${idx + 1}`}
                                         />
                                         {royalArchChapters.length > 1 && (
                                             <button

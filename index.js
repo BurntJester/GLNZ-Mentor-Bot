@@ -67,7 +67,10 @@ import {
   MASONIC_STAGES,
   normalizeMasonicStage,
   GRAND_LODGE_ROLES,
-  formatGrandLodgeRoleDisplay
+  formatGrandLodgeRoleDisplay,
+  resolveOfficialLodge,
+  resolveOfficialChapter,
+  findInvalidDirectoryEntries
 } from './database.js';
 import {
   retrieveKnowledgeContext,
@@ -1218,6 +1221,18 @@ app.get('/api/profile', requireAuth, async (c) => {
 app.put('/api/profile', requireAuth, async (c) => {
   try {
     const body = await c.req.json();
+    if (body && Object.prototype.hasOwnProperty.call(body, 'affiliate_lodges') && Array.isArray(body.affiliate_lodges)) {
+      const invalidLodges = findInvalidDirectoryEntries(body.affiliate_lodges, resolveOfficialLodge);
+      if (invalidLodges.length > 0) {
+        return c.json({ error: 'Only official GLNZ Lodges from the list may be selected.' }, 400);
+      }
+    }
+    if (body && Object.prototype.hasOwnProperty.call(body, 'royal_arch_chapters') && Array.isArray(body.royal_arch_chapters)) {
+      const invalidChapters = findInvalidDirectoryEntries(body.royal_arch_chapters, resolveOfficialChapter);
+      if (invalidChapters.length > 0) {
+        return c.json({ error: 'Only official Royal Arch Chapters from the list may be selected.' }, 400);
+      }
+    }
     const settings = await updateUserProfile(c.get('userId'), body || {});
     return c.json({
       success: true,

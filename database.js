@@ -10,6 +10,21 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { GLOBAL_PROFILE_CATEGORIES } from './schema.js';
 import { DEFAULT_MENTOR_SLIDERS, normalizeMentorSliders } from './mentor_sliders.js';
+import {
+  GLNZ_LODGES,
+  ROYAL_ARCH_CHAPTERS,
+  resolveOfficialLodge,
+  resolveOfficialChapter,
+  findInvalidDirectoryEntries
+} from './client/src/data/masonicDirectory.js';
+
+export {
+  GLNZ_LODGES,
+  ROYAL_ARCH_CHAPTERS,
+  resolveOfficialLodge,
+  resolveOfficialChapter,
+  findInvalidDirectoryEntries
+};
 
 export const MASONIC_STAGES = [
   { key: 'public', label: 'Prospective / General', rank: 0 },
@@ -820,6 +835,20 @@ function parseStoredStringList(rawJson, opts) {
   return normalizeProfileStringList(rawJson, opts);
 }
 
+function normalizeAllowedDirectoryList(raw, resolver, { maxItems = 20 } = {}) {
+  const cleaned = normalizeProfileStringList(raw, { maxItems: maxItems * 2, maxLen: 160 });
+  const seen = new Set();
+  const result = [];
+  for (const item of cleaned) {
+    const canonical = resolver(item);
+    if (!canonical || seen.has(canonical)) continue;
+    seen.add(canonical);
+    result.push(canonical);
+    if (result.length >= maxItems) break;
+  }
+  return result;
+}
+
 export async function getUserSettings(userId) {
   const defaultObj = {
     ...DEFAULT_MENTOR_SLIDERS,
@@ -849,8 +878,8 @@ export async function getUserSettings(userId) {
     ...normalizeMentorSliders(row),
     masonic_stage: normalizeMasonicStage(row.masonic_stage),
     display_name: normalizeDisplayName(row.display_name),
-    affiliate_lodges: parseStoredStringList(row.affiliate_lodges_json),
-    royal_arch_chapters: parseStoredStringList(row.royal_arch_chapters_json),
+    affiliate_lodges: normalizeAllowedDirectoryList(row.affiliate_lodges_json, resolveOfficialLodge),
+    royal_arch_chapters: normalizeAllowedDirectoryList(row.royal_arch_chapters_json, resolveOfficialChapter),
     side_orders: parseStoredStringList(row.side_orders_json),
     grand_lodge_role: roleKey,
     grand_lodge_role_status: normalizeGrandLodgeRoleStatus(row.grand_lodge_role_status, roleKey),
@@ -875,8 +904,8 @@ export async function updateUserSettings(userId, rawSettings) {
       ? normalizeMasonicStage(rawSettings.masonic_stage)
       : normalizeMasonicStage(existing?.masonic_stage);
   const nextDisplayName = normalizeDisplayName(existing?.display_name);
-  const nextAffiliateLodges = parseStoredStringList(existing?.affiliate_lodges_json);
-  const nextRoyalArchChapters = parseStoredStringList(existing?.royal_arch_chapters_json);
+  const nextAffiliateLodges = normalizeAllowedDirectoryList(existing?.affiliate_lodges_json, resolveOfficialLodge);
+  const nextRoyalArchChapters = normalizeAllowedDirectoryList(existing?.royal_arch_chapters_json, resolveOfficialChapter);
   const nextSideOrders = parseStoredStringList(existing?.side_orders_json);
   const nextRole = normalizeGrandLodgeRole(existing?.grand_lodge_role);
   const nextRoleStatus = normalizeGrandLodgeRoleStatus(existing?.grand_lodge_role_status, nextRole);
@@ -956,11 +985,11 @@ export async function updateUserProfile(userId, rawProfile = {}) {
     ? normalizeMasonicStage(rawProfile.masonic_stage)
     : normalizeMasonicStage(existing?.masonic_stage);
   const nextAffiliateLodges = hasOwn('affiliate_lodges')
-    ? normalizeProfileStringList(rawProfile.affiliate_lodges)
-    : parseStoredStringList(existing?.affiliate_lodges_json);
+    ? normalizeAllowedDirectoryList(rawProfile.affiliate_lodges, resolveOfficialLodge)
+    : normalizeAllowedDirectoryList(existing?.affiliate_lodges_json, resolveOfficialLodge);
   const nextRoyalArchChapters = hasOwn('royal_arch_chapters')
-    ? normalizeProfileStringList(rawProfile.royal_arch_chapters)
-    : parseStoredStringList(existing?.royal_arch_chapters_json);
+    ? normalizeAllowedDirectoryList(rawProfile.royal_arch_chapters, resolveOfficialChapter)
+    : normalizeAllowedDirectoryList(existing?.royal_arch_chapters_json, resolveOfficialChapter);
   const nextSideOrders = hasOwn('side_orders')
     ? normalizeProfileStringList(rawProfile.side_orders)
     : parseStoredStringList(existing?.side_orders_json);
