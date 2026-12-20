@@ -141,7 +141,7 @@ export default function App() {
     };
 
     return (
-        <div className="h-full w-full flex bg-oxblood-900 text-oxblood-100 font-sans selection:bg-white selection:text-oxblood-900 overflow-hidden relative">
+        <div className="h-full w-full flex bg-neutral-950 text-neutral-100 font-sans selection:bg-oxblood-700 selection:text-white overflow-hidden relative">
             <Show when="signed-out">
                 <div className="flex-1 h-full w-full overflow-y-auto bg-oxblood-900 bg-[radial-gradient(ellipse_at_top,_rgba(128,24,34,0.42)_0%,_rgba(64,7,12,1)_58%,_rgba(38,4,7,1)_100%)] flex p-4 sm:p-6 lg:p-12">
                     <div className="m-auto w-full max-w-5xl flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-6 lg:gap-12">
@@ -161,7 +161,7 @@ export default function App() {
                         </div>
 
                         <div className="flex flex-col items-center justify-center lg:flex-1 lg:items-end gap-4 w-full max-w-md mx-auto lg:mx-0">
-                            <div className="inline-flex w-full max-w-[380px] p-1 rounded-xl bg-oxblood-950/85 border border-white/15 shadow-inner">
+                            <div className="inline-flex w-full max-w-[380px] p-1 rounded-xl bg-neutral-950/60 border border-white/15 shadow-inner">
                                 <button
                                     type="button"
                                     onClick={() => handleSwitchAuthMode('sign-in')}
@@ -225,29 +225,29 @@ export default function App() {
 
             <Show when="signed-in">
                 {tosLoading ? (
-                    <div className="flex-1 flex flex-col items-center justify-center bg-oxblood-900 text-oxblood-200 text-xs uppercase tracking-widest gap-3">
-                        <div className="w-11 h-11 rounded-xl bg-oxblood-950/90 border border-white/20 p-2 flex items-center justify-center shadow-lg animate-pulse">
+                    <div className="flex-1 flex flex-col items-center justify-center bg-neutral-950 text-neutral-300 text-xs uppercase tracking-widest gap-3">
+                        <div className="w-11 h-11 rounded-xl bg-oxblood-900 border border-oxblood-600/70 p-2 flex items-center justify-center shadow-lg animate-pulse">
                             <img src={logoFilled} alt="GLNZ Freemason Mentor" className="w-full h-full object-contain" />
                         </div>
                         <span>Verifying Account Status...</span>
                     </div>
                 ) : banInfo ? (
-                    <div className="flex-1 flex flex-col items-center justify-center bg-oxblood-900 p-6 text-center">
-                        <div className="max-w-lg w-full bg-oxblood-950 border border-rose-400/50 rounded-2xl p-6 shadow-2xl space-y-4">
+                    <div className="flex-1 flex flex-col items-center justify-center bg-neutral-950 p-6 text-center">
+                        <div className="max-w-lg w-full bg-neutral-900 border border-rose-500/50 rounded-2xl p-6 shadow-2xl space-y-4">
                             <div className="w-12 h-12 mx-auto rounded-xl bg-rose-900/50 border border-rose-400/50 flex items-center justify-center text-rose-200 font-black text-xl">
                                 !
                             </div>
                             <h2 className="text-lg font-bold text-rose-200 uppercase tracking-wider">
                                 Account {banInfo.status === 'perm_banned' ? 'Permanently Terminated' : 'Temporarily Suspended'}
                             </h2>
-                            <p className="text-xs text-oxblood-100 leading-relaxed">
+                            <p className="text-xs text-neutral-200 leading-relaxed">
                                 Your account access has been restricted due to a message flagged under our Terms &amp; Conditions of Use.
                             </p>
-                            <div className="p-3 rounded-xl bg-oxblood-900 border border-white/15 text-xs text-left space-y-1">
-                                <div><span className="text-oxblood-300">Reason:</span> <span className="text-rose-200 font-semibold">{banInfo.reason || 'Policy violation'}</span></div>
-                                <div><span className="text-oxblood-300">Incident Reference ID:</span> <span className="text-white font-mono font-bold">#{banInfo.incident_id || 'N/A'}</span></div>
+                            <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-left space-y-1">
+                                <div><span className="text-neutral-400">Reason:</span> <span className="text-rose-200 font-semibold">{banInfo.reason || 'Policy violation'}</span></div>
+                                <div><span className="text-neutral-400">Incident Reference ID:</span> <span className="text-white font-mono font-bold">#{banInfo.incident_id || 'N/A'}</span></div>
                             </div>
-                            <p className="text-xs text-oxblood-200 leading-relaxed">
+                            <p className="text-xs text-neutral-400 leading-relaxed">
                                 If you believe a mistake has been made, please email{' '}
                                 <a href={`mailto:info@stormforge.industries?subject=GLNZ Mentor Appeal - Incident %23${banInfo.incident_id || ''}`} className="text-white underline hover:text-oxblood-200 font-semibold">
                                     info@stormforge.industries
@@ -256,7 +256,7 @@ export default function App() {
                             </p>
                             <button
                                 onClick={() => signOut({ redirectUrl: appBase })}
-                                className="px-5 py-2 rounded-xl bg-white hover:bg-oxblood-100 text-oxblood-900 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
+                                className="px-5 py-2 rounded-xl bg-white hover:bg-neutral-200 text-oxblood-900 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
                             >
                                 Sign Out
                             </button>
@@ -278,7 +278,7 @@ export default function App() {
                     />
                 ) : (
                     <>
-                        <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative bg-oxblood-950">
+                        <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative bg-neutral-950">
                             <TopHeader
                                 onOpenDashboard={() => openDashboard('profile')}
                                 isAdmin={isAdmin}

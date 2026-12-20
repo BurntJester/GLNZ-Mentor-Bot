@@ -14,14 +14,14 @@
 }
 
 ::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: #260407; }
-::-webkit-scrollbar-thumb { background: #6b161e; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #8f242e; }
+::-webkit-scrollbar-track { background: #0a0a0a; }
+::-webkit-scrollbar-thumb { background: #2b2b2b; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #781c24; }
 
 select option,
 select optgroup {
-    background-color: #260407;
-    color: #f9f2f3;
+    background-color: #171717;
+    color: #f5f5f5;
 }
 
 @keyframes pulse-slow {

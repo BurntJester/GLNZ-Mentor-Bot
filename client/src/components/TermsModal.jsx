@@ -33,18 +33,18 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-oxblood-950/95 backdrop-blur-md p-4">
-            <div className="bg-oxblood-900 border border-white/20 shadow-[0_0_50px_rgba(0,0,0,0.65)] rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-                <div className="px-6 py-5 border-b border-white/15 bg-oxblood-950/80 flex items-center justify-between">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
+            <div className="bg-neutral-900 border border-neutral-800 shadow-[0_0_50px_rgba(0,0,0,0.75)] rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+                <div className="px-6 py-5 border-b border-oxblood-700/70 bg-oxblood-900 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg bg-oxblood-900 border border-white/25 p-1.5 flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-lg bg-neutral-950/75 border border-white/20 p-1.5 flex items-center justify-center shrink-0">
                             <img src={logoFilled} alt="GLNZ Freemason Mentor" className="w-full h-full object-contain" />
                         </div>
                         <div>
                             <h2 className="text-lg font-bold text-white tracking-wide uppercase">
                                 Terms &amp; Conditions of Use
                             </h2>
-                            <p className="text-xs text-oxblood-300">
+                            <p className="text-xs text-oxblood-200">
                                 GLNZ Freemason Mentor — Stormforge Industries (Version {version})
                             </p>
                         </div>
@@ -54,9 +54,9 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                     </span>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-6 space-y-5 text-sm text-oxblood-100 leading-relaxed">
+                <div className="flex-1 overflow-y-auto p-6 space-y-5 text-sm text-neutral-200 leading-relaxed">
                     {isUpdate && (
-                        <div className="p-4 rounded-xl bg-amber-950/45 border border-amber-300/50 text-amber-100 space-y-1.5">
+                        <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-400/50 text-amber-100 space-y-1.5">
                             <div className="font-bold text-xs uppercase tracking-wider text-amber-300">
                                 Terms Updated{previouslyAcceptedVersion ? ` (v${previouslyAcceptedVersion} → v${version})` : ` (v${version})`}
                             </div>
@@ -66,7 +66,7 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                         </div>
                     )}
 
-                    <div className="p-4 rounded-xl bg-rose-950/55 border border-rose-300/45 text-rose-100 space-y-2">
+                    <div className="p-4 rounded-xl bg-rose-950/45 border border-rose-500/45 text-rose-100 space-y-2">
                         <div className="font-bold text-xs uppercase tracking-wider text-rose-200">
                             Zero-Tolerance Policy: Prohibited Use, Google ToS &amp; Law
                         </div>
@@ -78,7 +78,7 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                         </p>
                     </div>
 
-                    <div className="space-y-4 text-xs text-oxblood-100">
+                    <div className="space-y-4 text-xs text-neutral-300">
                         <section className="space-y-1.5">
                             <h3 className="font-bold text-white uppercase tracking-wider text-xs">
                                 1. Educational AI Companion Disclaimer
@@ -117,26 +117,26 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                     </div>
                 </div>
 
-                <div className="px-6 py-4 border-t border-white/15 bg-oxblood-950/80 space-y-4">
+                <div className="px-6 py-4 border-t border-neutral-800 bg-neutral-950 space-y-4">
                     <label className="flex items-start gap-3 cursor-pointer select-none">
                         <input
                             type="checkbox"
                             checked={agreedCheckbox}
                             onChange={(e) => setAgreedCheckbox(e.target.checked)}
-                            className="mt-0.5 w-4 h-4 rounded accent-white cursor-pointer"
+                            className="mt-0.5 w-4 h-4 rounded accent-oxblood-600 cursor-pointer"
                         />
-                        <span className="text-xs text-oxblood-100 leading-snug">
+                        <span className="text-xs text-neutral-200 leading-snug">
                             I confirm that <strong className="text-white">I am at least 18 years of age</strong>, have read and agree to the <strong className="text-white">Terms &amp; Conditions</strong>, and understand that this is an independent AI mentoring tool and not an official GLNZ ruling body.
                         </span>
                     </label>
 
-                    {errorMsg && <p className="text-xs text-rose-200 font-medium">{errorMsg}</p>}
+                    {errorMsg && <p className="text-xs text-rose-300 font-medium">{errorMsg}</p>}
 
                     <div className="flex items-center justify-between gap-3 pt-1">
                         <button
                             type="button"
                             onClick={handleDecline}
-                            className="px-4 py-2.5 rounded-xl border border-white/20 bg-oxblood-950 hover:bg-oxblood-800 text-oxblood-200 hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+                            className="px-4 py-2.5 rounded-xl border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
                         >
                             Decline &amp; Sign Out
                         </button>
@@ -147,8 +147,8 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                             onClick={handleAccept}
                             className={`px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all ${
                                 agreedCheckbox && !submitting
-                                    ? 'bg-white hover:bg-oxblood-100 text-oxblood-900 shadow-[0_0_20px_rgba(255,255,255,0.22)] cursor-pointer'
-                                    : 'bg-oxblood-950/70 text-oxblood-300/60 border border-white/15 cursor-not-allowed'
+                                    ? 'bg-white hover:bg-neutral-200 text-oxblood-900 shadow-md cursor-pointer'
+                                    : 'bg-neutral-800 text-neutral-500 border border-neutral-700 cursor-not-allowed'
                             }`}
                         >
                             {submitting ? 'Recording Agreement...' : isUpdate ? 'Accept Updated Terms & Continue' : 'I Agree & Continue'}

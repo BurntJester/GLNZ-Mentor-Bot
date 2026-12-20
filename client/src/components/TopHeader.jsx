@@ -35,7 +35,7 @@ export default function TopHeader({ onOpenDashboard, isAdmin = false, onOpenMode
     return (
         <header className="bg-oxblood-900 border-b border-white/15 px-4 py-3 flex justify-between items-center shrink-0 shadow-lg z-20">
             <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-oxblood-950 border border-white/20 p-1.5 flex items-center justify-center shadow-md shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-neutral-950/75 border border-white/20 p-1.5 flex items-center justify-center shadow-md shrink-0">
                     <img src={logoFilled} alt="GLNZ Freemason Mentor" className="w-full h-full object-contain" />
                 </div>
                 <div className="flex flex-col leading-tight">
@@ -86,13 +86,13 @@ export default function TopHeader({ onOpenDashboard, isAdmin = false, onOpenMode
                 )}
                 <div className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-inner transition-colors ${
                     serverActive
-                        ? "bg-oxblood-950/80 border-white/15"
+                        ? "bg-neutral-950/70 border-white/15"
                         : "bg-rose-950/80 border-rose-400/70"
                 }`}>
                     <span className={`w-2 h-2 rounded-full ${
                         serverActive ? "bg-emerald-400 animate-pulse" : "bg-rose-400"
                     }`}></span>
-                    <span className={serverActive ? "text-oxblood-200" : "text-rose-200"}>
+                    <span className={serverActive ? "text-neutral-200" : "text-rose-200"}>
                         {serverActive ? "Active" : "Offline"}
                     </span>
                 </div>

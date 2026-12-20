@@ -27,27 +27,27 @@ function isSafeBillingRedirectUrl(rawUrl) {
     }
 }
 
-function QuotaProgressBar({ title, subLabel, windowData, nowMs, barColorClass = 'bg-white' }) {
+function QuotaProgressBar({ title, subLabel, windowData, nowMs, barColorClass = 'bg-oxblood-500' }) {
     if (!windowData) return null;
     const { used, max, remaining, resetAt } = windowData;
     const pct = max > 0 ? Math.min(100, Math.round((remaining / max) * 100)) : 0;
     return (
-        <div className="bg-oxblood-950 border border-white/15 rounded-xl p-3 space-y-2">
+        <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
                 <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-white">{title}</div>
-                    <div className="text-[10px] text-oxblood-300">{subLabel}</div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-neutral-200">{title}</div>
+                    <div className="text-[10px] text-neutral-500">{subLabel}</div>
                 </div>
                 <div className="text-right font-mono">
                     <div className={`text-xs font-black ${remaining === 0 ? 'text-amber-300' : 'text-white'}`}>
                         {remaining} / {max} left
                     </div>
-                    <div className="text-[10px] text-oxblood-300">
+                    <div className="text-[10px] text-neutral-400">
                         {used} used · Resets in <span className="text-amber-300 font-semibold">{formatCountdown(resetAt, nowMs)}</span>
                     </div>
                 </div>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-oxblood-900 overflow-hidden border border-white/10">
+            <div className="h-1.5 w-full rounded-full bg-neutral-900 overflow-hidden border border-neutral-800">
                 <div
                     className={`h-full transition-all duration-300 ${remaining === 0 ? 'bg-amber-400' : barColorClass}`}
                     style={{ width: `${pct}%` }}
@@ -163,14 +163,14 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
             <div className="flex flex-wrap items-start justify-between gap-4 pr-8">
                 <div>
                     <h3 className="text-lg md:text-2xl font-bold text-white">Membership &amp; Quotas</h3>
-                    <p className="text-xs text-oxblood-200 mt-1">
-                        Hourly message limits reset at the top of every UTC hour (<span className="font-mono text-white">:00 UTC</span>); weekly limits reset <span className="font-mono text-white">Monday 00:00 UTC</span>.
+                    <p className="text-xs text-neutral-400 mt-1">
+                        Hourly message limits reset at the top of every UTC hour (<span className="font-mono text-neutral-200">:00 UTC</span>); weekly limits reset <span className="font-mono text-neutral-200">Monday 00:00 UTC</span>.
                     </p>
                 </div>
                 <button
                     onClick={handleManualSync}
                     disabled={busySync || loading}
-                    className="px-3 py-1.5 rounded-lg bg-oxblood-950 hover:bg-oxblood-800 border border-white/20 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-neutral-700 text-xs font-bold text-neutral-200 hover:text-white cursor-pointer disabled:opacity-50"
                 >
                     {busySync ? 'Syncing...' : 'Refresh Status'}
                 </button>
@@ -186,22 +186,22 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
             )}
 
             {errorMsg && (
-                <div className="p-3.5 rounded-xl bg-rose-950/70 border border-rose-400/60 text-rose-100 text-xs">
+                <div className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-500/60 text-rose-100 text-xs">
                     {errorMsg}
                 </div>
             )}
 
             {loading && !billing ? (
-                <div className="py-16 text-center text-xs text-oxblood-300">
+                <div className="py-16 text-center text-xs text-neutral-500">
                     Loading membership status &amp; quotas...
                 </div>
             ) : (
                 <>
                     {/* Current Plan Card */}
-                    <div className="bg-oxblood-950/75 border border-white/15 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-4">
                             <div className="space-y-1">
-                                <div className="text-[10px] font-bold uppercase tracking-widest text-oxblood-300">
+                                <div className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">
                                     Current Plan
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2.5">
@@ -214,14 +214,14 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                                                 ? 'bg-amber-950/70 text-amber-200 border-amber-400/50'
                                                 : (sub.status === 'active' || sub.status === 'trialing')
                                                 ? 'bg-emerald-950/70 text-emerald-200 border-emerald-400/40'
-                                                : 'bg-oxblood-900 text-oxblood-200 border-white/20'
+                                                : 'bg-neutral-900 text-neutral-300 border-neutral-700'
                                         }`}>
                                             {sub.cancel_at_period_end ? 'Cancels at Period End' : sub.status}
                                         </span>
                                     )}
                                 </div>
                                 {sub?.current_period_end && (sub.status === 'active' || sub.status === 'trialing') && (
-                                    <div className="text-[11px] text-oxblood-200">
+                                    <div className="text-[11px] text-neutral-400">
                                         {sub.cancel_at_period_end ? 'Access remains active until' : 'Next renewal'}:{' '}
                                         <span className="text-white font-semibold">
                                             {new Date(sub.current_period_end).toLocaleDateString()}
@@ -234,7 +234,7 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                                 <button
                                     onClick={handleOpenPortal}
                                     disabled={busyPortal}
-                                    className="px-4 py-2 rounded-xl bg-oxblood-900 hover:bg-white border border-white/30 text-white hover:text-oxblood-900 text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
+                                    className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-oxblood-900 border border-neutral-700 hover:border-oxblood-500 text-neutral-100 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 transition-colors"
                                 >
                                     {busyPortal ? 'Opening Portal...' : 'Manage Subscription'}
                                 </button>
@@ -248,18 +248,18 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                                     subLabel="Resets at top of UTC hour (:00)"
                                     windowData={billing?.rateLimit?.hourly}
                                     nowMs={nowMs}
-                                    barColorClass="bg-white"
+                                    barColorClass="bg-oxblood-500"
                                 />
                                 <QuotaProgressBar
                                     title="Messages — Weekly"
                                     subLabel="Resets Monday 00:00 UTC"
                                     windowData={billing?.rateLimit?.weekly}
                                     nowMs={nowMs}
-                                    barColorClass="bg-amber-300"
+                                    barColorClass="bg-white"
                                 />
                             </div>
                         ) : (
-                            <div className="text-xs text-oxblood-200 bg-oxblood-900/70 border border-white/15 rounded-xl p-3">
+                            <div className="text-xs text-neutral-300 bg-neutral-900/75 border border-neutral-800 rounded-xl p-3">
                                 Your current role has unlimited mentoring message quotas enabled.
                             </div>
                         )}
@@ -267,14 +267,14 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
 
                     {/* Interval Toggle */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="text-xs font-bold uppercase tracking-wider text-white">
+                        <div className="text-xs font-bold uppercase tracking-wider text-neutral-200">
                             Available Plans (NZD)
                         </div>
-                        <div className="inline-flex items-center p-1 rounded-xl bg-oxblood-950 border border-white/15 text-xs font-bold">
+                        <div className="inline-flex items-center p-1 rounded-xl bg-neutral-950 border border-neutral-800 text-xs font-bold">
                             <button
                                 onClick={() => setBillingInterval('month')}
                                 className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                                    interval === 'month' ? 'bg-white text-oxblood-900' : 'text-oxblood-200 hover:text-white'
+                                    interval === 'month' ? 'bg-oxblood-900 text-white border border-oxblood-600/80' : 'text-neutral-400 hover:text-white border border-transparent'
                                 }`}
                             >
                                 Monthly
@@ -282,13 +282,13 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                             <button
                                 onClick={() => setBillingInterval('year')}
                                 className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
-                                    interval === 'year' ? 'bg-white text-oxblood-900' : 'text-oxblood-200 hover:text-white'
+                                    interval === 'year' ? 'bg-oxblood-900 text-white border border-oxblood-600/80' : 'text-neutral-400 hover:text-white border border-transparent'
                                 }`}
                             >
                                 <span>Annual</span>
                                 <span className={`text-[10px] px-1.5 py-0.5 rounded font-black uppercase ${
                                     interval === 'year'
-                                        ? 'bg-oxblood-900 text-white'
+                                        ? 'bg-white text-oxblood-900'
                                         : 'bg-emerald-950 text-emerald-300 border border-emerald-400/40'
                                 }`}>
                                     2 Months Free
@@ -298,7 +298,7 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                     </div>
 
                     {!polarConfigured && (
-                        <div className="p-3.5 rounded-xl bg-amber-950/45 border border-amber-400/45 text-amber-100 text-xs">
+                        <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-500/45 text-amber-100 text-xs">
                             Polar checkout keys (<span className="font-mono">POLAR_ACCESS_TOKEN</span> &amp; <span className="font-mono">POLAR_PRODUCT_MEMBER_MONTHLY/ANNUAL</span>) are not configured in <span className="font-mono">.env</span> yet. Free &amp; Member quotas are ready and checkout will activate once keys are set.
                         </div>
                     )}
@@ -320,10 +320,10 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                                     key={plan.id}
                                     className={`rounded-2xl border p-5 flex flex-col justify-between transition-all ${
                                         isCurrent
-                                            ? 'bg-oxblood-850/90 border-white/55 shadow-[0_0_24px_rgba(255,255,255,0.08)]'
+                                            ? 'bg-oxblood-900/30 border-oxblood-500/80 shadow-[0_0_24px_rgba(120,28,36,0.22)]'
                                             : isPaid
-                                            ? 'bg-oxblood-950/85 border-amber-300/40'
-                                            : 'bg-oxblood-950/70 border-white/15'
+                                            ? 'bg-neutral-950 border-amber-500/35'
+                                            : 'bg-neutral-950 border-neutral-800'
                                     }`}
                                 >
                                     <div className="space-y-3">
@@ -337,47 +337,47 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                                                 </div>
                                             </div>
                                             {isCurrent && (
-                                                <span className="px-2.5 py-0.5 rounded-full bg-white text-oxblood-900 border border-white text-[10px] font-black uppercase">
+                                                <span className="px-2.5 py-0.5 rounded-full bg-oxblood-900 border border-oxblood-500 text-white text-[10px] font-black uppercase">
                                                     Active
                                                 </span>
                                             )}
                                         </div>
 
-                                        <p className="text-xs text-oxblood-200 leading-relaxed">
+                                        <p className="text-xs text-neutral-400 leading-relaxed">
                                             {plan.tagline}
                                         </p>
 
-                                        <ul className="space-y-2 text-xs text-oxblood-100 pt-3 border-t border-white/15">
+                                        <ul className="space-y-2 text-xs text-neutral-200 pt-3 border-t border-neutral-800">
                                             <li className="flex justify-between gap-2">
-                                                <span className="text-oxblood-300">Study Threads</span>
+                                                <span className="text-neutral-500">Study Threads</span>
                                                 <span className="font-bold text-white">{plan.maxThreads} active</span>
                                             </li>
                                             <li className="flex justify-between gap-2">
-                                                <span className="text-oxblood-300">Hourly Allowance</span>
+                                                <span className="text-neutral-500">Hourly Allowance</span>
                                                 <span className="font-bold text-white">{plan.maxTurnsPerHour} msgs / hr</span>
                                             </li>
                                             <li className="flex justify-between gap-2">
-                                                <span className="text-oxblood-300">Weekly Allowance</span>
+                                                <span className="text-neutral-500">Weekly Allowance</span>
                                                 <span className="font-bold text-emerald-300">{plan.maxTurnsPerWeek} msgs / wk</span>
                                             </li>
                                             <li className="flex justify-between gap-2">
-                                                <span className="text-oxblood-300">Cross-Thread Memory &amp; Awards</span>
+                                                <span className="text-neutral-500">Cross-Thread Memory &amp; Awards</span>
                                                 <span className="font-bold text-amber-300">Included</span>
                                             </li>
                                         </ul>
                                     </div>
 
-                                    <div className="pt-5 mt-5 border-t border-white/15">
+                                    <div className="pt-5 mt-5 border-t border-neutral-800/80">
                                         {isPaid ? (
                                             <button
                                                 onClick={() => handleSubscribe(plan.id)}
                                                 disabled={isCurrent || !polarConfigured || !isAvailable || Boolean(busyTier)}
                                                 className={`w-full py-2.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
                                                     isCurrent
-                                                        ? 'bg-oxblood-900 border border-white/30 text-white cursor-default'
+                                                        ? 'bg-neutral-900 border border-oxblood-700/70 text-oxblood-200 cursor-default'
                                                         : (!polarConfigured || !isAvailable)
-                                                        ? 'bg-oxblood-900 border border-white/15 text-oxblood-300/60 cursor-not-allowed'
-                                                        : 'bg-white hover:bg-oxblood-100 text-oxblood-900 shadow-[0_0_16px_rgba(255,255,255,0.18)] cursor-pointer'
+                                                        ? 'bg-neutral-900 border border-neutral-800 text-neutral-500 cursor-not-allowed'
+                                                        : 'bg-white hover:bg-neutral-200 text-oxblood-900 shadow-md cursor-pointer'
                                                 }`}
                                             >
                                                 {busyTier === plan.id
@@ -389,7 +389,7 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                                                     : 'Upgrade to Member Access'}
                                             </button>
                                         ) : (
-                                            <div className="w-full py-2.5 px-4 rounded-xl text-center text-xs font-bold uppercase tracking-wider bg-oxblood-900/75 border border-white/15 text-oxblood-200">
+                                            <div className="w-full py-2.5 px-4 rounded-xl text-center text-xs font-bold uppercase tracking-wider bg-neutral-900/75 border border-neutral-800 text-neutral-400">
                                                 {isCurrent ? 'Current Plan' : 'Starter Tier'}
                                             </div>
                                         )}
@@ -399,8 +399,8 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                         })}
                     </div>
 
-                    <p className="text-[11px] text-oxblood-300 leading-relaxed">
-                        This modest fee acts as a sustainability and gatekeeping measure. Payments and GST/VAT are securely handled by <strong className="text-white">Polar.sh</strong>. If you cancel, your conversation threads, study notes, and earned awards are <strong className="text-white">never deleted</strong>.
+                    <p className="text-[11px] text-neutral-500 leading-relaxed">
+                        This modest fee acts as a sustainability and gatekeeping measure. Payments and GST/VAT are securely handled by <strong className="text-neutral-200">Polar.sh</strong>. If you cancel, your conversation threads, study notes, and earned awards are <strong className="text-neutral-200">never deleted</strong>.
                     </p>
                 </>
             )}
