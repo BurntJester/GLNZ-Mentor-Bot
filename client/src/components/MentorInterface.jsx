@@ -4,6 +4,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { api } from '../api';
 import MilestoneModal from './MilestoneModal';
+import logoOutline from '../assets/logo-outline.png';
 
 const STAGE_LABELS = {
     public: 'Prospective / General',
@@ -639,9 +640,11 @@ export default function MentorInterface({
                 <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-5">
                     {history.length === 0 && !isSending && (
                         <div className="max-w-xl mx-auto text-center py-12 space-y-3">
-                            <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-sky-600 to-amber-600 flex items-center justify-center text-white font-black text-2xl border border-white/15 shadow-lg">
-                                M
-                            </div>
+                            <img
+                                src={logoOutline}
+                                alt="GLNZ Freemason Mentor"
+                                className="w-16 h-16 sm:w-20 sm:h-20 mx-auto object-contain drop-shadow-[0_0_18px_rgba(56,189,248,0.18)] select-none"
+                            />
                             <h2 className="text-lg font-bold text-neutral-100">Welcome, Brother</h2>
                             <p className="text-xs text-neutral-400 leading-relaxed">
                                 Ask anything about Freemasonry, symbolism, GLNZ history, ritual preparation tips, or Lodge leadership. Your Mentor remembers your journey and style preferences across every thread.

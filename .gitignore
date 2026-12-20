@@ -26,3 +26,7 @@ Thumbs.db
 secrets/
 google-drive-key.json
 *service-account*.json
+
+# Local raw design source assets
+Logo favicon/
+*.psd

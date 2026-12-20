@@ -8,6 +8,9 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" sizes="32x32" href="${safeBase}favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="${safeBase}favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="${safeBase}apple-touch-icon.png" />
     <title>${title} — GLNZ Freemason Mentor | Stormforge Industries</title>
     <style>
       :root { color-scheme: dark; }
@@ -43,14 +46,18 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
         width: 34px;
         height: 34px;
         border-radius: 8px;
-        background: linear-gradient(135deg, #0284c7, #d97706);
-        color: #fff;
-        font-weight: 900;
-        font-size: 16px;
+        background: #0a0a0a;
+        padding: 5px;
         display: flex;
         align-items: center;
         justify-content: center;
-        border: 1px solid rgba(255,255,255,0.18);
+        border: 1px solid #262626;
+      }
+      .brand-badge img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
       }
       .brand span {
         font-weight: 800;
@@ -151,7 +158,7 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
   <body>
     <header class="topbar">
       <a class="brand" href="${safeBase}">
-        <div class="brand-badge">M</div>
+        <div class="brand-badge"><img src="${safeBase}logo-filled.png" alt="GLNZ Freemason Mentor logo" /></div>
         <span>GLNZ Freemason Mentor</span>
       </a>
       <nav class="nav-links">

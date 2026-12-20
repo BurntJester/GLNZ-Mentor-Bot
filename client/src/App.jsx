@@ -6,6 +6,8 @@ import MentorInterface from './components/MentorInterface';
 import TermsModal from './components/TermsModal';
 import AdminModerationModal from './components/AdminModerationModal';
 import MilestoneModal from './components/MilestoneModal';
+import logoOutline from './assets/logo-outline.png';
+import logoFilled from './assets/logo-filled.png';
 import { api } from './api';
 
 export default function App() {
@@ -144,9 +146,11 @@ export default function App() {
                 <div className="flex-1 h-full w-full overflow-y-auto bg-neutral-950 flex p-4 sm:p-6 lg:p-12">
                     <div className="m-auto w-full max-w-5xl flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-6 lg:gap-12">
                         <div className="flex flex-col items-center justify-center text-center lg:flex-1">
-                            <div className="w-20 h-20 lg:w-40 lg:h-40 rounded-3xl bg-gradient-to-br from-sky-600 to-amber-600 flex items-center justify-center text-white font-black text-4xl lg:text-7xl shadow-[0_0_45px_rgba(2,132,199,0.22)] border border-white/15 mb-4 lg:mb-6">
-                                M
-                            </div>
+                            <img
+                                src={logoOutline}
+                                alt="GLNZ Freemason Mentor"
+                                className="w-24 h-24 lg:w-44 lg:h-44 object-contain drop-shadow-[0_0_28px_rgba(56,189,248,0.22)] mb-4 lg:mb-6 select-none"
+                            />
                             <h1 className="text-2xl lg:text-5xl font-black text-neutral-100 tracking-[0.14em] uppercase">
                                 GLNZ Mentor
                             </h1>
@@ -221,8 +225,8 @@ export default function App() {
             <Show when="signed-in">
                 {tosLoading ? (
                     <div className="flex-1 flex flex-col items-center justify-center bg-neutral-950 text-neutral-400 text-xs uppercase tracking-widest gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-600 to-amber-600 flex items-center justify-center text-white font-black animate-pulse">
-                            M
+                        <div className="w-11 h-11 rounded-xl bg-neutral-900 border border-neutral-800 p-2 flex items-center justify-center shadow-lg animate-pulse">
+                            <img src={logoFilled} alt="GLNZ Freemason Mentor" className="w-full h-full object-contain" />
                         </div>
                         <span>Verifying Account Status...</span>
                     </div>

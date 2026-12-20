@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useClerk } from '@clerk/react';
 import { api } from '../api';
+import logoFilled from '../assets/logo-filled.png';
 
 export default function TermsModal({ onAccepted, version = '1.0', previouslyAcceptedVersion = null, isUpdate = false }) {
     const [agreedCheckbox, setAgreedCheckbox] = useState(false);
@@ -36,8 +37,8 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
             <div className="bg-neutral-900 border border-neutral-800 shadow-[0_0_50px_rgba(0,0,0,0.85)] rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
                 <div className="px-6 py-5 border-b border-neutral-800 bg-neutral-950/60 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-600 to-amber-600 flex items-center justify-center text-white font-black text-lg border border-white/15">
-                            M
+                        <div className="w-9 h-9 rounded-lg bg-neutral-950 border border-neutral-800 p-1.5 flex items-center justify-center shrink-0">
+                            <img src={logoFilled} alt="GLNZ Freemason Mentor" className="w-full h-full object-contain" />
                         </div>
                         <div>
                             <h2 className="text-lg font-bold text-neutral-100 tracking-wide uppercase">

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { UserButton } from "@clerk/react";
+import logoFilled from "../assets/logo-filled.png";
 import { api } from "../api";
 
 export default function TopHeader({ onOpenDashboard, isAdmin = false, onOpenModeration }) {
@@ -34,8 +35,8 @@ export default function TopHeader({ onOpenDashboard, isAdmin = false, onOpenMode
     return (
         <header className="bg-neutral-900 border-b border-neutral-800 px-4 py-3 flex justify-between items-center shrink-0 shadow-lg z-20">
             <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-600 to-amber-600 flex items-center justify-center text-white font-black text-base shadow-md border border-white/15 shrink-0">
-                    M
+                <div className="w-9 h-9 rounded-lg bg-neutral-950 border border-neutral-800 p-1.5 flex items-center justify-center shadow-md shrink-0">
+                    <img src={logoFilled} alt="GLNZ Freemason Mentor" className="w-full h-full object-contain" />
                 </div>
                 <div className="flex flex-col leading-tight">
                     <h1 className="text-sm font-bold tracking-wider text-neutral-100 uppercase">
