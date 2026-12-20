@@ -33,6 +33,7 @@ import {
   updateGlobalProfileCategories,
   getUserSettings,
   updateUserSettings,
+  updateUserProfile,
   getUserMilestoneState,
   setPendingUserMilestone,
   getUserAwards,
@@ -1179,8 +1180,49 @@ app.post('/api/admin/library/sync', requireAuth, requireAdmin, async (c) => {
 });
 
 // =========================================================================
-// CENTRAL MENTOR STYLE SETTINGS
+// CENTRAL MENTOR STYLE SETTINGS & MEMBER PROFILE
 // =========================================================================
+
+function extractProfileFromSettings(settings = {}) {
+  return {
+    display_name: settings.display_name || '',
+    masonic_stage: settings.masonic_stage || 'public',
+    affiliate_lodges: Array.isArray(settings.affiliate_lodges) ? settings.affiliate_lodges : [],
+    side_orders: Array.isArray(settings.side_orders) ? settings.side_orders : [],
+    profile_updated_at: settings.profile_updated_at || null
+  };
+}
+
+app.get('/api/profile', requireAuth, async (c) => {
+  try {
+    const settings = await getUserSettings(c.get('userId'));
+    return c.json({
+      success: true,
+      profile: extractProfileFromSettings(settings),
+      settings,
+      masonicStages: MASONIC_STAGES
+    });
+  } catch (error) {
+    console.error('Failed to fetch profile:', error);
+    return c.json({ error: 'Failed to fetch Brother profile.' }, 500);
+  }
+});
+
+app.put('/api/profile', requireAuth, async (c) => {
+  try {
+    const body = await c.req.json();
+    const settings = await updateUserProfile(c.get('userId'), body || {});
+    return c.json({
+      success: true,
+      profile: extractProfileFromSettings(settings),
+      settings,
+      masonicStages: MASONIC_STAGES
+    });
+  } catch (error) {
+    console.error('Failed to update profile:', error);
+    return c.json({ error: 'Failed to save Brother profile.' }, 500);
+  }
+});
 
 app.get('/api/settings', requireAuth, async (c) => {
   try {
@@ -1632,6 +1674,14 @@ app.post('/api/chat', requireAuth, async (c) => {
           ? existingAwards.slice(0, 8).map(a => `- ${a.title} (${a.category})`).join('\n')
           : 'None earned yet.';
 
+        const activeStageLabel = MASONIC_STAGES.find(s => s.key === userSettings.masonic_stage)?.label || 'Prospective / General';
+        const memberProfileBlock = [
+          `- Name: ${userSettings.display_name || 'Not specified'}`,
+          `- Masonic Stage: ${activeStageLabel} (${userSettings.masonic_stage})`,
+          `- Affiliate Lodges: ${userSettings.affiliate_lodges?.length ? userSettings.affiliate_lodges.join(', ') : 'None listed'}`,
+          `- Side-Orders / Appendant Bodies: ${userSettings.side_orders?.length ? userSettings.side_orders.join(', ') : 'None listed'}`
+        ].join('\n');
+
         const systemInstruction = `You are the **GLNZ Freemason Mentor**, a warm, knowledgeable, thoughtful, and dignified mentoring companion for members of the Grand Lodge of New Zealand (GLNZ) and those exploring Freemasonry.
 
 CORE IDENTITY & CONTINUITY:
@@ -1643,6 +1693,9 @@ CORE IDENTITY & CONTINUITY:
 - Format your 'reply' cleanly in Markdown (short paragraphs, occasional bolding, headings or bullet points when helpful).
 - Provide EXACTLY 2 concise, thoughtful follow-up prompts/topics in 'suggested_topics' (do NOT repeat them inside 'reply').
 - ${needsTitle ? 'The current thread title is "New Conversation". Provide a crisp 3-6 word title in "thread_title" capturing what this conversation is about.' : 'Leave "thread_title" as an empty string "".'}
+
+BROTHER'S MEMBER PROFILE (SELF-DECLARED):
+${memberProfileBlock}
 
 GLOBAL USER PROFILE (SHARED ACROSS ALL THREADS):
 ${globalProfileSummary}

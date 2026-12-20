@@ -112,6 +112,10 @@ export function getDb() {
       slider_depth INTEGER DEFAULT 0,
       slider_tone INTEGER DEFAULT 0,
       masonic_stage TEXT DEFAULT 'public',
+      display_name TEXT DEFAULT '',
+      affiliate_lodges_json TEXT DEFAULT '[]',
+      side_orders_json TEXT DEFAULT '[]',
+      profile_updated_at TEXT DEFAULT NULL,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -310,8 +314,21 @@ export function getDb() {
   `);
 
   const settingsCols = dbInstance.prepare(`PRAGMA table_info(user_settings)`).all();
-  if (!settingsCols.some(col => col.name === 'masonic_stage')) {
+  const hasSettingsCol = (name) => settingsCols.some(col => col.name === name);
+  if (!hasSettingsCol('masonic_stage')) {
     dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN masonic_stage TEXT DEFAULT 'public'`);
+  }
+  if (!hasSettingsCol('display_name')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN display_name TEXT DEFAULT ''`);
+  }
+  if (!hasSettingsCol('affiliate_lodges_json')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN affiliate_lodges_json TEXT DEFAULT '[]'`);
+  }
+  if (!hasSettingsCol('side_orders_json')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN side_orders_json TEXT DEFAULT '[]'`);
+  }
+  if (!hasSettingsCol('profile_updated_at')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN profile_updated_at TEXT DEFAULT NULL`);
   }
 
   console.log('[DATABASE] GLNZ Freemason Mentor SQLite database connected. FTS5 indexes verified.');
@@ -680,17 +697,70 @@ export async function searchGlobalProfileRAG(userId, queryOrKeywords, limit = 5)
 }
 
 // =========================================================================
-// CENTRAL MENTOR STYLE SETTINGS (PER USER, APPLIES ACROSS ALL THREADS)
+// CENTRAL MENTOR STYLE SETTINGS & MEMBER PROFILE (PER USER, APPLIES ACROSS ALL THREADS)
 // =========================================================================
 
+function normalizeDisplayName(raw) {
+  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+function normalizeProfileStringList(raw, { maxItems = 25, maxLen = 120 } = {}) {
+  let arr = [];
+  if (Array.isArray(raw)) {
+    arr = raw;
+  } else if (typeof raw === 'string' && raw.trim() !== '') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) arr = parsed;
+    } catch {
+      arr = [];
+    }
+  }
+
+  const seen = new Set();
+  const result = [];
+  for (const item of arr) {
+    const cleaned = String(item ?? '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(cleaned);
+    if (result.length >= maxItems) break;
+  }
+  return result;
+}
+
+function parseStoredStringList(rawJson, opts) {
+  if (!rawJson) return [];
+  return normalizeProfileStringList(rawJson, opts);
+}
+
 export async function getUserSettings(userId) {
-  if (!userId) return { ...DEFAULT_MENTOR_SLIDERS, masonic_stage: 'public' };
+  const defaultObj = {
+    ...DEFAULT_MENTOR_SLIDERS,
+    masonic_stage: 'public',
+    display_name: '',
+    affiliate_lodges: [],
+    side_orders: [],
+    profile_updated_at: null,
+    updated_at: null
+  };
+  if (!userId) return defaultObj;
   const db = getDb();
-  const row = db.prepare(`SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage, updated_at FROM user_settings WHERE user_id = ?`).get(String(userId));
-  if (!row) return { ...DEFAULT_MENTOR_SLIDERS, masonic_stage: 'public', updated_at: null };
+  const row = db.prepare(
+    `SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
+            display_name, affiliate_lodges_json, side_orders_json, profile_updated_at, updated_at
+     FROM user_settings WHERE user_id = ?`
+  ).get(String(userId));
+  if (!row) return defaultObj;
   return {
     ...normalizeMentorSliders(row),
     masonic_stage: normalizeMasonicStage(row.masonic_stage),
+    display_name: normalizeDisplayName(row.display_name),
+    affiliate_lodges: parseStoredStringList(row.affiliate_lodges_json),
+    side_orders: parseStoredStringList(row.side_orders_json),
+    profile_updated_at: row.profile_updated_at || null,
     updated_at: row.updated_at || null
   };
 }
@@ -699,21 +769,35 @@ export async function updateUserSettings(userId, rawSettings) {
   if (!userId) throw new Error('userId is required to update settings.');
   const db = getDb();
   const normalized = normalizeMentorSliders(rawSettings);
-  const existing = db.prepare(`SELECT masonic_stage FROM user_settings WHERE user_id = ?`).get(String(userId));
+  const existing = db.prepare(
+    `SELECT masonic_stage, display_name, affiliate_lodges_json, side_orders_json, profile_updated_at
+     FROM user_settings WHERE user_id = ?`
+  ).get(String(userId));
   const nextStage =
     rawSettings && Object.prototype.hasOwnProperty.call(rawSettings, 'masonic_stage') && rawSettings.masonic_stage !== undefined
       ? normalizeMasonicStage(rawSettings.masonic_stage)
       : normalizeMasonicStage(existing?.masonic_stage);
+  const nextDisplayName = normalizeDisplayName(existing?.display_name);
+  const nextAffiliateLodges = parseStoredStringList(existing?.affiliate_lodges_json);
+  const nextSideOrders = parseStoredStringList(existing?.side_orders_json);
+  const nextProfileUpdatedAt = existing?.profile_updated_at || null;
   const nowIso = new Date().toISOString();
   db.prepare(
-    `INSERT INTO user_settings (user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO user_settings (
+       user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
+       display_name, affiliate_lodges_json, side_orders_json, profile_updated_at, updated_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        slider_length = excluded.slider_length,
        slider_prose = excluded.slider_prose,
        slider_depth = excluded.slider_depth,
        slider_tone = excluded.slider_tone,
        masonic_stage = excluded.masonic_stage,
+       display_name = excluded.display_name,
+       affiliate_lodges_json = excluded.affiliate_lodges_json,
+       side_orders_json = excluded.side_orders_json,
+       profile_updated_at = excluded.profile_updated_at,
        updated_at = excluded.updated_at`
   ).run(
     String(userId),
@@ -722,9 +806,75 @@ export async function updateUserSettings(userId, rawSettings) {
     normalized.slider_depth,
     normalized.slider_tone,
     nextStage,
+    nextDisplayName,
+    JSON.stringify(nextAffiliateLodges),
+    JSON.stringify(nextSideOrders),
+    nextProfileUpdatedAt,
     nowIso
   );
-  return { ...normalized, masonic_stage: nextStage, updated_at: nowIso };
+  return {
+    ...normalized,
+    masonic_stage: nextStage,
+    display_name: nextDisplayName,
+    affiliate_lodges: nextAffiliateLodges,
+    side_orders: nextSideOrders,
+    profile_updated_at: nextProfileUpdatedAt,
+    updated_at: nowIso
+  };
+}
+
+export async function updateUserProfile(userId, rawProfile = {}) {
+  if (!userId) throw new Error('userId is required to update profile.');
+  const db = getDb();
+  const hasOwn = (key) => rawProfile && Object.prototype.hasOwnProperty.call(rawProfile, key) && rawProfile[key] !== undefined;
+  const existing = db.prepare(
+    `SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
+            display_name, affiliate_lodges_json, side_orders_json
+     FROM user_settings WHERE user_id = ?`
+  ).get(String(userId));
+  const sliders = existing ? normalizeMentorSliders(existing) : { ...DEFAULT_MENTOR_SLIDERS };
+  const nextDisplayName = hasOwn('display_name')
+    ? normalizeDisplayName(rawProfile.display_name)
+    : normalizeDisplayName(existing?.display_name);
+  const nextStage = hasOwn('masonic_stage')
+    ? normalizeMasonicStage(rawProfile.masonic_stage)
+    : normalizeMasonicStage(existing?.masonic_stage);
+  const nextAffiliateLodges = hasOwn('affiliate_lodges')
+    ? normalizeProfileStringList(rawProfile.affiliate_lodges)
+    : parseStoredStringList(existing?.affiliate_lodges_json);
+  const nextSideOrders = hasOwn('side_orders')
+    ? normalizeProfileStringList(rawProfile.side_orders)
+    : parseStoredStringList(existing?.side_orders_json);
+  const nowIso = new Date().toISOString();
+
+  db.prepare(
+    `INSERT INTO user_settings (
+       user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
+       display_name, affiliate_lodges_json, side_orders_json, profile_updated_at, updated_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       masonic_stage = excluded.masonic_stage,
+       display_name = excluded.display_name,
+       affiliate_lodges_json = excluded.affiliate_lodges_json,
+       side_orders_json = excluded.side_orders_json,
+       profile_updated_at = excluded.profile_updated_at,
+       updated_at = excluded.updated_at`
+  ).run(
+    String(userId),
+    sliders.slider_length,
+    sliders.slider_prose,
+    sliders.slider_depth,
+    sliders.slider_tone,
+    nextStage,
+    nextDisplayName,
+    JSON.stringify(nextAffiliateLodges),
+    JSON.stringify(nextSideOrders),
+    nowIso,
+    nowIso
+  );
+
+  return getUserSettings(userId);
 }
 
 // =========================================================================

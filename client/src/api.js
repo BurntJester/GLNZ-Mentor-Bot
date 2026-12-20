@@ -153,6 +153,20 @@ export const api = {
         }
     },
 
+    async getProfile() {
+        const res = await authFetch(`${API_BASE}/profile`);
+        return handleResponse(res, 'Failed to load Brother profile');
+    },
+
+    async updateProfile(profile) {
+        const res = await authFetch(`${API_BASE}/profile`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(profile)
+        });
+        return handleResponse(res, 'Failed to save Brother profile');
+    },
+
     async getSettings() {
         const res = await authFetch(`${API_BASE}/settings`);
         return handleResponse(res, 'Failed to load Mentor style settings');

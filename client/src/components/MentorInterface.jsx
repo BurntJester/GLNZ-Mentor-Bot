@@ -93,6 +93,7 @@ export default function MentorInterface({
     threadId,
     onSelectThread,
     onOpenDashboard,
+    onOpenProfile,
     onOpenStyle,
     onOpenAwards,
     onOpenSubscription,
@@ -426,6 +427,35 @@ export default function MentorInterface({
                 </button>
             </div>
 
+            {/* Brother Profile Summary */}
+            <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Brother Profile</span>
+                    <button
+                        onClick={onOpenProfile || onOpenDashboard}
+                        className="text-[10px] font-bold uppercase text-amber-400 hover:text-amber-300 cursor-pointer underline"
+                    >
+                        Edit
+                    </button>
+                </div>
+                {settings?.display_name && (
+                    <div className="text-[10px] text-neutral-400 truncate">
+                        Name: <span className="text-neutral-200 font-semibold">{settings.display_name}</span>
+                    </div>
+                )}
+                <div className="text-[10px] text-neutral-400">
+                    Stage: <span className="text-amber-300 font-semibold">{STAGE_LABELS[settings?.masonic_stage] || 'Prospective / General'}</span>
+                </div>
+                {settings?.affiliate_lodges?.length > 0 && (
+                    <div className="text-[10px] text-neutral-400 truncate">
+                        Lodge: <span className="text-neutral-200">{settings.affiliate_lodges[0]}</span>
+                        {settings.affiliate_lodges.length > 1 && (
+                            <span className="text-neutral-500 ml-1">+{settings.affiliate_lodges.length - 1} more</span>
+                        )}
+                    </div>
+                )}
+            </div>
+
             {/* Central Mentor Style Summary */}
             <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
@@ -436,9 +466,6 @@ export default function MentorInterface({
                     >
                         Edit
                     </button>
-                </div>
-                <div className="text-[10px] text-neutral-400">
-                    Stage: <span className="text-amber-300 font-semibold">{STAGE_LABELS[settings?.masonic_stage] || 'Prospective / General'}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 text-[10px] text-neutral-400 font-mono">
                     <div>Length: <span className="text-neutral-200">{settings?.slider_length ?? 0}</span></div>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { UserProfile, UserButton } from "@clerk/react";
+import { UserProfile, UserButton, useUser } from "@clerk/react";
 import { api } from '../api';
 import SubscriptionPanel from './SubscriptionPanel';
 
@@ -44,6 +44,24 @@ const DEFAULT_MASONIC_STAGES = [
     { key: 'royal_arch', label: 'Royal Arch Mason', rank: 6 }
 ];
 
+const PRESET_SIDE_ORDERS = [
+    'Royal Arch (Chapter)',
+    'Mark Master Mason',
+    'Cryptic Council',
+    'Knights Templar & Malta',
+    'Rose Croix (A&AR)',
+    'Order of the Secret Monitor',
+    'Red Cross of Constantine',
+    'Allied Masonic Degrees',
+    'Royal Ark Mariner',
+    'Royal Order of Scotland',
+    'SRIA',
+    'Shriners'
+];
+
+const MAX_AFFILIATE_LODGES = 20;
+const MAX_SIDE_ORDERS = 25;
+
 function extractModelReplyText(rawText) {
     try {
         const parsed = JSON.parse(rawText);
@@ -60,14 +78,15 @@ export default function GlobalProfileModal({
     onThreadDeleted,
     onSettingsSaved = null,
     onOpenPendingAward = null,
-    initialTab = 'account',
+    initialTab = 'profile',
     checkoutSuccess = false,
     onRoleSynced = null
 }) {
+    const { user } = useUser();
     const [threads, setThreads] = useState([]);
     const [userLimits, setUserLimits] = useState(null);
     const [userRole, setUserRole] = useState('free');
-    const [selectedTab, setSelectedTab] = useState(initialTab || 'account'); // 'account', 'style', 'awards', 'subscription', or thread ID
+    const [selectedTab, setSelectedTab] = useState(initialTab || 'profile'); // 'profile', 'style', 'awards', 'subscription', 'account', or thread ID
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState('');
     const [selectedThreadDetails, setSelectedThreadDetails] = useState(null);
@@ -75,8 +94,19 @@ export default function GlobalProfileModal({
     const [isCreating, setIsCreating] = useState(false);
     const [threadsOpen, setThreadsOpen] = useState(true);
     const [mobileDetailOpen, setMobileDetailOpen] = useState(
-        () => Boolean(initialTab && initialTab !== 'account')
+        () => Boolean(initialTab && initialTab !== 'profile')
     );
+
+    // Brother Profile state
+    const [displayName, setDisplayName] = useState('');
+    const [masonicStage, setMasonicStage] = useState('public');
+    const [masonicStages, setMasonicStages] = useState(DEFAULT_MASONIC_STAGES);
+    const [affiliateLodges, setAffiliateLodges] = useState(['']);
+    const [sideOrders, setSideOrders] = useState([]);
+    const [customSideOrderDraft, setCustomSideOrderDraft] = useState('');
+    const [savingProfile, setSavingProfile] = useState(false);
+    const [profileSavedMsg, setProfileSavedMsg] = useState('');
+    const [profileErrorMsg, setProfileErrorMsg] = useState('');
 
     // Central Mentor Style settings
     const [sliders, setSliders] = useState({
@@ -85,8 +115,6 @@ export default function GlobalProfileModal({
         slider_depth: 0,
         slider_tone: 0
     });
-    const [masonicStage, setMasonicStage] = useState('public');
-    const [masonicStages, setMasonicStages] = useState(DEFAULT_MASONIC_STAGES);
     const [savingSliders, setSavingSliders] = useState(false);
     const [sliderSavedMsg, setSliderSavedMsg] = useState('');
 
@@ -130,6 +158,22 @@ export default function GlobalProfileModal({
                         slider_tone: Number(threadsRes.settings.slider_tone) || 0
                     });
                     setMasonicStage(threadsRes.settings.masonic_stage || 'public');
+                    const savedName = threadsRes.settings.display_name || '';
+                    if (!threadsRes.settings.profile_updated_at && !savedName) {
+                        const clerkFallbackName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim()
+                            || user?.fullName
+                            || '';
+                        setDisplayName(clerkFallbackName);
+                    } else {
+                        setDisplayName(savedName);
+                    }
+                    const loadedLodges = Array.isArray(threadsRes.settings.affiliate_lodges)
+                        ? threadsRes.settings.affiliate_lodges
+                        : [];
+                    setAffiliateLodges(loadedLodges.length > 0 ? loadedLodges : ['']);
+                    setSideOrders(Array.isArray(threadsRes.settings.side_orders)
+                        ? threadsRes.settings.side_orders
+                        : []);
                 }
                 if (Array.isArray(threadsRes.masonicStages) && threadsRes.masonicStages.length > 0) {
                     setMasonicStages(threadsRes.masonicStages);
@@ -154,6 +198,7 @@ export default function GlobalProfileModal({
 
     useEffect(() => {
         if (
+            selectedTab !== 'profile' &&
             selectedTab !== 'account' &&
             selectedTab !== 'style' &&
             selectedTab !== 'awards' &&
@@ -203,7 +248,7 @@ export default function GlobalProfileModal({
             await api.deleteThread(tid);
             setThreads(prev => prev.filter(t => t.id !== tid));
             setSelectedThreadDetails(null);
-            setSelectedTab('account');
+            setSelectedTab('profile');
             setMobileDetailOpen(false);
             if (onThreadDeleted) onThreadDeleted(tid);
         } catch (err) {
@@ -214,16 +259,98 @@ export default function GlobalProfileModal({
         }
     };
 
+    const handleLodgeChange = (idx, value) => {
+        setAffiliateLodges(prev => prev.map((entry, i) => (i === idx ? value : entry)));
+    };
+
+    const handleAddLodge = () => {
+        setAffiliateLodges(prev => (prev.length >= MAX_AFFILIATE_LODGES ? prev : [...prev, '']));
+    };
+
+    const handleRemoveLodge = (idx) => {
+        setAffiliateLodges(prev => {
+            const next = prev.filter((_, i) => i !== idx);
+            return next.length > 0 ? next : [''];
+        });
+    };
+
+    const handleToggleSideOrder = (label) => {
+        const key = label.toLowerCase();
+        setSideOrders(prev => {
+            if (prev.some(item => item.toLowerCase() === key)) {
+                return prev.filter(item => item.toLowerCase() !== key);
+            }
+            if (prev.length >= MAX_SIDE_ORDERS) return prev;
+            return [...prev, label];
+        });
+    };
+
+    const handleAddCustomSideOrder = () => {
+        const cleaned = customSideOrderDraft.replace(/\s+/g, ' ').trim();
+        if (!cleaned) return;
+        setSideOrders(prev => {
+            if (prev.length >= MAX_SIDE_ORDERS) return prev;
+            if (prev.some(item => item.toLowerCase() === cleaned.toLowerCase())) return prev;
+            return [...prev, cleaned];
+        });
+        setCustomSideOrderDraft('');
+    };
+
+    const handleRemoveSideOrder = (label) => {
+        const key = label.toLowerCase();
+        setSideOrders(prev => prev.filter(item => item.toLowerCase() !== key));
+    };
+
+    const handleSaveProfile = async (e) => {
+        if (e?.preventDefault) e.preventDefault();
+        if (savingProfile) return;
+        setSavingProfile(true);
+        setProfileSavedMsg('');
+        setProfileErrorMsg('');
+
+        const pendingCustom = customSideOrderDraft.replace(/\s+/g, ' ').trim();
+        const nextSideOrders = [...sideOrders];
+        if (
+            pendingCustom &&
+            nextSideOrders.length < MAX_SIDE_ORDERS &&
+            !nextSideOrders.some(item => item.toLowerCase() === pendingCustom.toLowerCase())
+        ) {
+            nextSideOrders.push(pendingCustom);
+        }
+
+        try {
+            const res = await api.updateProfile({
+                display_name: displayName,
+                masonic_stage: masonicStage,
+                affiliate_lodges: affiliateLodges,
+                side_orders: nextSideOrders
+            });
+            if (res?.success) {
+                const saved = res.profile || res.settings || {};
+                setDisplayName(saved.display_name || '');
+                setMasonicStage(saved.masonic_stage || 'public');
+                const savedLodges = Array.isArray(saved.affiliate_lodges) ? saved.affiliate_lodges : [];
+                setAffiliateLodges(savedLodges.length > 0 ? savedLodges : ['']);
+                setSideOrders(Array.isArray(saved.side_orders) ? saved.side_orders : []);
+                if (pendingCustom) setCustomSideOrderDraft('');
+                setProfileSavedMsg('Profile saved! Your Mentor will use these details across all threads.');
+                if (onSettingsSaved) onSettingsSaved(res.settings || saved);
+                setTimeout(() => setProfileSavedMsg(''), 4000);
+            }
+        } catch (err) {
+            setProfileErrorMsg(err.message || 'Failed to save Brother profile.');
+        } finally {
+            setSavingProfile(false);
+        }
+    };
+
     const handleSaveSliders = async () => {
         if (savingSliders) return;
         setSavingSliders(true);
         setSliderSavedMsg('');
         try {
-            const res = await api.updateSettings({ ...sliders, masonic_stage: masonicStage });
+            const res = await api.updateSettings(sliders);
             if (res?.success) {
-                if (res.settings?.masonic_stage) {
-                    setMasonicStage(res.settings.masonic_stage);
-                }
                 setSliderSavedMsg('Saved! These preferences now apply across all conversation threads.');
                 if (onSettingsSaved) onSettingsSaved(res.settings);
                 setTimeout(() => setSliderSavedMsg(''), 4000);
@@ -337,41 +464,241 @@ export default function GlobalProfileModal({
         );
     };
 
-    const renderStyleTab = () => {
+    const renderProfileTab = () => {
         const activeStageObj = masonicStages.find(s => s.key === masonicStage) || masonicStages[0];
-        return (
-        <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
-            <div className={onClose ? 'md:pr-10' : ''}>
-                <h3 className="text-lg md:text-2xl font-bold text-neutral-100">Central Mentor Style &amp; Stage</h3>
-                <p className="text-xs text-neutral-400 mt-1">
-                    Configure your Masonic stage and how your Mentor communicates. These preferences are stored centrally and apply across <strong className="text-neutral-200">every conversation thread</strong>.
-                </p>
-            </div>
+        const presetKeys = new Set(PRESET_SIDE_ORDERS.map(item => item.toLowerCase()));
+        const customSideOrders = sideOrders.filter(item => !presetKeys.has(item.toLowerCase()));
 
-            <div className="bg-neutral-950 border border-amber-500/35 rounded-2xl p-4 sm:p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <div className="text-xs font-bold uppercase tracking-wider text-amber-400">My Masonic Stage</div>
-                        <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">
-                            Select your current stage so your Mentor draws from the appropriate GLNZ reference folders (cumulative — higher stages include earlier ones, plus public Constitution &amp; Regulations). Only GLNZ-approved non-secret materials are stored.
-                        </p>
-                    </div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-950/60 border border-amber-500/40 px-2.5 py-1 rounded-full shrink-0">
-                        {activeStageObj?.label || 'Prospective / General'}
-                    </span>
+        return (
+            <form onSubmit={handleSaveProfile} className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
+                <div className={onClose ? 'md:pr-10' : ''}>
+                    <h3 className="text-lg md:text-2xl font-bold text-neutral-100">My Profile</h3>
+                    <p className="text-xs text-neutral-400 mt-1">
+                        Share your Masonic details so your Mentor can tailor guidance and reference materials across <strong className="text-neutral-200">every conversation thread</strong>.
+                    </p>
                 </div>
 
-                <select
-                    value={masonicStage}
-                    onChange={(e) => setMasonicStage(e.target.value)}
-                    className="w-full sm:w-auto sm:min-w-[280px] bg-neutral-900 border border-neutral-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 outline-none cursor-pointer"
-                >
-                    {masonicStages.map(stage => (
-                        <option key={stage.key} value={stage.key}>
-                            {stage.label}
-                        </option>
-                    ))}
-                </select>
+                {/* Name */}
+                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-2.5">
+                    <div>
+                        <label htmlFor="profile-display-name" className="text-xs font-bold uppercase tracking-wider text-sky-400 block">
+                            Name
+                        </label>
+                        <p className="text-[11px] text-neutral-500 mt-0.5">
+                            How you would like your Mentor to address you.
+                        </p>
+                    </div>
+                    <input
+                        id="profile-display-name"
+                        type="text"
+                        maxLength={120}
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="e.g., Bro. John Smith"
+                        className="w-full sm:max-w-md bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                    />
+                </div>
+
+                {/* Masonic Stage (moved from Mentor Style) */}
+                <div className="bg-neutral-950 border border-amber-500/35 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <label htmlFor="profile-masonic-stage" className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
+                                My Masonic Stage
+                            </label>
+                            <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">
+                                Select your current stage so your Mentor draws from the appropriate GLNZ reference folders (cumulative — higher stages include earlier ones, plus public Constitution &amp; Regulations). Only GLNZ-approved non-secret materials are stored.
+                            </p>
+                        </div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-950/60 border border-amber-500/40 px-2.5 py-1 rounded-full shrink-0">
+                            {activeStageObj?.label || 'Prospective / General'}
+                        </span>
+                    </div>
+
+                    <select
+                        id="profile-masonic-stage"
+                        value={masonicStage}
+                        onChange={(e) => setMasonicStage(e.target.value)}
+                        className="w-full sm:w-auto sm:min-w-[280px] bg-neutral-900 border border-neutral-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 outline-none cursor-pointer"
+                    >
+                        {masonicStages.map(stage => (
+                            <option key={stage.key} value={stage.key}>
+                                {stage.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Affiliate Lodges */}
+                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div>
+                        <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Affiliate Lodges</div>
+                        <p className="text-[11px] text-neutral-500 mt-0.5">
+                            Add your Mother Lodge and any other Lodges you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Lodge.
+                        </p>
+                    </div>
+
+                    <div className="space-y-2.5">
+                        {affiliateLodges.map((lodge, idx) => {
+                            const isLast = idx === affiliateLodges.length - 1;
+                            return (
+                                <div key={idx} className="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        maxLength={120}
+                                        value={lodge}
+                                        onChange={(e) => handleLodgeChange(idx, e.target.value)}
+                                        placeholder={idx === 0 ? 'e.g., Lodge Ara No. 348' : 'Additional affiliate Lodge'}
+                                        className="flex-1 bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                                    />
+                                    {affiliateLodges.length > 1 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRemoveLodge(idx)}
+                                            aria-label={`Remove lodge ${idx + 1}`}
+                                            title="Remove Lodge"
+                                            className="w-10 h-10 rounded-xl bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 hover:border-red-700/60 text-neutral-400 hover:text-red-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                        >
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                                            </svg>
+                                        </button>
+                                    )}
+                                    {isLast && affiliateLodges.length < MAX_AFFILIATE_LODGES && (
+                                        <button
+                                            type="button"
+                                            onClick={handleAddLodge}
+                                            aria-label="Add another affiliate lodge"
+                                            title="Add another Lodge"
+                                            className="w-10 h-10 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/50 text-sky-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                        >
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 5v14M5 12h14" />
+                                            </svg>
+                                        </button>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* Side-Orders */}
+                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Side-Orders</div>
+                            <p className="text-[11px] text-neutral-500 mt-0.5">
+                                Select any appendant orders you belong to, or add your own below.
+                            </p>
+                        </div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full">
+                            Optional
+                        </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                        {PRESET_SIDE_ORDERS.map(order => {
+                            const selected = sideOrders.some(item => item.toLowerCase() === order.toLowerCase());
+                            return (
+                                <button
+                                    key={order}
+                                    type="button"
+                                    onClick={() => handleToggleSideOrder(order)}
+                                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                                        selected
+                                            ? 'bg-amber-600/25 border-amber-500/60 text-amber-200'
+                                            : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:border-neutral-600'
+                                    }`}
+                                >
+                                    {selected ? '✓ ' : ''}{order}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {customSideOrders.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                            {customSideOrders.map(order => (
+                                <span
+                                    key={order}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-950/60 border border-sky-600/50 text-sky-200"
+                                >
+                                    {order}
+                                    <button
+                                        type="button"
+                                        onClick={() => handleRemoveSideOrder(order)}
+                                        aria-label={`Remove ${order}`}
+                                        className="text-sky-400 hover:text-white cursor-pointer leading-none"
+                                    >
+                                        ×
+                                    </button>
+                                </span>
+                            ))}
+                        </div>
+                    )}
+
+                    <div className="flex items-center gap-2 pt-1">
+                        <input
+                            type="text"
+                            maxLength={120}
+                            value={customSideOrderDraft}
+                            onChange={(e) => setCustomSideOrderDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddCustomSideOrder();
+                                }
+                            }}
+                            placeholder="Add another side-order..."
+                            className="flex-1 sm:max-w-md bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2 text-xs text-neutral-100 placeholder-neutral-600 outline-none"
+                        />
+                        <button
+                            type="button"
+                            onClick={handleAddCustomSideOrder}
+                            aria-label="Add custom side-order"
+                            title="Add side-order"
+                            className="w-9 h-9 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/50 text-sky-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 5v14M5 12h14" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                {/* Action Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                    <div className="text-xs">
+                        {profileErrorMsg && <span className="text-red-400 font-semibold">{profileErrorMsg}</span>}
+                        {!profileErrorMsg && profileSavedMsg && <span className="text-emerald-400 font-semibold">{profileSavedMsg}</span>}
+                    </div>
+                    <button
+                        type="submit"
+                        disabled={savingProfile}
+                        className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider shadow-[0_0_15px_rgba(2,132,199,0.28)] cursor-pointer disabled:opacity-50"
+                    >
+                        {savingProfile ? 'Saving...' : 'Save Profile'}
+                    </button>
+                </div>
+            </form>
+        );
+    };
+
+    const renderStyleTab = () => (
+        <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
+            <div className={onClose ? 'md:pr-10' : ''}>
+                <h3 className="text-lg md:text-2xl font-bold text-neutral-100">Central Mentor Style</h3>
+                <p className="text-xs text-neutral-400 mt-1">
+                    Configure how your Mentor communicates. These preferences are stored centrally and apply across <strong className="text-neutral-200">every conversation thread</strong>. Looking for your Masonic stage? Manage it in{' '}
+                    <button
+                        type="button"
+                        onClick={() => handleSelectTab('profile')}
+                        className="text-amber-400 hover:text-amber-300 underline font-semibold cursor-pointer"
+                    >
+                        Profile
+                    </button>.
+                </p>
             </div>
 
             <div className="space-y-4">
@@ -426,13 +753,12 @@ export default function GlobalProfileModal({
                         disabled={savingSliders}
                         className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider shadow-[0_0_15px_rgba(2,132,199,0.28)] cursor-pointer disabled:opacity-50"
                     >
-                        {savingSliders ? 'Saving...' : 'Save Style & Stage'}
+                        {savingSliders ? 'Saving...' : 'Save Mentor Style'}
                     </button>
                 </div>
             </div>
         </div>
-        );
-    };
+    );
 
     const renderAwardsTab = () => (
         <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
@@ -513,7 +839,9 @@ export default function GlobalProfileModal({
         </div>
     );
 
-    const mobileDetailTitle = selectedTab === 'account'
+    const mobileDetailTitle = selectedTab === 'profile'
+        ? 'Profile'
+        : selectedTab === 'account'
         ? 'Account'
         : selectedTab === 'style'
         ? 'Mentor Style'
@@ -576,6 +904,20 @@ export default function GlobalProfileModal({
                                 or delete a thread to start another.
                             </p>
                         )}
+
+                        <button
+                            onClick={() => handleSelectTab('profile')}
+                            className={`w-full text-left px-3.5 py-2.5 rounded-lg text-xs md:text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                                selectedTab === 'profile'
+                                    ? 'bg-sky-950/60 text-sky-300 border border-sky-700/60 font-bold'
+                                    : 'bg-neutral-900/60 text-neutral-200 hover:bg-neutral-900 border border-neutral-800 font-semibold'
+                            }`}
+                        >
+                            <span>Profile</span>
+                            <span className="text-[9px] uppercase font-mono text-amber-400/90">
+                                {masonicStage}
+                            </span>
+                        </button>
 
                         <button
                             onClick={() => handleSelectTab('style')}
@@ -693,7 +1035,9 @@ export default function GlobalProfileModal({
                         </div>
 
                         <div className="flex-1 min-h-0 overflow-hidden">
-                            {selectedTab === 'account' ? (
+                            {selectedTab === 'profile' ? (
+                                renderProfileTab()
+                            ) : selectedTab === 'account' ? (
                                 <div className="h-full overflow-y-auto p-4 md:p-8 flex justify-center">
                                     <UserProfile routing="hash" />
                                 </div>

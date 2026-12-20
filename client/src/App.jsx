@@ -11,7 +11,7 @@ import { api } from './api';
 export default function App() {
     const [activeThreadId, setActiveThreadId] = useState(null);
     const [isDashboardOpen, setIsDashboardOpen] = useState(false);
-    const [dashboardTab, setDashboardTab] = useState('account');
+    const [dashboardTab, setDashboardTab] = useState('profile');
     const [isModerationModalOpen, setIsModerationModalOpen] = useState(false);
     const [settingsNonce, setSettingsNonce] = useState(0);
 
@@ -117,7 +117,7 @@ export default function App() {
         }
     };
 
-    const openDashboard = (tab = 'account') => {
+    const openDashboard = (tab = 'profile') => {
         setDashboardTab(tab);
         setIsDashboardOpen(true);
     };
@@ -275,7 +275,7 @@ export default function App() {
                     <>
                         <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative bg-neutral-950">
                             <TopHeader
-                                onOpenDashboard={() => openDashboard('account')}
+                                onOpenDashboard={() => openDashboard('profile')}
                                 isAdmin={isAdmin}
                                 onOpenModeration={() => setIsModerationModalOpen(true)}
                             />
@@ -285,7 +285,8 @@ export default function App() {
                                         <MentorInterface
                                             threadId={activeThreadId}
                                             onSelectThread={handleSelectThread}
-                                            onOpenDashboard={() => openDashboard('account')}
+                                            onOpenDashboard={() => openDashboard('profile')}
+                                            onOpenProfile={() => openDashboard('profile')}
                                             onOpenStyle={() => openDashboard('style')}
                                             onOpenAwards={() => openDashboard('awards')}
                                             onOpenSubscription={() => openDashboard('subscription')}
