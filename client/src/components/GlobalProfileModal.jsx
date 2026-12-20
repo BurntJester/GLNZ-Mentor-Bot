@@ -98,6 +98,7 @@ function formatRoleBadge(roleKey, status, otherText, roleList) {
 }
 
 const MAX_AFFILIATE_LODGES = 20;
+const MAX_ROYAL_ARCH_CHAPTERS = 20;
 const MAX_SIDE_ORDERS = 25;
 
 function extractModelReplyText(rawText) {
@@ -144,6 +145,7 @@ export default function GlobalProfileModal({
     const [grandLodgeRoleOther, setGrandLodgeRoleOther] = useState('');
     const [grandLodgeRoles, setGrandLodgeRoles] = useState(DEFAULT_GRAND_LODGE_ROLES);
     const [affiliateLodges, setAffiliateLodges] = useState(['']);
+    const [royalArchChapters, setRoyalArchChapters] = useState(['']);
     const [sideOrders, setSideOrders] = useState([]);
     const [customSideOrderDraft, setCustomSideOrderDraft] = useState('');
     const [savingProfile, setSavingProfile] = useState(false);
@@ -213,6 +215,10 @@ export default function GlobalProfileModal({
                         ? threadsRes.settings.affiliate_lodges
                         : [];
                     setAffiliateLodges(loadedLodges.length > 0 ? loadedLodges : ['']);
+                    const loadedChapters = Array.isArray(threadsRes.settings.royal_arch_chapters)
+                        ? threadsRes.settings.royal_arch_chapters
+                        : [];
+                    setRoyalArchChapters(loadedChapters.length > 0 ? loadedChapters : ['']);
                     setSideOrders(Array.isArray(threadsRes.settings.side_orders)
                         ? threadsRes.settings.side_orders
                         : []);
@@ -335,6 +341,21 @@ export default function GlobalProfileModal({
         });
     };
 
+    const handleChapterChange = (idx, value) => {
+        setRoyalArchChapters(prev => prev.map((entry, i) => (i === idx ? value : entry)));
+    };
+
+    const handleAddChapter = () => {
+        setRoyalArchChapters(prev => (prev.length >= MAX_ROYAL_ARCH_CHAPTERS ? prev : [...prev, '']));
+    };
+
+    const handleRemoveChapter = (idx) => {
+        setRoyalArchChapters(prev => {
+            const next = prev.filter((_, i) => i !== idx);
+            return next.length > 0 ? next : [''];
+        });
+    };
+
     const handleToggleSideOrder = (label) => {
         const key = label.toLowerCase();
         setSideOrders(prev => {
@@ -384,6 +405,7 @@ export default function GlobalProfileModal({
                 display_name: displayName,
                 masonic_stage: masonicStage,
                 affiliate_lodges: affiliateLodges,
+                royal_arch_chapters: royalArchChapters,
                 side_orders: nextSideOrders,
                 grand_lodge_role: grandLodgeRole,
                 grand_lodge_role_status: grandLodgeRole
@@ -400,6 +422,8 @@ export default function GlobalProfileModal({
                 setGrandLodgeRoleOther(saved.grand_lodge_role_other || '');
                 const savedLodges = Array.isArray(saved.affiliate_lodges) ? saved.affiliate_lodges : [];
                 setAffiliateLodges(savedLodges.length > 0 ? savedLodges : ['']);
+                const savedChapters = Array.isArray(saved.royal_arch_chapters) ? saved.royal_arch_chapters : [];
+                setRoyalArchChapters(savedChapters.length > 0 ? savedChapters : ['']);
                 setSideOrders(Array.isArray(saved.side_orders) ? saved.side_orders : []);
                 if (pendingCustom) setCustomSideOrderDraft('');
                 setProfileSavedMsg('Profile saved! Your Mentor will use these details across all threads.');
@@ -696,57 +720,119 @@ export default function GlobalProfileModal({
                     )}
                 </div>
 
-                {/* Affiliate Lodges */}
-                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3">
-                    <div>
-                        <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Affiliate Lodges</div>
-                        <p className="text-[11px] text-neutral-500 mt-0.5">
-                            Add your Mother Lodge and any other Lodges you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Lodge.
-                        </p>
+                {/* Affiliate Lodges & Royal Arch Chapters */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {/* Affiliate Lodges */}
+                    <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
+                        <div>
+                            <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Affiliate Lodges</div>
+                            <p className="text-[11px] text-neutral-500 mt-0.5">
+                                Add your Mother Lodge and any other Lodges you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Lodge.
+                            </p>
+                        </div>
+
+                        <div className="space-y-2.5">
+                            {affiliateLodges.map((lodge, idx) => {
+                                const isLast = idx === affiliateLodges.length - 1;
+                                return (
+                                    <div key={idx} className="flex items-center gap-2 min-w-0">
+                                        <input
+                                            type="text"
+                                            maxLength={120}
+                                            value={lodge}
+                                            onChange={(e) => handleLodgeChange(idx, e.target.value)}
+                                            placeholder={idx === 0 ? 'e.g., Lodge Ara No. 348' : 'Additional affiliate Lodge'}
+                                            className="flex-1 min-w-0 bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                                        />
+                                        {affiliateLodges.length > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemoveLodge(idx)}
+                                                aria-label={`Remove lodge ${idx + 1}`}
+                                                title="Remove Lodge"
+                                                className="w-10 h-10 rounded-xl bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 hover:border-red-700/60 text-neutral-400 hover:text-red-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                            >
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                                                </svg>
+                                            </button>
+                                        )}
+                                        {isLast && affiliateLodges.length < MAX_AFFILIATE_LODGES && (
+                                            <button
+                                                type="button"
+                                                onClick={handleAddLodge}
+                                                aria-label="Add another affiliate lodge"
+                                                title="Add another Lodge"
+                                                className="w-10 h-10 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/50 text-sky-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                            >
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 5v14M5 12h14" />
+                                                </svg>
+                                            </button>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
                     </div>
 
-                    <div className="space-y-2.5">
-                        {affiliateLodges.map((lodge, idx) => {
-                            const isLast = idx === affiliateLodges.length - 1;
-                            return (
-                                <div key={idx} className="flex items-center gap-2">
-                                    <input
-                                        type="text"
-                                        maxLength={120}
-                                        value={lodge}
-                                        onChange={(e) => handleLodgeChange(idx, e.target.value)}
-                                        placeholder={idx === 0 ? 'e.g., Lodge Ara No. 348' : 'Additional affiliate Lodge'}
-                                        className="flex-1 bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
-                                    />
-                                    {affiliateLodges.length > 1 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleRemoveLodge(idx)}
-                                            aria-label={`Remove lodge ${idx + 1}`}
-                                            title="Remove Lodge"
-                                            className="w-10 h-10 rounded-xl bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 hover:border-red-700/60 text-neutral-400 hover:text-red-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                                        >
-                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                                            </svg>
-                                        </button>
-                                    )}
-                                    {isLast && affiliateLodges.length < MAX_AFFILIATE_LODGES && (
-                                        <button
-                                            type="button"
-                                            onClick={handleAddLodge}
-                                            aria-label="Add another affiliate lodge"
-                                            title="Add another Lodge"
-                                            className="w-10 h-10 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/50 text-sky-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                                        >
-                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 5v14M5 12h14" />
-                                            </svg>
-                                        </button>
-                                    )}
-                                </div>
-                            );
-                        })}
+                    {/* Royal Arch Chapters */}
+                    <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <div className="text-xs font-bold uppercase tracking-wider text-sky-400">Royal Arch Chapters</div>
+                                <p className="text-[11px] text-neutral-500 mt-0.5">
+                                    Add any Royal Arch Chapters you belong to. Click the <span className="text-sky-400 font-bold">+</span> icon to add another Chapter.
+                                </p>
+                            </div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full shrink-0">
+                                Optional
+                            </span>
+                        </div>
+
+                        <div className="space-y-2.5">
+                            {royalArchChapters.map((chapter, idx) => {
+                                const isLast = idx === royalArchChapters.length - 1;
+                                return (
+                                    <div key={idx} className="flex items-center gap-2 min-w-0">
+                                        <input
+                                            type="text"
+                                            maxLength={120}
+                                            value={chapter}
+                                            onChange={(e) => handleChapterChange(idx, e.target.value)}
+                                            placeholder={idx === 0 ? 'e.g., Chapter Ara No. 1' : 'Additional Royal Arch Chapter'}
+                                            className="flex-1 min-w-0 bg-neutral-900 border border-neutral-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none"
+                                        />
+                                        {royalArchChapters.length > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemoveChapter(idx)}
+                                                aria-label={`Remove chapter ${idx + 1}`}
+                                                title="Remove Chapter"
+                                                className="w-10 h-10 rounded-xl bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 hover:border-red-700/60 text-neutral-400 hover:text-red-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                            >
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                                                </svg>
+                                            </button>
+                                        )}
+                                        {isLast && royalArchChapters.length < MAX_ROYAL_ARCH_CHAPTERS && (
+                                            <button
+                                                type="button"
+                                                onClick={handleAddChapter}
+                                                aria-label="Add another Royal Arch Chapter"
+                                                title="Add another Chapter"
+                                                className="w-10 h-10 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/50 text-sky-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                            >
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 5v14M5 12h14" />
+                                                </svg>
+                                            </button>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
                     </div>
                 </div>
 

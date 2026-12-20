@@ -501,6 +501,14 @@ export default function MentorInterface({
                         )}
                     </div>
                 )}
+                {settings?.royal_arch_chapters?.length > 0 && (
+                    <div className="text-[10px] text-neutral-400 truncate">
+                        Chapter: <span className="text-neutral-200">{settings.royal_arch_chapters[0]}</span>
+                        {settings.royal_arch_chapters.length > 1 && (
+                            <span className="text-neutral-500 ml-1">+{settings.royal_arch_chapters.length - 1} more</span>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* Central Mentor Style Summary */}

@@ -182,6 +182,7 @@ export function getDb() {
       masonic_stage TEXT DEFAULT 'public',
       display_name TEXT DEFAULT '',
       affiliate_lodges_json TEXT DEFAULT '[]',
+      royal_arch_chapters_json TEXT DEFAULT '[]',
       side_orders_json TEXT DEFAULT '[]',
       grand_lodge_role TEXT DEFAULT '',
       grand_lodge_role_status TEXT DEFAULT '',
@@ -394,6 +395,9 @@ export function getDb() {
   }
   if (!hasSettingsCol('affiliate_lodges_json')) {
     dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN affiliate_lodges_json TEXT DEFAULT '[]'`);
+  }
+  if (!hasSettingsCol('royal_arch_chapters_json')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN royal_arch_chapters_json TEXT DEFAULT '[]'`);
   }
   if (!hasSettingsCol('side_orders_json')) {
     dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN side_orders_json TEXT DEFAULT '[]'`);
@@ -822,6 +826,7 @@ export async function getUserSettings(userId) {
     masonic_stage: 'public',
     display_name: '',
     affiliate_lodges: [],
+    royal_arch_chapters: [],
     side_orders: [],
     grand_lodge_role: '',
     grand_lodge_role_status: '',
@@ -833,7 +838,7 @@ export async function getUserSettings(userId) {
   const db = getDb();
   const row = db.prepare(
     `SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
-            display_name, affiliate_lodges_json, side_orders_json,
+            display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
             grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
             profile_updated_at, updated_at
      FROM user_settings WHERE user_id = ?`
@@ -845,6 +850,7 @@ export async function getUserSettings(userId) {
     masonic_stage: normalizeMasonicStage(row.masonic_stage),
     display_name: normalizeDisplayName(row.display_name),
     affiliate_lodges: parseStoredStringList(row.affiliate_lodges_json),
+    royal_arch_chapters: parseStoredStringList(row.royal_arch_chapters_json),
     side_orders: parseStoredStringList(row.side_orders_json),
     grand_lodge_role: roleKey,
     grand_lodge_role_status: normalizeGrandLodgeRoleStatus(row.grand_lodge_role_status, roleKey),
@@ -859,7 +865,7 @@ export async function updateUserSettings(userId, rawSettings) {
   const db = getDb();
   const normalized = normalizeMentorSliders(rawSettings);
   const existing = db.prepare(
-    `SELECT masonic_stage, display_name, affiliate_lodges_json, side_orders_json,
+    `SELECT masonic_stage, display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
             grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
             profile_updated_at
      FROM user_settings WHERE user_id = ?`
@@ -870,6 +876,7 @@ export async function updateUserSettings(userId, rawSettings) {
       : normalizeMasonicStage(existing?.masonic_stage);
   const nextDisplayName = normalizeDisplayName(existing?.display_name);
   const nextAffiliateLodges = parseStoredStringList(existing?.affiliate_lodges_json);
+  const nextRoyalArchChapters = parseStoredStringList(existing?.royal_arch_chapters_json);
   const nextSideOrders = parseStoredStringList(existing?.side_orders_json);
   const nextRole = normalizeGrandLodgeRole(existing?.grand_lodge_role);
   const nextRoleStatus = normalizeGrandLodgeRoleStatus(existing?.grand_lodge_role_status, nextRole);
@@ -879,11 +886,11 @@ export async function updateUserSettings(userId, rawSettings) {
   db.prepare(
     `INSERT INTO user_settings (
        user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
-       display_name, affiliate_lodges_json, side_orders_json,
+       display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
        grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
        profile_updated_at, updated_at
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        slider_length = excluded.slider_length,
        slider_prose = excluded.slider_prose,
@@ -892,6 +899,7 @@ export async function updateUserSettings(userId, rawSettings) {
        masonic_stage = excluded.masonic_stage,
        display_name = excluded.display_name,
        affiliate_lodges_json = excluded.affiliate_lodges_json,
+       royal_arch_chapters_json = excluded.royal_arch_chapters_json,
        side_orders_json = excluded.side_orders_json,
        grand_lodge_role = excluded.grand_lodge_role,
        grand_lodge_role_status = excluded.grand_lodge_role_status,
@@ -907,6 +915,7 @@ export async function updateUserSettings(userId, rawSettings) {
     nextStage,
     nextDisplayName,
     JSON.stringify(nextAffiliateLodges),
+    JSON.stringify(nextRoyalArchChapters),
     JSON.stringify(nextSideOrders),
     nextRole,
     nextRoleStatus,
@@ -919,6 +928,7 @@ export async function updateUserSettings(userId, rawSettings) {
     masonic_stage: nextStage,
     display_name: nextDisplayName,
     affiliate_lodges: nextAffiliateLodges,
+    royal_arch_chapters: nextRoyalArchChapters,
     side_orders: nextSideOrders,
     grand_lodge_role: nextRole,
     grand_lodge_role_status: nextRoleStatus,
@@ -934,7 +944,7 @@ export async function updateUserProfile(userId, rawProfile = {}) {
   const hasOwn = (key) => rawProfile && Object.prototype.hasOwnProperty.call(rawProfile, key) && rawProfile[key] !== undefined;
   const existing = db.prepare(
     `SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
-            display_name, affiliate_lodges_json, side_orders_json,
+            display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
             grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other
      FROM user_settings WHERE user_id = ?`
   ).get(String(userId));
@@ -948,6 +958,9 @@ export async function updateUserProfile(userId, rawProfile = {}) {
   const nextAffiliateLodges = hasOwn('affiliate_lodges')
     ? normalizeProfileStringList(rawProfile.affiliate_lodges)
     : parseStoredStringList(existing?.affiliate_lodges_json);
+  const nextRoyalArchChapters = hasOwn('royal_arch_chapters')
+    ? normalizeProfileStringList(rawProfile.royal_arch_chapters)
+    : parseStoredStringList(existing?.royal_arch_chapters_json);
   const nextSideOrders = hasOwn('side_orders')
     ? normalizeProfileStringList(rawProfile.side_orders)
     : parseStoredStringList(existing?.side_orders_json);
@@ -965,15 +978,16 @@ export async function updateUserProfile(userId, rawProfile = {}) {
   db.prepare(
     `INSERT INTO user_settings (
        user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
-       display_name, affiliate_lodges_json, side_orders_json,
+       display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
        grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
        profile_updated_at, updated_at
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        masonic_stage = excluded.masonic_stage,
        display_name = excluded.display_name,
        affiliate_lodges_json = excluded.affiliate_lodges_json,
+       royal_arch_chapters_json = excluded.royal_arch_chapters_json,
        side_orders_json = excluded.side_orders_json,
        grand_lodge_role = excluded.grand_lodge_role,
        grand_lodge_role_status = excluded.grand_lodge_role_status,
@@ -989,6 +1003,7 @@ export async function updateUserProfile(userId, rawProfile = {}) {
     nextStage,
     nextDisplayName,
     JSON.stringify(nextAffiliateLodges),
+    JSON.stringify(nextRoyalArchChapters),
     JSON.stringify(nextSideOrders),
     nextRole,
     nextRoleStatus,

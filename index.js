@@ -1190,6 +1190,7 @@ function extractProfileFromSettings(settings = {}) {
     display_name: settings.display_name || '',
     masonic_stage: settings.masonic_stage || 'public',
     affiliate_lodges: Array.isArray(settings.affiliate_lodges) ? settings.affiliate_lodges : [],
+    royal_arch_chapters: Array.isArray(settings.royal_arch_chapters) ? settings.royal_arch_chapters : [],
     side_orders: Array.isArray(settings.side_orders) ? settings.side_orders : [],
     grand_lodge_role: settings.grand_lodge_role || '',
     grand_lodge_role_status: settings.grand_lodge_role_status || '',
@@ -1689,6 +1690,7 @@ app.post('/api/chat', requireAuth, async (c) => {
           `- Masonic Stage: ${activeStageLabel} (${userSettings.masonic_stage})`,
           `- Grand Lodge Rank / Office: ${grandLodgeRoleDisplay || 'None listed'}`,
           `- Affiliate Lodges: ${userSettings.affiliate_lodges?.length ? userSettings.affiliate_lodges.join(', ') : 'None listed'}`,
+          `- Royal Arch Chapters: ${userSettings.royal_arch_chapters?.length ? userSettings.royal_arch_chapters.join(', ') : 'None listed'}`,
           `- Side-Orders / Appendant Bodies: ${userSettings.side_orders?.length ? userSettings.side_orders.join(', ') : 'None listed'}`
         ].join('\n');
 
