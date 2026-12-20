@@ -569,11 +569,24 @@ export default function GlobalProfileModal({
 
         return (
             <form onSubmit={handleSaveProfile} className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
-                <div>
-                    <h3 className="text-lg md:text-2xl font-bold text-neutral-100">My Profile</h3>
-                    <p className="text-xs text-neutral-400 mt-1">
-                        Share your Masonic details so your Mentor can tailor guidance and reference materials across <strong className="text-neutral-200">every conversation thread</strong>.
-                    </p>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <h3 className="text-lg md:text-2xl font-bold text-neutral-100">My Profile</h3>
+                        <p className="text-xs text-neutral-400 mt-1">
+                            Share your Masonic details so your Mentor can tailor guidance and reference materials across <strong className="text-neutral-200">every conversation thread</strong>.
+                        </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        <button
+                            type="submit"
+                            disabled={savingProfile}
+                            className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider shadow-[0_0_15px_rgba(2,132,199,0.28)] cursor-pointer disabled:opacity-50"
+                        >
+                            {savingProfile ? 'Saving...' : 'Save Profile'}
+                        </button>
+                        {profileErrorMsg && <span className="text-xs text-red-400 font-semibold text-right">{profileErrorMsg}</span>}
+                        {!profileErrorMsg && profileSavedMsg && <span className="text-xs text-emerald-400 font-semibold text-right">{profileSavedMsg}</span>}
+                    </div>
                 </div>
 
                 {/* Name */}
@@ -924,21 +937,6 @@ export default function GlobalProfileModal({
                             </svg>
                         </button>
                     </div>
-                </div>
-
-                {/* Action Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <div className="text-xs">
-                        {profileErrorMsg && <span className="text-red-400 font-semibold">{profileErrorMsg}</span>}
-                        {!profileErrorMsg && profileSavedMsg && <span className="text-emerald-400 font-semibold">{profileSavedMsg}</span>}
-                    </div>
-                    <button
-                        type="submit"
-                        disabled={savingProfile}
-                        className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase tracking-wider shadow-[0_0_15px_rgba(2,132,199,0.28)] cursor-pointer disabled:opacity-50"
-                    >
-                        {savingProfile ? 'Saving...' : 'Save Profile'}
-                    </button>
                 </div>
             </form>
         );
