@@ -39,6 +39,215 @@ const KNOWN_REGIONS = [
   '9 Southland'
 ];
 
+// Static region-scoped lodge building abbreviations from https://www.freemasonsnz.org/forms/abbrev.html
+const REGION_VENUE_ABBREVS = {
+  1: {
+    hi: 'Hikurangi',
+    ho: 'Hokianga',
+    kk: 'Kaikohe',
+    ker: 'Kerikeri',
+    ru: 'Russell',
+    wa: 'Warkworth',
+    we: 'Wellsford',
+    wh: 'Whangarei'
+  },
+  2: {
+    o: 'Auckland: Orewa',
+    a: 'Auckland: Albany',
+    n: 'Auckland: Northcote',
+    e: 'Auckland: Ellerslie',
+    g: 'Auckland: Grafton',
+    hn: 'Auckland: Henderson',
+    ma: 'Auckland: Mt Albert',
+    on: 'Auckland: Onehunga',
+    wi: 'Waiheke Island',
+    hk: 'Auckland: Howick',
+    pu: 'Auckland: Pukekohe',
+    t: 'Thames',
+    w: 'Whitianga',
+    ws: 'Apia, Western Samoa'
+  },
+  3: {
+    c: 'Cambridge',
+    hb: 'Hamilton: Barton Street',
+    hg: 'Hamilton: Grey Street',
+    m: 'Morrinsville',
+    tea: 'Te Awamutu',
+    ki: 'Katikati',
+    ka: 'Kawerau',
+    r: 'Rotorua',
+    to: 'Taupo',
+    tp: 'Te Puke',
+    wh: 'Whakatane'
+  },
+  4: {
+    pn: 'Amesbury Street (Palmerston North)',
+    ash: 'Ashhurst',
+    fx: 'Foxton',
+    i: 'Inglewood',
+    le: 'Levin',
+    ma: 'Manaia',
+    mn: 'Marton',
+    npl: 'New Plymouth - Lawrie',
+    npf: 'New Plymouth: Fitzroy',
+    o: 'Opunake',
+    s: 'Stratford',
+    wi: 'Wanganui',
+    d: 'Dannevirke',
+    g: 'Gisborne',
+    h: 'Hastings',
+    n: 'Napier',
+    wu: 'Waipukurau'
+  },
+  5: {
+    c: 'Carterton',
+    e: 'Eketahuna',
+    j: 'Johnsonville',
+    le: 'Levin',
+    lh: 'Lower Hutt',
+    mh: 'Martinborough',
+    pe: 'Petone',
+    po: 'Porirua',
+    we: 'Wellington Freemasons Centre',
+    pn: 'Amesbury Street (Palmerston North)',
+    ash: 'Ashhurst',
+    fx: 'Foxton',
+    i: 'Inglewood',
+    ma: 'Manaia',
+    npl: 'New Plymouth - Lawrie',
+    npf: 'New Plymouth: Fitzroy',
+    o: 'Opunake',
+    s: 'Stratford',
+    wi: 'Wanganui'
+  },
+  6: {
+    n: 'Nelson: Nile Street',
+    p: 'Picton',
+    bb: 'Blenheim: Brayshaw Park',
+    bc: 'Blenheim: Charles Street',
+    wa: 'Waimangaroa',
+    r: 'Reefton',
+    g: 'Greymouth',
+    we: 'Westport'
+  },
+  7: {
+    ak: 'Akaroa',
+    am: 'Amberley',
+    ch: 'Christchurch: Heathcote',
+    li: 'Christchurch: Lincoln',
+    cr: 'Christchurch: Riccarton',
+    fm: 'Ferrymead',
+    cc: 'The Christchurch Club',
+    o: 'Oxford',
+    cs: 'Christchurch: Shirley',
+    wo: 'Woolston',
+    ab: 'Ashburton',
+    f: 'Fairlie',
+    m: 'Methven',
+    t: 'Timaru',
+    wa: 'Waimate',
+    wi: 'Winchester'
+  },
+  8: {
+    al: 'Alexandra',
+    ar: 'Arrowtown',
+    cr: 'Cromwell',
+    ng: 'Ngapara',
+    oa: 'Oamaru',
+    om: 'Omakau',
+    pa: 'Palmerston',
+    qu: 'Queenstown',
+    ra: 'Ranfurly',
+    wa: 'Wanaka',
+    mp: 'Dunedin: Manor Place',
+    mo: 'Dunedin: Mosgiel',
+    ta: 'Tapanui'
+  },
+  9: {
+    b: 'Bluff',
+    g: 'Gore',
+    i: 'Invercargill',
+    wa: 'Waikaia',
+    wi: 'Winton'
+  }
+};
+
+function extractRegionNumber(region = '') {
+  const raw = String(region || '').trim();
+  const numMatch = /^([1-9])\b/.exec(raw);
+  if (numMatch) return Number(numMatch[1]);
+  const lower = raw.toLowerCase();
+  if (lower.includes('northland')) return 1;
+  if (lower.includes('auckland')) return 2;
+  if (lower.includes('kaimai') || lower.includes('waikato') || lower.includes('bay of plenty')) return 3;
+  if (lower.includes('central north island') || lower.includes('ruapehu') || lower.includes('eastland')) return 4;
+  if (lower.includes('wellington') || lower.includes('taranaki') || lower.includes('kapiti') || lower.includes('hutt') || lower.includes('wairarapa')) return 5;
+  if (lower.includes('nelson') || lower.includes('marlborough') || lower.includes('west coast') || lower.includes('westland')) return 6;
+  if (lower.includes('canterbury') || lower.includes('midland')) return 7;
+  if (lower.includes('otago')) return 8;
+  if (lower.includes('southland')) return 9;
+  return null;
+}
+
+export function resolveVenueLocation(region = '', venueCode = '', lodgeName = '', working = '') {
+  const code = String(venueCode || '').replace(/["']/g, '').replace(/\s+/g, ' ').trim();
+  if (!code) return '';
+  if (/^\*{2,}$/.test(code)) return 'Special Venue (see details)';
+
+  const regionNum = extractRegionNumber(region);
+  const key = code.toLowerCase();
+  const hint = `${lodgeName} ${working}`.toLowerCase();
+
+  // Disambiguate dual-meaning codes within combined GLNZ regions
+  if (regionNum === 3 && key === 'ta') {
+    if (/\b(?:taumarunui|king country|waikato)\b/.test(hint)) return 'Taumarunui';
+    if (/\b(?:tauranga|bay of plenty|mount|papamoa)\b/.test(hint)) return 'Tauranga';
+    return 'Tauranga / Taumarunui';
+  }
+  if (regionNum === 4 && key === 't') {
+    if (/\b(?:taihape|ruapehu|rangitikei|taranaki)\b/.test(hint)) return 'Taihape';
+    if (/\b(?:taradale|napier|hawkes?\s+bay|eastland|hastings)\b/.test(hint)) return 'Taradale';
+    return 'Taradale / Taihape';
+  }
+  if (regionNum === 4 && key === 'wa') {
+    if (/\b(?:waitara|taranaki|new plymouth)\b/.test(hint)) return 'Waitara';
+    if (/\b(?:wairoa|eastland|gisborne|hawkes?\s+bay)\b/.test(hint)) return 'Wairoa';
+    return 'Wairoa / Waitara';
+  }
+  if (regionNum === 5 && key === 't') {
+    if (/\b(?:taihape|rangitikei)\b/.test(hint)) return 'Taihape';
+    return 'Trentham';
+  }
+  if (regionNum === 5 && key === 'mn') {
+    if (/\b(?:marton|rangitikei|wanganui)\b/.test(hint)) return 'Marton';
+    return 'Masterton';
+  }
+  if (regionNum === 5 && key === 'wa') {
+    if (/\b(?:waitara|taranaki|new plymouth)\b/.test(hint)) return 'Waitara';
+    return 'Waikanae';
+  }
+  if (regionNum === 8 && key === 'cl') {
+    if (/\b(?:clinton|south otago|clutha)\b/.test(hint)) return 'Clinton';
+    if (/\b(?:clyde|central otago|alexandra|cromwell)\b/.test(hint)) return 'Clyde';
+    return 'Clyde / Clinton';
+  }
+
+  const regionTable = regionNum ? REGION_VENUE_ABBREVS[regionNum] : null;
+  if (regionTable && regionTable[key]) {
+    return regionTable[key];
+  }
+
+  return code;
+}
+
+export function enrichCalendarEvent(ev) {
+  if (!ev || typeof ev !== 'object') return ev;
+  return {
+    ...ev,
+    venue_name: resolveVenueLocation(ev.region, ev.venue_code, ev.lodge_name, ev.working)
+  };
+}
+
 const ROW_DATE_START_RE = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+(\d{1,2})\s+([A-Za-z]{3})\b/i;
 const FOOTER_TEXT_RE = /^(?:Thank you for using National Workings|Powered by TCPDF|Click here to view a web page|\d+\s*\/\s*\d+)/i;
 
@@ -461,8 +670,9 @@ export function searchCalendarEventsForChat(queryText, { userStage = 'public', l
   if (!raw) return [];
   const lower = raw.toLowerCase();
 
-  const { events: allEvents } = getDeduplicatedCalendarEvents();
-  if (allEvents.length === 0) return [];
+  const { events: rawEvents } = getDeduplicatedCalendarEvents();
+  if (rawEvents.length === 0) return [];
+  const allEvents = rawEvents.map(enrichCalendarEvent);
 
   const hasCalendarIntent = CALENDAR_CHAT_INTENT_RE.test(lower);
 
@@ -516,6 +726,7 @@ export function searchCalendarEventsForChat(queryText, { userStage = 'public', l
   for (const ev of pool) {
     const evMonth = ev.event_date.slice(5, 7);
     const evRegion = String(ev.region || '').toLowerCase();
+    const evVenue = String(ev.venue_name || '').toLowerCase();
     const evLodge = String(ev.lodge_name || '').toLowerCase();
     const evWorking = String(ev.working || '').toLowerCase();
     const evOrder = String(ev.order_type || '');
@@ -539,6 +750,7 @@ export function searchCalendarEventsForChat(queryText, { userStage = 'public', l
 
     for (const kw of keywords) {
       if (evLodge.includes(kw)) score += 8;
+      else if (evVenue.includes(kw)) score += 6;
       else if (evWorking.includes(kw)) score += 4;
       else if (evRegion.includes(kw)) score += 2;
     }

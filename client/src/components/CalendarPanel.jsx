@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { api } from '../api';
 
 const DRESS_TOOLTIPS = {
@@ -112,7 +112,7 @@ function downloadEventIcs(ev) {
         dtEndLine = `DTEND;VALUE=DATE:${nextDayCompact}`;
     }
 
-    const location = [ev.region, ev.venue_code ? `At: ${ev.venue_code}` : ''].filter(Boolean).join(' ');
+    const location = [ev.venue_name || (ev.venue_code ? `At: ${ev.venue_code}` : ''), ev.region].filter(Boolean).join(', ');
     const descParts = [];
     if (ev.working) descParts.push(ev.working);
     if (ev.order_type) descParts.push(`Order: ${ev.order_type}`);
@@ -159,7 +159,7 @@ function downloadEventIcs(ev) {
 function normalizeMatchToken(str) {
     return String(str || '')
         .toLowerCase()
-        .replace(/\b(?:the|lodge|chapter|no|number|rac|royal|arch)\b/g, ' ')
+        .replace(/\b(?:the|lodge|chapter|no\.?|number|rac|royal|arch|st\.?)\b/g, ' ')
         .replace(/[^a-z0-9]+/g, ' ')
         .trim();
 }
@@ -194,8 +194,11 @@ function matchUserProfileLodges(allFacetLodges = [], affiliateLodges = [], royal
 
 function EventCard({ ev }) {
     const badge = formatShortDateBadge(ev.event_date);
-    const dressTip = DRESS_TOOLTIPS[ev.dress_code] || undefined;
+    const dressTip = DRESS_TOOLTIPS[ev.dress_code]
+        || `Masonica dress code "${ev.dress_code}" — confirm with Lodge Secretary if unsure`;
     const orderStyle = ORDER_BADGE_STYLES[ev.order_type] || ORDER_BADGE_STYLES.Other;
+    const displayVenue = ev.venue_name || ev.venue_code || '';
+    const hasExpandedVenue = Boolean(ev.venue_code && ev.venue_name && ev.venue_name !== ev.venue_code);
 
     return (
         <div className="bg-neutral-950 border border-neutral-800 hover:border-oxblood-700/70 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row gap-3 sm:gap-4 transition-colors">
@@ -219,17 +222,29 @@ function EventCard({ ev }) {
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-400 mt-1">
                             <span className="text-neutral-200 font-semibold">{ev.visitors_time || 'Time TBA'}</span>
                             <span>{ev.region}</span>
-                            {ev.venue_code && (
-                                <span className="text-neutral-300">
-                                    At: <span className="font-mono text-white">{ev.venue_code}</span>
+                            {displayVenue && (
+                                <span
+                                    className="text-neutral-300"
+                                    title={hasExpandedVenue ? `GLNZ Code: ${ev.venue_code}` : undefined}
+                                >
+                                    <span className="text-neutral-500">Location:</span>{' '}
+                                    <span className="text-white font-medium">{displayVenue}</span>
                                 </span>
                             )}
                             {ev.dress_code && (
-                                <span
-                                    title={dressTip}
-                                    className={`px-1.5 py-0.5 rounded bg-neutral-900 border border-neutral-700 text-[10px] font-mono text-neutral-200 ${dressTip ? 'cursor-help underline decoration-dotted decoration-neutral-500' : ''}`}
-                                >
-                                    Dress: {ev.dress_code}
+                                <span className="relative inline-flex group">
+                                    <span
+                                        tabIndex={0}
+                                        className="px-1.5 py-0.5 rounded bg-neutral-900 border border-neutral-700 hover:border-amber-400/60 focus:border-amber-400/60 text-[10px] font-mono text-neutral-200 cursor-help underline decoration-dotted decoration-neutral-500 outline-none"
+                                    >
+                                        Dress: {ev.dress_code}
+                                    </span>
+                                    <span
+                                        role="tooltip"
+                                        className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-700 text-[11px] font-sans font-normal text-neutral-100 whitespace-nowrap shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-100 pointer-events-none z-30"
+                                    >
+                                        {dressTip}
+                                    </span>
                                 </span>
                             )}
                             {ev.cost && (
@@ -288,8 +303,10 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
     const [selectedGridDay, setSelectedGridDay] = useState('');
 
     const todayNz = useMemo(() => getTodayIsoNz(), []);
+    const didAutoApplyMyLodges = useRef(false);
 
     useEffect(() => {
+        didAutoApplyMyLodges.current = false;
         let cancelled = false;
         setLoading(true);
         setErrorMsg('');
@@ -341,6 +358,14 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
         return matchedMyLodges.every(l => selectedLodges.includes(l)) && selectedLodges.length === matchedMyLodges.length;
     }, [matchedMyLodges, selectedLodges]);
 
+    // Default "My Lodges" active when the user has matching Lodges/Chapters in their profile
+    useEffect(() => {
+        if (!loading && !locked && !didAutoApplyMyLodges.current && matchedMyLodges.length > 0) {
+            didAutoApplyMyLodges.current = true;
+            setSelectedLodges(matchedMyLodges);
+        }
+    }, [loading, locked, matchedMyLodges]);
+
     const filteredEvents = useMemo(() => {
         const q = search.trim().toLowerCase();
         const lodgeSet = new Set(selectedLodges.map(l => l.toLowerCase()));
@@ -366,7 +391,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
             if (selectedOrder && ev.order_type !== selectedOrder) return false;
             if (lodgeSet.size > 0 && !lodgeSet.has(String(ev.lodge_name || '').toLowerCase())) return false;
             if (q) {
-                const hay = `${ev.lodge_name} ${ev.region} ${ev.working} ${ev.venue_code} ${ev.order_type} ${ev.event_date} ${ev.day_label}`.toLowerCase();
+                const hay = `${ev.lodge_name} ${ev.region} ${ev.working} ${ev.venue_name || ''} ${ev.venue_code || ''} ${ev.order_type} ${ev.event_date} ${ev.day_label}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
@@ -634,6 +659,15 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                                 }`}
                             >
                                 ★ My Lodges ({matchedMyLodges.length})
+                            </button>
+                        )}
+                        {selectedLodges.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => setSelectedLodges([])}
+                                className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-neutral-700 bg-neutral-950 text-neutral-300 hover:text-white hover:border-neutral-500 cursor-pointer transition-colors"
+                            >
+                                Show All Lodges
                             </button>
                         )}
                         {selectedLodges.map(lodge => (

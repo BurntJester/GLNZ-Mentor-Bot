@@ -81,7 +81,7 @@ import {
   isDriveSyncConfigured,
   startMidnightLibrarySyncScheduler
 } from './knowledge_rag.js';
-import { searchCalendarEventsForChat } from './calendar_sync.js';
+import { searchCalendarEventsForChat, enrichCalendarEvent } from './calendar_sync.js';
 import {
   getPolarServerMode,
   isPolarConfigured,
@@ -1388,7 +1388,8 @@ app.get('/api/calendar', requireAuth, async (c) => {
       currentStage: settings.masonic_stage,
       affiliateLodges: settings.affiliate_lodges || [],
       royalArchChapters: settings.royal_arch_chapters || [],
-      ...calData
+      ...calData,
+      events: (calData.events || []).map(enrichCalendarEvent)
     });
   } catch (error) {
     console.error('Failed to load Masonic Calendar:', error);
@@ -1767,7 +1768,7 @@ app.post('/api/chat', requireAuth, async (c) => {
                   ev.visitors_time || 'Time TBA',
                   `${ev.lodge_name} [${ev.order_type}]`,
                   ev.region,
-                  ev.venue_code ? `At: ${ev.venue_code}` : '',
+                  ev.venue_name || ev.venue_code ? `Location: ${ev.venue_name || ev.venue_code}` : '',
                   ev.dress_code ? `Dress: ${ev.dress_code}` : '',
                   ev.cost ? `Cost: $${ev.cost}` : ''
                 ].filter(Boolean);
