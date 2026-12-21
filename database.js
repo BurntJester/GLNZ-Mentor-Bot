@@ -146,6 +146,162 @@ export function formatGrandLodgeRoleDisplay(settings) {
 
 let dbInstance = null;
 
+const RAG_MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+const SHORT_MASONIC_TERMS = new Set(['ea', 'fc', 'mm', 'eaf', 'hra']);
+
+const DEGREE_DATE_RAG_DEFS = [
+  {
+    field: 'initiated_date',
+    title: 'Craft Lodge — Initiated Date',
+    label: 'Initiated',
+    synonyms: 'Initiated Initiation Entered Apprentice EA First Degree 1st Degree Craft Lodge Profile Degree Date Masonic Journey Milestone Anniversary'
+  },
+  {
+    field: 'passed_date',
+    title: 'Craft Lodge — Passed Date',
+    label: 'Passed',
+    synonyms: 'Passed Passing Fellow Craft Fellowcraft FC Second Degree 2nd Degree Craft Lodge Profile Degree Date Masonic Journey Milestone Anniversary'
+  },
+  {
+    field: 'raised_date',
+    title: 'Craft Lodge — Raised Date',
+    label: 'Raised',
+    synonyms: 'Raised Raising Master Mason MM Third Degree 3rd Degree Craft Lodge Profile Degree Date Masonic Journey Milestone Anniversary'
+  },
+  {
+    field: 'advanced_date',
+    title: 'Royal Arch — Advanced Date',
+    label: 'Advanced',
+    synonyms: 'Advanced Advancement Mark Master Mason Mark Degree Royal Arch Chapter Profile Degree Date Masonic Journey Milestone Anniversary'
+  },
+  {
+    field: 'acknowledged_date',
+    title: 'Royal Arch — Acknowledged Date',
+    label: 'Acknowledged',
+    synonyms: 'Acknowledged Acknowledgement Excellent Master Royal Arch Chapter Profile Degree Date Masonic Journey Milestone Anniversary'
+  },
+  {
+    field: 'exalted_date',
+    title: 'Royal Arch — Exalted Date',
+    label: 'Exalted',
+    synonyms: 'Exalted Exaltation Royal Arch Mason Chapter HRA Supreme Grand Royal Arch Chapter Profile Degree Date Masonic Journey Milestone Anniversary'
+  }
+];
+
+function formatIsoDateForRag(isoDate) {
+  const cleaned = String(isoDate || '').trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+  if (!match) return { longDate: '', searchTokens: '' };
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return { longDate: '', searchTokens: '' };
+  }
+  const monthName = RAG_MONTH_NAMES[month - 1];
+  const shortMonth = monthName.slice(0, 3);
+  const longDate = `${day} ${monthName} ${year}`;
+  const searchTokens = `${cleaned} ${day} ${monthName} ${year} ${shortMonth} ${year}`;
+  return { longDate, searchTokens };
+}
+
+function syncUserMasonicRagRecordsSync(db, userId) {
+  const uid = String(userId || '').trim();
+  if (!uid) return;
+  const nowIso = new Date().toISOString();
+
+  const settingsRow = db.prepare(
+    `SELECT initiated_date, passed_date, raised_date,
+            advanced_date, acknowledged_date, exalted_date
+     FROM user_settings WHERE user_id = ?`
+  ).get(uid);
+
+  const progressRows = db.prepare(
+    `SELECT item_key, completed_date, updated_at
+     FROM user_passport_progress
+     WHERE user_id = ? AND completed = 1`
+  ).all(uid);
+
+  db.prepare(`DELETE FROM user_rag_records WHERE user_id = ?`).run(uid);
+
+  const insertStmt = db.prepare(
+    `INSERT INTO user_rag_records (user_id, record_key, record_type, title, display_text, search_text, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  if (settingsRow) {
+    for (const def of DEGREE_DATE_RAG_DEFS) {
+      const rawDate = String(settingsRow[def.field] || '').trim();
+      if (!rawDate) continue;
+      const { longDate, searchTokens } = formatIsoDateForRag(rawDate);
+      const displayDate = longDate ? `${longDate} (${rawDate})` : rawDate;
+      const displayText = `${def.label} on ${displayDate}.`;
+      const searchText = `${def.title} ${def.label} ${displayDate} ${searchTokens} ${def.synonyms}`;
+      insertStmt.run(
+        uid,
+        `degree_date:${def.field}`,
+        'degree_date',
+        def.title,
+        displayText,
+        searchText,
+        nowIso
+      );
+    }
+  }
+
+  for (const row of progressRows) {
+    const itemDef = PASSPORT_ITEMS_BY_KEY[row.item_key];
+    if (!itemDef) continue;
+    const section = PASSPORT_SECTIONS_BY_KEY[itemDef.sectionKey];
+    const sectionTitle = section?.title || 'Masonic Passport';
+    const sectionShort = section?.shortLabel || '';
+    const rawDate = String(row.completed_date || '').trim();
+    const { longDate, searchTokens } = formatIsoDateForRag(rawDate);
+    const datePart = rawDate
+      ? `Completed on ${longDate ? `${longDate} (${rawDate})` : rawDate}`
+      : 'Completed (date not recorded)';
+    const detailPart = itemDef.detail ? ` (${itemDef.detail})` : '';
+    const title = `Masonic Passport — ${sectionTitle}`;
+    const displayText = `${itemDef.label}${detailPart} — ${datePart}.`;
+    const searchText = [
+      title,
+      sectionTitle,
+      sectionShort,
+      itemDef.label,
+      itemDef.detail || '',
+      datePart,
+      searchTokens,
+      'Masonic Passport Achievement Activity Checked Off Completed Done Progress Journey'
+    ].filter(Boolean).join(' ');
+
+    insertStmt.run(
+      uid,
+      `passport_item:${row.item_key}`,
+      'passport_item',
+      title,
+      displayText,
+      searchText,
+      row.updated_at || nowIso
+    );
+  }
+}
+
+export async function syncUserMasonicRagRecords(userId) {
+  const db = getDb();
+  return runInImmediateTransaction(db, () => {
+    syncUserMasonicRagRecordsSync(db, userId);
+  });
+}
+
 function runInImmediateTransaction(db, fn) {
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -482,6 +638,46 @@ export function getDb() {
 
     CREATE INDEX IF NOT EXISTS idx_passport_progress_user ON user_passport_progress(user_id);
     CREATE INDEX IF NOT EXISTS idx_user_achievements_user ON user_achievements(user_id);
+
+    CREATE TABLE IF NOT EXISTS user_rag_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      record_key TEXT NOT NULL,
+      record_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      display_text TEXT NOT NULL,
+      search_text TEXT NOT NULL,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, record_key)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_user_rag_records_user ON user_rag_records(user_id);
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS user_rag_records_fts USING fts5(
+      user_id UNINDEXED,
+      record_type UNINDEXED,
+      title,
+      search_text,
+      content='user_rag_records',
+      content_rowid='id'
+    );
+
+    CREATE TRIGGER IF NOT EXISTS user_rag_records_ai AFTER INSERT ON user_rag_records BEGIN
+      INSERT INTO user_rag_records_fts (rowid, user_id, record_type, title, search_text)
+      VALUES (new.id, new.user_id, new.record_type, new.title, new.search_text);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS user_rag_records_ad AFTER DELETE ON user_rag_records BEGIN
+      INSERT INTO user_rag_records_fts (user_rag_records_fts, rowid, user_id, record_type, title, search_text)
+      VALUES ('delete', old.id, old.user_id, old.record_type, old.title, old.search_text);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS user_rag_records_au AFTER UPDATE ON user_rag_records BEGIN
+      INSERT INTO user_rag_records_fts (user_rag_records_fts, rowid, user_id, record_type, title, search_text)
+      VALUES ('delete', old.id, old.user_id, old.record_type, old.title, old.search_text);
+      INSERT INTO user_rag_records_fts (rowid, user_id, record_type, title, search_text)
+      VALUES (new.id, new.user_id, new.record_type, new.title, new.search_text);
+    END;
   `);
 
   const settingsCols = dbInstance.prepare(`PRAGMA table_info(user_settings)`).all();
@@ -531,6 +727,18 @@ export function getDb() {
   if (!hasSettingsCol('exalted_date')) {
     dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN exalted_date TEXT DEFAULT ''`);
   }
+
+  // Backfill searchable RAG index for any pre-existing degree dates & checked-off Passport items
+  runInImmediateTransaction(dbInstance, (db) => {
+    const userRows = db.prepare(
+      `SELECT DISTINCT user_id FROM user_settings WHERE user_id IS NOT NULL AND user_id != ''
+       UNION
+       SELECT DISTINCT user_id FROM user_passport_progress WHERE user_id IS NOT NULL AND user_id != ''`
+    ).all();
+    for (const row of userRows) {
+      syncUserMasonicRagRecordsSync(db, row.user_id);
+    }
+  });
 
   console.log('[DATABASE] GLNZ Freemason Mentor SQLite database connected. FTS5 indexes verified.');
   return dbInstance;
@@ -1219,6 +1427,8 @@ export async function updateUserProfile(userId, rawProfile = {}) {
     nowIso
   );
 
+  syncUserMasonicRagRecordsSync(db, String(userId));
+
   return getUserSettings(userId);
 }
 
@@ -1477,11 +1687,13 @@ function extractMessageDisplayText(role, rawContent) {
 }
 
 /**
- * FTS5 search across non-deleted threads belonging to a user.
+ * FTS5 search across non-deleted threads belonging to a user, plus personal
+ * Masonic records (Profile degree dates & checked-off Passport activities)
+ * for non-current-thread scopes.
  * Supports explicit scope separation:
  * - 'current': only earlier messages in `currentThreadId` (older than `beforeMessageId` or latest `excludeRecentInCurrentThread` user/model messages)
- * - 'other': only messages in threads other than `currentThreadId`
- * - 'all': all non-deleted threads, excluding only the recent window in `currentThreadId`
+ * - 'other': messages in threads other than `currentThreadId` + matching Masonic records
+ * - 'all': all non-deleted threads (excluding recent window in `currentThreadId`) + matching Masonic records
  */
 export async function searchUserMessagesFTS(
   userId,
@@ -1491,7 +1703,9 @@ export async function searchUserMessagesFTS(
     scope = 'all',
     currentThreadId = null,
     excludeRecentInCurrentThread = 16,
-    beforeMessageId = null
+    beforeMessageId = null,
+    includeMasonicRecords = true,
+    recordLimit = null
   } = {}
 ) {
   const db = getDb();
@@ -1501,8 +1715,8 @@ export async function searchUserMessagesFTS(
 
   const terms = Array.from(new Set(
     rawTerms
-      .map(w => String(w || '').replace(/[^\w]/g, '').slice(0, MAX_KEYWORD_CHARS))
-      .filter(w => w.length > 2)
+      .map(w => String(w || '').replace(/[^\w]/g, '').toLowerCase().slice(0, MAX_KEYWORD_CHARS))
+      .filter(w => w.length > 2 || SHORT_MASONIC_TERMS.has(w))
   )).slice(0, MAX_FTS_KEYWORDS);
 
   if (terms.length === 0) return [];
@@ -1516,8 +1730,11 @@ export async function searchUserMessagesFTS(
   if (normalizedScope === 'current' && !currentThreadId) return [];
 
   const safeLimit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, parseInt(limit, 10) || 6));
+  const safeRecordLimit = Math.max(1, Math.min(41, parseInt(recordLimit, 10) || Math.max(safeLimit, 12)));
   const safeExclude = Math.max(0, Math.min(200, parseInt(excludeRecentInCurrentThread, 10) || 0));
-  const ftsMatchQuery = terms.map(t => `"${t}"*`).join(' OR ');
+  const ftsMatchQuery = terms
+    .map(t => (t.length <= 2 || /^\d+$/.test(t) ? `"${t}"` : `"${t}"*`))
+    .join(' OR ');
 
   let minExcludedId = null;
   if (normalizedScope !== 'other' && currentThreadId) {
@@ -1626,14 +1843,43 @@ export async function searchUserMessagesFTS(
           ).all(String(userId), ftsMatchQuery, safeLimit);
     }
 
-    return rows.map(row => ({
+    const messageMatches = rows.map(row => ({
       id: row.id,
+      source: 'thread_message',
       threadId: row.thread_id,
       threadTitle: row.thread_title || 'Conversation',
       role: row.role,
       text: extractMessageDisplayText(row.role, row.content).slice(0, 700),
       timestamp: row.timestamp
     }));
+
+    if (normalizedScope !== 'current' && includeMasonicRecords) {
+      const recordRows = db.prepare(
+        `SELECT r.id, r.record_key, r.record_type, r.title, r.display_text, r.updated_at
+         FROM user_rag_records_fts fts
+         JOIN user_rag_records r ON fts.rowid = r.id
+         WHERE fts.user_id = ?
+           AND user_rag_records_fts MATCH ?
+         ORDER BY bm25(user_rag_records_fts) ASC, r.id ASC
+         LIMIT ?`
+      ).all(String(userId), ftsMatchQuery, safeRecordLimit);
+
+      const recordMatches = recordRows.map(r => ({
+        id: r.id,
+        source: 'masonic_record',
+        recordType: r.record_type,
+        recordKey: r.record_key,
+        threadId: null,
+        threadTitle: r.title,
+        role: 'record',
+        text: r.display_text,
+        timestamp: r.updated_at
+      }));
+
+      return [...recordMatches, ...messageMatches];
+    }
+
+    return messageMatches;
   } catch (e) {
     console.error('[CROSS-THREAD FTS ERROR]:', e);
     return [];
@@ -2563,6 +2809,8 @@ export async function upsertUserPassportItem(userId, payload = {}) {
         ).run(uid, section.achievementKey);
       }
     }
+
+    syncUserMasonicRagRecordsSync(db, uid);
 
     const state = buildUserPassportStateSync(db, uid);
     return {

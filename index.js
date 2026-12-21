@@ -700,11 +700,12 @@ function extractSearchKeywords(text) {
     'been', 'also', 'very', 'tell', 'know', 'could', 'would', 'should', 'can',
     'will', 'how', 'why', 'who', 'did', 'does', 'are', 'was', 'were', 'not', 'but'
   ]);
+  const shortMasonicTerms = new Set(['ea', 'fc', 'mm', 'eaf', 'hra', 'nymg']);
   const words = String(text || '')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter(w => w.length > 3 && !stopWords.has(w));
-  return Array.from(new Set(words)).slice(0, 8);
+    .filter(w => shortMasonicTerms.has(w) || (w.length > 3 && !stopWords.has(w)));
+  return Array.from(new Set(words)).slice(0, 10);
 }
 
 function extractMessageTextForHistory(msg) {
@@ -1758,9 +1759,14 @@ app.post('/api/chat', requireAuth, async (c) => {
 
         const otherThreadsRecallBlock = otherThreadMatches.length > 0
           ? otherThreadMatches
-              .map(m => `- [OTHER THREAD: "${m.threadTitle}" | ${m.role === 'user' ? 'Brother' : 'Mentor'}]: ${m.text.replace(/\s+/g, ' ').trim()}`)
+              .map(m => {
+                if (m.source === 'masonic_record') {
+                  return `- [PERSONAL RECORD: ${m.threadTitle}]: ${m.text}`;
+                }
+                return `- [OTHER THREAD: "${m.threadTitle}" | ${m.role === 'user' ? 'Brother' : 'Mentor'}]: ${m.text.replace(/\s+/g, ' ').trim()}`;
+              })
               .join('\n')
-          : 'No keyword matches found in other threads.';
+          : 'No keyword matches found in other threads or personal Masonic records.';
 
         const knowledgeExcerptsBlock = knowledgeHits.length > 0
           ? knowledgeHits
@@ -1822,18 +1828,9 @@ app.post('/api/chat', requireAuth, async (c) => {
 
         const activeStageLabel = MASONIC_STAGES.find(s => s.key === userSettings.masonic_stage)?.label || 'Prospective / General';
         const grandLodgeRoleDisplay = formatGrandLodgeRoleDisplay(userSettings);
-        const degreeDateParts = [
-          userSettings.initiated_date ? `Initiated: ${userSettings.initiated_date}` : '',
-          userSettings.passed_date ? `Passed: ${userSettings.passed_date}` : '',
-          userSettings.raised_date ? `Raised: ${userSettings.raised_date}` : '',
-          userSettings.advanced_date ? `Advanced: ${userSettings.advanced_date}` : '',
-          userSettings.acknowledged_date ? `Acknowledged: ${userSettings.acknowledged_date}` : '',
-          userSettings.exalted_date ? `Exalted: ${userSettings.exalted_date}` : ''
-        ].filter(Boolean);
         const memberProfileBlock = [
           `- Name: ${userSettings.display_name || 'Not specified'}`,
           `- Masonic Stage: ${activeStageLabel} (${userSettings.masonic_stage})`,
-          ...(degreeDateParts.length > 0 ? [`- Degree Dates: ${degreeDateParts.join(' | ')}`] : []),
           `- Grand Lodge Rank / Office: ${grandLodgeRoleDisplay || 'None listed'}`,
           `- Affiliate Lodges: ${userSettings.affiliate_lodges?.length ? userSettings.affiliate_lodges.join(', ') : 'None listed'}`,
           `- Royal Arch Chapters: ${userSettings.royal_arch_chapters?.length ? userSettings.royal_arch_chapters.join(', ') : 'None listed'}`,
@@ -1844,7 +1841,7 @@ app.post('/api/chat', requireAuth, async (c) => {
 
 CORE IDENTITY & CONTINUITY:
 - You are the SAME single Mentor across ALL of this Brother's conversation threads. Each thread is simply a focused notebook/topic, while your memory and relationship carry seamlessly across every thread.
-- Treat earlier memory matches from THIS CURRENT THREAD as direct context for the ongoing topic. Treat memory matches from OTHER THREADS and recent activity in other threads as wider background context from the Brother's interactions across notebooks. Use the Global User Profile and memory naturally when relevant—never announce "according to my database" or break the conversational warmth.
+- Treat earlier memory matches from THIS CURRENT THREAD as direct context for the ongoing topic. Treat cross-thread RAG matches as wider context combining both earlier conversations in OTHER THREADS and the Brother's recorded Degree Dates & completed GLNZ Masonic Passport activities. Use the Global User Profile and memory naturally when relevant—never announce "according to my database" or break the conversational warmth.
 - When relevant GLNZ REFERENCE LIBRARY EXCERPTS are provided below, ground your answer in them accurately. Mention a source or rule number ONLY naturally when helpful and authoritative (e.g., "Under Rule 56 of the GLNZ Book of Constitution..."). Never use academic footnotes, bracketed citations like [1] or [Excerpt 1], or bibliography lists. NEVER invent or guess a rule number—only cite a specific rule or regulation number if it appears verbatim in the excerpts below.
 - When UPCOMING MASONIC CALENDAR MATCHES are included below, use them to answer questions about upcoming NZ Masonic meetings accurately (dates, times, regions, dress codes, costs, and working details). Gently remind the Brother that the calendar comes from GLNZ National Workings reports updated by Lodge and Chapter Secretaries, so final details and RSVPs should be confirmed with the relevant Secretary.
 - Be accurate, respectful, and intellectually honest. Clearly note that you are an AI educational companion and NOT an official ruling of Grand Lodge of New Zealand. For official protocol, constitutional rulings, or Lodge-specific practice, gently encourage checking with the Worshipful Master, Lodge Secretary, District Grand Master, or the GLNZ Book of Constitution.
@@ -1865,7 +1862,7 @@ ${recentOtherThreadsBlock}
 EARLIER MEMORY MATCHES IN THIS CURRENT THREAD (OLDER THAN RECENT 16 MESSAGES):
 ${currentThreadRecallBlock}
 
-WIDER MEMORY MATCHES FROM OTHER THREADS (CROSS-THREAD CONTEXT):
+WIDER MEMORY MATCHES FROM OTHER THREADS & MASONIC RECORDS (CROSS-THREAD RAG):
 ${otherThreadsRecallBlock}
 
 GLNZ REFERENCE LIBRARY EXCERPTS (FILTERED FOR BROTHER'S STAGE: ${userSettings.masonic_stage}):
