@@ -16,8 +16,14 @@ import {
   recordKnowledgeSyncStatus,
   getKnowledgeSyncStatus,
   searchKnowledgeChunksFTS,
-  getKnowledgeChunksForVectorSearch
+  getKnowledgeChunksForVectorSearch,
+  getAllCalendarSources,
+  getDeduplicatedCalendarEvents
 } from './database.js';
+import {
+  isCalendarFolderPath,
+  syncDriveCalendarFiles
+} from './calendar_sync.js';
 
 const EMBEDDING_MODEL = 'gemini-embedding-001';
 const EMBEDDING_DIM = 768;
@@ -625,13 +631,15 @@ export async function syncDriveLibrary({ force = false } = {}) {
 
     try {
       const remoteFiles = await listDriveLibraryFiles();
-      summary.totalFiles = remoteFiles.length;
-      const remoteIds = new Set(remoteFiles.map(f => f.driveFileId));
+      const calendarFiles = remoteFiles.filter(f => isCalendarFolderPath(f.folderPath));
+      const ragFiles = remoteFiles.filter(f => !isCalendarFolderPath(f.folderPath));
+      summary.totalFiles = ragFiles.length;
+      const remoteIds = new Set(ragFiles.map(f => f.driveFileId));
 
       const existingDocs = getAllKnowledgeDocuments();
       const existingById = new Map(existingDocs.map(d => [d.drive_file_id, d]));
 
-      // 1. Delete files removed or trashed in Google Drive (ON DELETE CASCADE cleans chunks + FTS5)
+      // 1. Delete RAG files removed, trashed, or moved into Masonic Calendar folder (ON DELETE CASCADE cleans chunks + FTS5)
       for (const existing of existingDocs) {
         if (!remoteIds.has(existing.drive_file_id)) {
           deleteKnowledgeDocument(existing.drive_file_id);
@@ -640,8 +648,8 @@ export async function syncDriveLibrary({ force = false } = {}) {
         }
       }
 
-      // 2. Process added, updated, moved, or unchanged files
-      for (const file of remoteFiles) {
+      // 2. Process added, updated, moved, or unchanged RAG files
+      for (const file of ragFiles) {
         const meta = classifyDriveDocument(file.folderPath, file.name);
         const existing = existingById.get(file.driveFileId);
         const checksumMatches = file.checksum
@@ -742,6 +750,13 @@ export async function syncDriveLibrary({ force = false } = {}) {
         }
       }
 
+      // 3. Sync Masonic Calendar PDFs into structured SQLite calendar tables (excluded from RAG chunks)
+      const calStats = await syncDriveCalendarFiles(calendarFiles, downloadDriveFile, { force });
+      summary.calendar = calStats;
+      if (Array.isArray(calStats.errors) && calStats.errors.length > 0) {
+        summary.errors.push(...calStats.errors);
+      }
+
       summary.durationMs = Date.now() - startedAt;
       const finalStatus = summary.errors.length > 0 ? 'partial' : 'ok';
       const syncRecord = recordKnowledgeSyncStatus({
@@ -772,11 +787,15 @@ export function getLibraryOverview() {
   const documents = getAllKnowledgeDocuments();
   const syncStatus = getKnowledgeSyncStatus();
   const totalChunks = documents.reduce((acc, d) => acc + (Number(d.chunk_count) || 0), 0);
+  const calendarSources = getAllCalendarSources();
+  const calendarEventCount = getDeduplicatedCalendarEvents().totalCount;
   return {
     configured: isDriveSyncConfigured(),
     syncing: Boolean(activeSyncPromise),
     totalDocuments: documents.length,
     totalChunks,
+    calendarSources,
+    calendarEventCount,
     syncStatus,
     documents
   };

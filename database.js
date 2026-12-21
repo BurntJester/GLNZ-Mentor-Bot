@@ -398,6 +398,44 @@ export function getDb() {
     CREATE INDEX IF NOT EXISTS idx_action_rate_logs_lookup ON action_rate_logs(user_id, action, created_at);
     CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_doc ON knowledge_chunks(drive_file_id, chunk_index);
     CREATE INDEX IF NOT EXISTS idx_knowledge_docs_stage ON knowledge_documents(min_stage_rank, category);
+
+    CREATE TABLE IF NOT EXISTS calendar_sources (
+      drive_file_id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      folder_path TEXT DEFAULT '',
+      modified_time TEXT DEFAULT '',
+      checksum TEXT DEFAULT '',
+      report_start TEXT DEFAULT '',
+      report_end TEXT DEFAULT '',
+      report_produced TEXT DEFAULT '',
+      event_count INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'synced',
+      error_message TEXT DEFAULT '',
+      synced_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS calendar_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source_drive_file_id TEXT NOT NULL REFERENCES calendar_sources(drive_file_id) ON DELETE CASCADE,
+      event_date TEXT NOT NULL,
+      day_label TEXT DEFAULT '',
+      lodge_name TEXT NOT NULL,
+      region TEXT DEFAULT '',
+      venue_code TEXT DEFAULT '',
+      visitors_time TEXT DEFAULT '',
+      dress_code TEXT DEFAULT '',
+      cost TEXT DEFAULT '',
+      working TEXT DEFAULT '',
+      order_type TEXT DEFAULT 'Craft Lodge',
+      dedupe_key TEXT NOT NULL,
+      report_produced TEXT DEFAULT ''
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_calendar_events_date ON calendar_events(event_date, visitors_time);
+    CREATE INDEX IF NOT EXISTS idx_calendar_events_source ON calendar_events(source_drive_file_id);
+    CREATE INDEX IF NOT EXISTS idx_calendar_events_lodge ON calendar_events(lodge_name);
+    CREATE INDEX IF NOT EXISTS idx_calendar_events_region ON calendar_events(region);
+    CREATE INDEX IF NOT EXISTS idx_calendar_events_dedupe ON calendar_events(dedupe_key);
   `);
 
   const settingsCols = dbInstance.prepare(`PRAGMA table_info(user_settings)`).all();
@@ -1963,4 +2001,202 @@ export function getKnowledgeChunksForVectorSearch({ maxStageRank = 0, excludeCat
        AND d.min_stage_rank <= ?
        ${excludeSql}`
   ).all(...params);
+}
+
+// =========================================================================
+// MASONIC CALENDAR (NATIONAL WORKINGS STRUCTURED EVENTS)
+// =========================================================================
+
+export function getAllCalendarSources() {
+  const db = getDb();
+  return db.prepare(`SELECT * FROM calendar_sources ORDER BY report_produced DESC, name ASC`).all();
+}
+
+export function upsertCalendarSourceWithEvents(sourceMeta, events = []) {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  return runInImmediateTransaction(db, () => {
+    db.prepare(
+      `INSERT INTO calendar_sources (
+        drive_file_id, name, folder_path, modified_time, checksum,
+        report_start, report_end, report_produced, event_count, status, error_message, synced_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(drive_file_id) DO UPDATE SET
+        name = excluded.name,
+        folder_path = excluded.folder_path,
+        modified_time = excluded.modified_time,
+        checksum = excluded.checksum,
+        report_start = excluded.report_start,
+        report_end = excluded.report_end,
+        report_produced = excluded.report_produced,
+        event_count = excluded.event_count,
+        status = excluded.status,
+        error_message = excluded.error_message,
+        synced_at = excluded.synced_at`
+    ).run(
+      String(sourceMeta.driveFileId),
+      String(sourceMeta.name || ''),
+      String(sourceMeta.folderPath || ''),
+      String(sourceMeta.modifiedTime || ''),
+      String(sourceMeta.checksum || ''),
+      String(sourceMeta.reportStart || ''),
+      String(sourceMeta.reportEnd || ''),
+      String(sourceMeta.reportProduced || ''),
+      events.length,
+      String(sourceMeta.status || 'synced'),
+      String(sourceMeta.errorMessage || ''),
+      nowIso
+    );
+
+    db.prepare(`DELETE FROM calendar_events WHERE source_drive_file_id = ?`).run(String(sourceMeta.driveFileId));
+
+    const insertEvent = db.prepare(
+      `INSERT INTO calendar_events (
+        source_drive_file_id, event_date, day_label, lodge_name, region, venue_code,
+        visitors_time, dress_code, cost, working, order_type, dedupe_key, report_produced
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    for (const ev of events) {
+      insertEvent.run(
+        String(sourceMeta.driveFileId),
+        String(ev.eventDate || ''),
+        String(ev.dayLabel || ''),
+        String(ev.lodgeName || ''),
+        String(ev.region || ''),
+        String(ev.venueCode || ''),
+        String(ev.visitorsTime || ''),
+        String(ev.dressCode || ''),
+        String(ev.cost || ''),
+        String(ev.working || ''),
+        String(ev.orderType || 'Craft Lodge'),
+        String(ev.dedupeKey || ''),
+        String(ev.reportProduced || sourceMeta.reportProduced || '')
+      );
+    }
+
+    return { driveFileId: String(sourceMeta.driveFileId), eventCount: events.length };
+  });
+}
+
+export function updateCalendarSourceMetadataOnly(driveFileId, { name, folderPath, modifiedTime }) {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `UPDATE calendar_sources
+     SET name = ?, folder_path = ?, modified_time = ?, synced_at = ?
+     WHERE drive_file_id = ?`
+  ).run(
+    String(name || ''),
+    String(folderPath || ''),
+    String(modifiedTime || ''),
+    nowIso,
+    String(driveFileId)
+  );
+}
+
+export function deleteCalendarSource(driveFileId) {
+  const db = getDb();
+  return db.prepare(`DELETE FROM calendar_sources WHERE drive_file_id = ?`).run(String(driveFileId));
+}
+
+function parseEventSortMinutes(timeStr) {
+  const m = /(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(String(timeStr || ''));
+  if (!m) return 24 * 60;
+  let hh = Number(m[1]) % 12;
+  const mm = Number(m[2]);
+  if (m[3].toUpperCase() === 'PM') hh += 12;
+  return hh * 60 + mm;
+}
+
+export function getDeduplicatedCalendarEvents({
+  fromDate = '',
+  toDate = '',
+  regions = [],
+  lodges = [],
+  orderTypes = [],
+  search = '',
+  limit = null
+} = {}) {
+  const db = getDb();
+  const sources = getAllCalendarSources();
+  const rows = db.prepare(
+    `SELECT e.*, s.name AS source_name
+     FROM calendar_events e
+     JOIN calendar_sources s ON e.source_drive_file_id = s.drive_file_id
+     WHERE s.status = 'synced'`
+  ).all();
+
+  // Deduplicate keeping the newest report_produced (then highest id)
+  const byKey = new Map();
+  for (const row of rows) {
+    const key = row.dedupe_key || `${row.event_date}|${row.lodge_name}|${row.visitors_time}`;
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, row);
+      continue;
+    }
+    const existingProd = String(existing.report_produced || '');
+    const rowProd = String(row.report_produced || '');
+    if (rowProd > existingProd || (rowProd === existingProd && Number(row.id) > Number(existing.id))) {
+      byKey.set(key, row);
+    }
+  }
+
+  const deduped = Array.from(byKey.values()).sort((a, b) => {
+    const dateCmp = String(a.event_date || '').localeCompare(String(b.event_date || ''));
+    if (dateCmp !== 0) return dateCmp;
+    const tCmp = parseEventSortMinutes(a.visitors_time) - parseEventSortMinutes(b.visitors_time);
+    if (tCmp !== 0) return tCmp;
+    return String(a.lodge_name || '').localeCompare(String(b.lodge_name || ''));
+  });
+
+  // Compute filter facets from the full deduplicated set before filtering
+  const lodgeSet = new Set();
+  const regionSet = new Set();
+  const orderSet = new Set();
+  let minDate = null;
+  let maxDate = null;
+  for (const ev of deduped) {
+    if (ev.lodge_name) lodgeSet.add(ev.lodge_name);
+    if (ev.region) regionSet.add(ev.region);
+    if (ev.order_type) orderSet.add(ev.order_type);
+    if (ev.event_date) {
+      if (!minDate || ev.event_date < minDate) minDate = ev.event_date;
+      if (!maxDate || ev.event_date > maxDate) maxDate = ev.event_date;
+    }
+  }
+
+  const facets = {
+    lodges: Array.from(lodgeSet).sort((a, b) => a.localeCompare(b)),
+    regions: Array.from(regionSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    orderTypes: Array.from(orderSet).sort((a, b) => a.localeCompare(b)),
+    dateRange: { minDate, maxDate }
+  };
+
+  const regionFilter = new Set((Array.isArray(regions) ? regions : []).map(r => String(r || '').trim().toLowerCase()).filter(Boolean));
+  const lodgeFilter = new Set((Array.isArray(lodges) ? lodges : []).map(l => String(l || '').trim().toLowerCase()).filter(Boolean));
+  const orderFilter = new Set((Array.isArray(orderTypes) ? orderTypes : []).map(o => String(o || '').trim().toLowerCase()).filter(Boolean));
+  const cleanSearch = String(search || '').trim().toLowerCase();
+  const cleanFrom = String(fromDate || '').trim();
+  const cleanTo = String(toDate || '').trim();
+
+  const filtered = deduped.filter(ev => {
+    if (cleanFrom && ev.event_date < cleanFrom) return false;
+    if (cleanTo && ev.event_date > cleanTo) return false;
+    if (regionFilter.size > 0 && !regionFilter.has(String(ev.region || '').toLowerCase())) return false;
+    if (lodgeFilter.size > 0 && !lodgeFilter.has(String(ev.lodge_name || '').toLowerCase())) return false;
+    if (orderFilter.size > 0 && !orderFilter.has(String(ev.order_type || '').toLowerCase())) return false;
+    if (cleanSearch) {
+      const hay = `${ev.lodge_name} ${ev.region} ${ev.working} ${ev.venue_code} ${ev.order_type} ${ev.event_date} ${ev.day_label}`.toLowerCase();
+      if (!hay.includes(cleanSearch)) return false;
+    }
+    return true;
+  });
+
+  const totalCount = filtered.length;
+  const maxLimit = Number(limit);
+  const events = Number.isFinite(maxLimit) && maxLimit > 0 ? filtered.slice(0, maxLimit) : filtered;
+
+  return { events, totalCount, facets, sources };
 }
