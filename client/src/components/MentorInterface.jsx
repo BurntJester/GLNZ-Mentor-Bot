@@ -137,6 +137,7 @@ export default function MentorInterface({
     onSelectThread,
     onOpenDashboard,
     onOpenProfile,
+    onOpenCalendar,
     onOpenStyle,
     onOpenAwards,
     onOpenSubscription,
@@ -403,6 +404,14 @@ export default function MentorInterface({
                         Awards ({awards.length})
                     </button>
                 </div>
+                {onOpenCalendar && (
+                    <button
+                        onClick={onOpenCalendar}
+                        className="w-full py-1.5 px-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 hover:border-oxblood-600/70 text-neutral-200 hover:text-white text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
+                    >
+                        Masonic Calendar
+                    </button>
+                )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-1">

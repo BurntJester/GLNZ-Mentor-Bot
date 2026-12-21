@@ -66,6 +66,8 @@ import {
   getAllUserSubscriptions,
   MASONIC_STAGES,
   normalizeMasonicStage,
+  getMasonicStageRank,
+  getDeduplicatedCalendarEvents,
   GRAND_LODGE_ROLES,
   formatGrandLodgeRoleDisplay,
   resolveOfficialLodge,
@@ -79,6 +81,7 @@ import {
   isDriveSyncConfigured,
   startMidnightLibrarySyncScheduler
 } from './knowledge_rag.js';
+import { searchCalendarEventsForChat } from './calendar_sync.js';
 import {
   getPolarServerMode,
   isPolarConfigured,
@@ -1331,6 +1334,69 @@ app.post('/api/awards/resolve', requireAuth, async (c) => {
 });
 
 // =========================================================================
+// MASONIC CALENDAR (EA+ GATED)
+// =========================================================================
+
+function parseMultiQueryParam(c, key) {
+  const values = c.req.queries(key) || [];
+  const out = [];
+  for (const val of values) {
+    for (const part of String(val || '').split(',')) {
+      const clean = part.trim();
+      if (clean) out.push(clean);
+    }
+  }
+  return out;
+}
+
+app.get('/api/calendar', requireAuth, async (c) => {
+  try {
+    const settings = await getUserSettings(c.get('userId'));
+    if (getMasonicStageRank(settings.masonic_stage) < 1) {
+      return c.json({
+        success: true,
+        locked: true,
+        minStage: 'ea',
+        currentStage: settings.masonic_stage,
+        message: 'The Masonic Calendar is available to Entered Apprentices and above. Update your Masonic Stage in My Profile to unlock it.',
+        events: [],
+        totalCount: 0,
+        facets: { lodges: [], regions: [], orderTypes: [], dateRange: { minDate: null, maxDate: null } },
+        sources: []
+      });
+    }
+
+    const fromDate = String(c.req.query('from') || '').trim();
+    const toDate = String(c.req.query('to') || '').trim();
+    const search = String(c.req.query('search') || '').trim();
+    const regions = parseMultiQueryParam(c, 'region');
+    const lodges = parseMultiQueryParam(c, 'lodge');
+    const orderTypes = parseMultiQueryParam(c, 'order');
+
+    const calData = getDeduplicatedCalendarEvents({
+      fromDate,
+      toDate,
+      regions,
+      lodges,
+      orderTypes,
+      search
+    });
+
+    return c.json({
+      success: true,
+      locked: false,
+      currentStage: settings.masonic_stage,
+      affiliateLodges: settings.affiliate_lodges || [],
+      royalArchChapters: settings.royal_arch_chapters || [],
+      ...calData
+    });
+  } catch (error) {
+    console.error('Failed to load Masonic Calendar:', error);
+    return c.json({ error: 'Failed to load Masonic Calendar.' }, 500);
+  }
+});
+
+// =========================================================================
 // CONVERSATION THREADS
 // =========================================================================
 
@@ -1623,6 +1689,10 @@ app.post('/api/chat', requireAuth, async (c) => {
             ? (recentHistory[0]?.id ?? null)
             : null;
         const userSettings = await getUserSettings(userId);
+        const calendarHits = searchCalendarEventsForChat(userInput, {
+          userStage: userSettings.masonic_stage,
+          limit: 10
+        });
         const [
           globalProfileSummary,
           milestoneState,
@@ -1688,6 +1758,24 @@ app.post('/api/chat', requireAuth, async (c) => {
               .join('\n\n')
           : 'No specific GLNZ reference library excerpts matched this question.';
 
+        const calendarSection = calendarHits.length > 0
+          ? `\n\nUPCOMING MASONIC CALENDAR MATCHES (GLNZ NATIONAL WORKINGS REPORT — EA+ VERIFIED):\n` +
+            calendarHits
+              .map(ev => {
+                const metaParts = [
+                  `${ev.event_date} (${ev.day_label})`,
+                  ev.visitors_time || 'Time TBA',
+                  `${ev.lodge_name} [${ev.order_type}]`,
+                  ev.region,
+                  ev.venue_code ? `At: ${ev.venue_code}` : '',
+                  ev.dress_code ? `Dress: ${ev.dress_code}` : '',
+                  ev.cost ? `Cost: $${ev.cost}` : ''
+                ].filter(Boolean);
+                return `- ${metaParts.join(' | ')}${ev.working ? `\n  Working: ${ev.working}` : ''}`;
+              })
+              .join('\n')
+          : '';
+
         const recentOtherThreadsBlock = otherThreadSnippets.length > 0
           ? otherThreadSnippets
               .map(s => `- [Thread: "${s.threadTitle}"]: ${s.excerpt}`)
@@ -1715,6 +1803,7 @@ CORE IDENTITY & CONTINUITY:
 - You are the SAME single Mentor across ALL of this Brother's conversation threads. Each thread is simply a focused notebook/topic, while your memory and relationship carry seamlessly across every thread.
 - Treat earlier memory matches from THIS CURRENT THREAD as direct context for the ongoing topic. Treat memory matches from OTHER THREADS and recent activity in other threads as wider background context from the Brother's interactions across notebooks. Use the Global User Profile and memory naturally when relevant—never announce "according to my database" or break the conversational warmth.
 - When relevant GLNZ REFERENCE LIBRARY EXCERPTS are provided below, ground your answer in them accurately. Mention a source or rule number ONLY naturally when helpful and authoritative (e.g., "Under Rule 56 of the GLNZ Book of Constitution..."). Never use academic footnotes, bracketed citations like [1] or [Excerpt 1], or bibliography lists. NEVER invent or guess a rule number—only cite a specific rule or regulation number if it appears verbatim in the excerpts below.
+- When UPCOMING MASONIC CALENDAR MATCHES are included below, use them to answer questions about upcoming NZ Masonic meetings accurately (dates, times, regions, dress codes, costs, and working details). Gently remind the Brother that the calendar comes from GLNZ National Workings reports updated by Lodge and Chapter Secretaries, so final details and RSVPs should be confirmed with the relevant Secretary.
 - Be accurate, respectful, and intellectually honest. Clearly note that you are an AI educational companion and NOT an official ruling of Grand Lodge of New Zealand. For official protocol, constitutional rulings, or Lodge-specific practice, gently encourage checking with the Worshipful Master, Lodge Secretary, District Grand Master, or the GLNZ Book of Constitution.
 - Never invent ritual secrets, disclose private modes of recognition, or ask the Brother to share confidential obligations or personal data about other Brethren.
 - Format your 'reply' cleanly in Markdown (short paragraphs, occasional bolding, headings or bullet points when helpful).
@@ -1737,7 +1826,7 @@ WIDER MEMORY MATCHES FROM OTHER THREADS (CROSS-THREAD CONTEXT):
 ${otherThreadsRecallBlock}
 
 GLNZ REFERENCE LIBRARY EXCERPTS (FILTERED FOR BROTHER'S STAGE: ${userSettings.masonic_stage}):
-${knowledgeExcerptsBlock}
+${knowledgeExcerptsBlock}${calendarSection}
 
 BROTHER'S EARNED STUDY AWARDS:
 ${earnedAwardsBlock}

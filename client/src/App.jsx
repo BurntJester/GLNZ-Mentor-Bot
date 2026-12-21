@@ -292,6 +292,7 @@ export default function App() {
                                             onSelectThread={handleSelectThread}
                                             onOpenDashboard={() => openDashboard('profile')}
                                             onOpenProfile={() => openDashboard('profile')}
+                                            onOpenCalendar={() => openDashboard('calendar')}
                                             onOpenStyle={() => openDashboard('style')}
                                             onOpenAwards={() => openDashboard('awards')}
                                             onOpenSubscription={() => openDashboard('subscription')}

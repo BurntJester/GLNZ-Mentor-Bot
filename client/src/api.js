@@ -195,6 +195,11 @@ export const api = {
         return handleResponse(res, 'Failed to resolve award');
     },
 
+    async getCalendar() {
+        const res = await authFetch(`${API_BASE}/calendar`);
+        return handleResponse(res, 'Failed to load Masonic Calendar');
+    },
+
     async getAdminModeration() {
         const res = await authFetch(`${API_BASE}/admin/moderation`);
         return handleResponse(res, 'Failed to fetch moderation logs');

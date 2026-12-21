@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { UserProfile, UserButton, useUser } from "@clerk/react";
 import { api } from '../api';
 import SubscriptionPanel from './SubscriptionPanel';
+import CalendarPanel from './CalendarPanel';
 import SearchableSelect from './SearchableSelect';
 import { GLNZ_LODGES, ROYAL_ARCH_CHAPTERS } from '../data/masonicDirectory';
 
@@ -255,6 +256,7 @@ export default function GlobalProfileModal({
     useEffect(() => {
         if (
             selectedTab !== 'profile' &&
+            selectedTab !== 'calendar' &&
             selectedTab !== 'account' &&
             selectedTab !== 'style' &&
             selectedTab !== 'awards' &&
@@ -1091,6 +1093,8 @@ export default function GlobalProfileModal({
 
     const mobileDetailTitle = selectedTab === 'profile'
         ? 'Profile'
+        : selectedTab === 'calendar'
+        ? 'Calendar'
         : selectedTab === 'account'
         ? 'Account'
         : selectedTab === 'style'
@@ -1135,6 +1139,23 @@ export default function GlobalProfileModal({
                             <span className={`text-[9px] uppercase font-mono ${selectedTab === 'profile' ? 'text-oxblood-700' : 'text-amber-300'}`}>
                                 {masonicStage}
                             </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => handleSelectTab('calendar')}
+                            className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer border ${
+                                selectedTab === 'calendar'
+                                    ? 'bg-white text-oxblood-900 border-white font-bold shadow-sm'
+                                    : 'bg-oxblood-950/65 hover:bg-oxblood-800 text-oxblood-100 hover:text-white border-white/15 font-semibold'
+                            }`}
+                        >
+                            <span>Calendar</span>
+                            {masonicStage === 'public' && (
+                                <span className={`text-[9px] uppercase font-mono ${selectedTab === 'calendar' ? 'text-oxblood-700' : 'text-amber-300'}`}>
+                                    EA+
+                                </span>
+                            )}
                         </button>
 
                         <button
@@ -1296,6 +1317,11 @@ export default function GlobalProfileModal({
                             <div className="flex-1 min-h-0 overflow-hidden">
                                 {selectedTab === 'profile' ? (
                                     renderProfileTab()
+                                ) : selectedTab === 'calendar' ? (
+                                    <CalendarPanel
+                                        masonicStage={masonicStage}
+                                        onOpenProfile={() => handleSelectTab('profile')}
+                                    />
                                 ) : selectedTab === 'account' ? (
                                     <div className="h-full overflow-y-auto p-4 md:p-8 flex justify-center">
                                         <UserProfile routing="hash" />

@@ -81,9 +81,14 @@ export default function AdminModerationModal({ onClose }) {
             if (Array.isArray(s.errors) && s.errors.length > 0) {
                 parts.push(`${s.errors.length} error${s.errors.length === 1 ? '' : 's'}`);
             }
+            let calNote = '';
+            if (s.calendar && typeof s.calendar === 'object') {
+                const c = s.calendar;
+                calNote = ` | Calendar: ${c.added ?? 0} added, ${c.updated ?? 0} updated, ${c.deleted ?? 0} deleted, ${c.skipped ?? 0} skipped`;
+            }
             setSyncFeedback({
                 ok: Boolean(res?.ok && (!Array.isArray(s.errors) || s.errors.length === 0)),
-                text: `Sync complete${secs ? ` (${secs})` : ''}: ${parts.join(', ')}.`
+                text: `Sync complete${secs ? ` (${secs})` : ''}: ${parts.join(', ')}${calNote}.`
             });
         } catch (err) {
             setSyncFeedback({
@@ -537,6 +542,9 @@ export default function AdminModerationModal({ onClose }) {
                         <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
                             <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Documents</div>
                             <div className="text-xl font-black text-white mt-0.5">{library?.totalDocuments ?? 0}</div>
+                            <div className="text-[10px] text-neutral-500 mt-0.5">
+                                {library?.calendarEventCount ?? 0} calendar events
+                            </div>
                         </div>
                         <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
                             <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Indexed Chunks</div>
@@ -679,6 +687,63 @@ export default function AdminModerationModal({ onClose }) {
                                             ))}
                                         </tbody>
                                     </table>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Masonic Calendar Sources */}
+                        {Array.isArray(library?.calendarSources) && library.calendarSources.length > 0 && (
+                            <div className="mt-5 space-y-2">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300 px-1">
+                                    Masonic Calendar Sources ({library.calendarEventCount ?? 0} unique events)
+                                </div>
+                                <div className="border border-neutral-800 rounded-xl overflow-hidden bg-neutral-950/70">
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left border-collapse text-xs">
+                                            <thead>
+                                                <tr className="border-b border-neutral-800 bg-neutral-950 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                                                    <th className="py-2.5 px-4">Calendar Report</th>
+                                                    <th className="py-2.5 px-3">Date Range</th>
+                                                    <th className="py-2.5 px-3 text-right">Events</th>
+                                                    <th className="py-2.5 px-3">Status</th>
+                                                    <th className="py-2.5 px-4 text-right">Synced</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-neutral-800/70">
+                                                {library.calendarSources.map(src => (
+                                                    <tr key={src.drive_file_id} className="hover:bg-neutral-900/75 transition-colors">
+                                                        <td className="py-2.5 px-4">
+                                                            <div className="font-semibold text-white">{src.name}</div>
+                                                            <div className="text-[10px] text-neutral-500">
+                                                                {src.folder_path || 'Masonic Calendar'}
+                                                            </div>
+                                                        </td>
+                                                        <td className="py-2.5 px-3 whitespace-nowrap font-mono text-neutral-300">
+                                                            {src.report_start && src.report_end ? `${src.report_start} → ${src.report_end}` : '—'}
+                                                        </td>
+                                                        <td className="py-2.5 px-3 text-right font-mono text-white">
+                                                            {src.event_count ?? 0}
+                                                        </td>
+                                                        <td className="py-2.5 px-3">
+                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                                                                src.status === 'synced'
+                                                                    ? 'bg-emerald-950/70 text-emerald-200 border-emerald-400/40'
+                                                                    : 'bg-rose-950/70 text-rose-200 border-rose-400/40'
+                                                            }`}>
+                                                                {src.status}
+                                                            </span>
+                                                        </td>
+                                                        <td
+                                                            className="py-2.5 px-4 text-right whitespace-nowrap text-neutral-400"
+                                                            title={src.synced_at ? new Date(src.synced_at).toLocaleString() : ''}
+                                                        >
+                                                            {formatRelativeTime(src.synced_at)}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
                             </div>
                         )}
