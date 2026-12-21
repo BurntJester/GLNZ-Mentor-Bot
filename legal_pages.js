@@ -235,7 +235,7 @@ export function renderPrivacyHtml(basePath = '/') {
       <h2>1. Information We Collect</h2>
       <ul>
         <li><strong>Account &amp; Authentication Data:</strong> When you sign in via Clerk (email or Google OAuth), we receive your Clerk user identifier, verified email address, and optional display name/avatar. We never store third-party passwords.</li>
-        <li><strong>Conversation, Notes &amp; Mentoring Profile Data:</strong> Your study threads, messages, personal study notes, central Mentor style slider preferences, earned study milestones/awards, and an internal 10-category mentoring profile used to tailor responses consistently across all threads.</li>
+        <li><strong>Conversation, Notes &amp; Mentoring Profile Data:</strong> Your study threads, messages, personal study notes, central Mentor style slider preferences, Masonic Passport progress and achievements, and an internal 10-category mentoring profile used to tailor responses consistently across all threads.</li>
         <li><strong>Usage &amp; Agreement Records:</strong> Message timestamps (for hourly/weekly quota enforcement) and Terms acceptance versions/timestamps/user-agent strings.</li>
         <li><strong>Safety &amp; Moderation Logs:</strong> If a message triggers automated safety screening, the flagged message, category scores, and brief thread context are logged for administrator compliance review.</li>
       </ul>
@@ -243,7 +243,7 @@ export function renderPrivacyHtml(basePath = '/') {
       <h2>2. How We Use Information</h2>
       <ul>
         <li>To authenticate your account, save your study threads, and maintain consistent Mentor memory and style preferences across all threads.</li>
-        <li>To track study milestones/awards and enforce plan entitlements and quotas.</li>
+        <li>To track Masonic Passport progress and achievements and enforce plan entitlements and quotas.</li>
         <li>To process subscriptions via Polar.sh and deliver essential compliance notices.</li>
       </ul>
 

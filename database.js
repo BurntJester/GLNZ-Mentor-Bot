@@ -17,6 +17,13 @@ import {
   resolveOfficialChapter,
   findInvalidDirectoryEntries
 } from './client/src/data/masonicDirectory.js';
+import {
+  PASSPORT_SECTIONS,
+  PASSPORT_ITEMS_BY_KEY,
+  PASSPORT_SECTIONS_BY_KEY,
+  PASSPORT_TOTAL_ITEMS,
+  computePassportSectionsSummary
+} from './client/src/data/masonicPassport.js';
 
 export {
   GLNZ_LODGES,
@@ -436,6 +443,39 @@ export function getDb() {
     CREATE INDEX IF NOT EXISTS idx_calendar_events_lodge ON calendar_events(lodge_name);
     CREATE INDEX IF NOT EXISTS idx_calendar_events_region ON calendar_events(region);
     CREATE INDEX IF NOT EXISTS idx_calendar_events_dedupe ON calendar_events(dedupe_key);
+
+    CREATE TABLE IF NOT EXISTS user_passport_meta (
+      user_id TEXT PRIMARY KEY,
+      mentor_name TEXT DEFAULT '',
+      initiated_date TEXT DEFAULT '',
+      passed_date TEXT DEFAULT '',
+      raised_date TEXT DEFAULT '',
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS user_passport_progress (
+      user_id TEXT NOT NULL,
+      item_key TEXT NOT NULL,
+      completed INTEGER NOT NULL DEFAULT 0,
+      completed_date TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, item_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS user_achievements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      achievement_key TEXT NOT NULL,
+      section_key TEXT DEFAULT '',
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      earned_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, achievement_key)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_passport_progress_user ON user_passport_progress(user_id);
+    CREATE INDEX IF NOT EXISTS idx_user_achievements_user ON user_achievements(user_id);
   `);
 
   const settingsCols = dbInstance.prepare(`PRAGMA table_info(user_settings)`).all();
@@ -2199,4 +2239,242 @@ export function getDeduplicatedCalendarEvents({
   const events = Number.isFinite(maxLimit) && maxLimit > 0 ? filtered.slice(0, maxLimit) : filtered;
 
   return { events, totalCount, facets, sources };
+}
+
+// =========================================================================
+// ACHIEVEMENTS & GLNZ MASONIC PASSPORT
+// =========================================================================
+
+export function normalizeIsoDate(raw) {
+  if (raw === null || raw === undefined) return '';
+  const cleaned = String(raw).trim();
+  if (!cleaned) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+  if (!match) {
+    throw new Error('Invalid date format. Expected YYYY-MM-DD.');
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    throw new Error('Invalid calendar date. Expected a valid YYYY-MM-DD date.');
+  }
+  return cleaned;
+}
+
+function normalizePassportMentorName(raw) {
+  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+function buildUserPassportStateSync(db, userId) {
+  const uid = String(userId || '');
+  const metaRow = uid
+    ? db.prepare(
+        `SELECT mentor_name, initiated_date, passed_date, raised_date, updated_at
+         FROM user_passport_meta WHERE user_id = ?`
+      ).get(uid)
+    : null;
+
+  const meta = {
+    mentor_name: normalizePassportMentorName(metaRow?.mentor_name),
+    initiated_date: metaRow?.initiated_date || '',
+    passed_date: metaRow?.passed_date || '',
+    raised_date: metaRow?.raised_date || '',
+    updated_at: metaRow?.updated_at || null
+  };
+
+  const progressRows = uid
+    ? db.prepare(
+        `SELECT item_key, completed, completed_date, notes, updated_at
+         FROM user_passport_progress WHERE user_id = ?`
+      ).all(uid)
+    : [];
+
+  const progress = {};
+  for (const row of progressRows) {
+    if (!Object.prototype.hasOwnProperty.call(PASSPORT_ITEMS_BY_KEY, row.item_key)) continue;
+    progress[row.item_key] = {
+      item_key: row.item_key,
+      completed: Boolean(row.completed),
+      completed_date: row.completed_date || '',
+      notes: row.notes || '',
+      updated_at: row.updated_at || null
+    };
+  }
+
+  const achievements = uid
+    ? db.prepare(
+        `SELECT id, achievement_key, section_key, title, description, earned_at
+         FROM user_achievements WHERE user_id = ? ORDER BY earned_at ASC, id ASC`
+      ).all(uid)
+    : [];
+
+  const { sections, summary } = computePassportSectionsSummary(progress);
+
+  return {
+    meta,
+    progress,
+    sections,
+    summary,
+    achievements
+  };
+}
+
+export async function getUserPassportState(userId) {
+  const db = getDb();
+  return buildUserPassportStateSync(db, userId);
+}
+
+export async function upsertUserPassportMeta(userId, rawMeta = {}) {
+  if (!userId) throw new Error('userId is required to update Masonic Passport details.');
+  const uid = String(userId);
+  const db = getDb();
+  const hasOwn = (key) => rawMeta && Object.prototype.hasOwnProperty.call(rawMeta, key) && rawMeta[key] !== undefined;
+
+  const existing = db.prepare(
+    `SELECT mentor_name, initiated_date, passed_date, raised_date
+     FROM user_passport_meta WHERE user_id = ?`
+  ).get(uid);
+
+  const nextMentorName = hasOwn('mentor_name')
+    ? normalizePassportMentorName(rawMeta.mentor_name)
+    : normalizePassportMentorName(existing?.mentor_name);
+  const nextInitiatedDate = hasOwn('initiated_date')
+    ? normalizeIsoDate(rawMeta.initiated_date)
+    : (existing?.initiated_date || '');
+  const nextPassedDate = hasOwn('passed_date')
+    ? normalizeIsoDate(rawMeta.passed_date)
+    : (existing?.passed_date || '');
+  const nextRaisedDate = hasOwn('raised_date')
+    ? normalizeIsoDate(rawMeta.raised_date)
+    : (existing?.raised_date || '');
+  const nowIso = new Date().toISOString();
+
+  db.prepare(
+    `INSERT INTO user_passport_meta (user_id, mentor_name, initiated_date, passed_date, raised_date, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       mentor_name = excluded.mentor_name,
+       initiated_date = excluded.initiated_date,
+       passed_date = excluded.passed_date,
+       raised_date = excluded.raised_date,
+       updated_at = excluded.updated_at`
+  ).run(uid, nextMentorName, nextInitiatedDate, nextPassedDate, nextRaisedDate, nowIso);
+
+  return {
+    mentor_name: nextMentorName,
+    initiated_date: nextInitiatedDate,
+    passed_date: nextPassedDate,
+    raised_date: nextRaisedDate,
+    updated_at: nowIso
+  };
+}
+
+export async function upsertUserPassportItem(userId, payload = {}) {
+  if (!userId) throw new Error('userId is required to update a Masonic Passport activity.');
+  const uid = String(userId);
+  const itemKey = String(payload?.itemKey || '').trim();
+  const itemDef = PASSPORT_ITEMS_BY_KEY[itemKey];
+  if (!itemDef) {
+    throw new Error('Unknown Masonic Passport activity key.');
+  }
+
+  const hasCompleted = Object.prototype.hasOwnProperty.call(payload, 'completed') && payload.completed !== undefined;
+  const hasDate = Object.prototype.hasOwnProperty.call(payload, 'completedDate') && payload.completedDate !== undefined;
+  const hasNotes = Object.prototype.hasOwnProperty.call(payload, 'notes') && payload.notes !== undefined;
+
+  const validatedDate = hasDate ? normalizeIsoDate(payload.completedDate) : undefined;
+  const nowIso = new Date().toISOString();
+  const db = getDb();
+
+  return runInImmediateTransaction(db, () => {
+    const existing = db.prepare(
+      `SELECT completed, completed_date, notes
+       FROM user_passport_progress WHERE user_id = ? AND item_key = ?`
+    ).get(uid, itemKey);
+
+    const prevCompleted = Boolean(existing?.completed);
+    const prevDate = existing?.completed_date || '';
+    const prevNotes = existing?.notes || '';
+
+    const nextDate = hasDate ? validatedDate : prevDate;
+    let nextCompleted = hasCompleted ? Boolean(payload.completed) : prevCompleted;
+    if (hasDate && validatedDate && !hasCompleted) {
+      nextCompleted = true;
+    }
+    const nextNotes = hasNotes ? String(payload.notes ?? '').trim().slice(0, 1000) : prevNotes;
+
+    db.prepare(
+      `INSERT INTO user_passport_progress (user_id, item_key, completed, completed_date, notes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, item_key) DO UPDATE SET
+         completed = excluded.completed,
+         completed_date = excluded.completed_date,
+         notes = excluded.notes,
+         updated_at = excluded.updated_at`
+    ).run(uid, itemKey, nextCompleted ? 1 : 0, nextDate, nextNotes, nowIso);
+
+    const section = PASSPORT_SECTIONS_BY_KEY[itemDef.sectionKey];
+    let newlyUnlockedAchievement = null;
+
+    if (section) {
+      const sectionKeys = section.items.map(i => i.key);
+      const placeholders = sectionKeys.map(() => '?').join(', ');
+      const countRow = db.prepare(
+        `SELECT COUNT(*) AS cnt FROM user_passport_progress
+         WHERE user_id = ? AND completed = 1 AND item_key IN (${placeholders})`
+      ).get(uid, ...sectionKeys);
+      const completedInSection = Number(countRow?.cnt || 0);
+
+      if (completedInSection === sectionKeys.length) {
+        const existingAch = db.prepare(
+          `SELECT id, achievement_key, section_key, title, description, earned_at
+           FROM user_achievements WHERE user_id = ? AND achievement_key = ?`
+        ).get(uid, section.achievementKey);
+        if (!existingAch) {
+          const ins = db.prepare(
+            `INSERT INTO user_achievements (user_id, achievement_key, section_key, title, description, earned_at)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          ).run(
+            uid,
+            section.achievementKey,
+            section.key,
+            section.achievementTitle,
+            section.achievementDescription,
+            nowIso
+          );
+          newlyUnlockedAchievement = {
+            id: Number(ins.lastInsertRowid),
+            achievement_key: section.achievementKey,
+            section_key: section.key,
+            title: section.achievementTitle,
+            description: section.achievementDescription,
+            earned_at: nowIso
+          };
+        }
+      } else {
+        db.prepare(
+          `DELETE FROM user_achievements WHERE user_id = ? AND achievement_key = ?`
+        ).run(uid, section.achievementKey);
+      }
+    }
+
+    const state = buildUserPassportStateSync(db, uid);
+    return {
+      item: {
+        item_key: itemKey,
+        completed: nextCompleted,
+        completed_date: nextDate,
+        notes: nextNotes,
+        updated_at: nowIso
+      },
+      newlyUnlockedAchievement,
+      state
+    };
+  });
 }

@@ -361,7 +361,7 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                                                 <span className="font-bold text-emerald-300">{plan.maxTurnsPerWeek} msgs / wk</span>
                                             </li>
                                             <li className="flex justify-between gap-2">
-                                                <span className="text-neutral-500">Cross-Thread Memory &amp; Awards</span>
+                                                <span className="text-neutral-500">Cross-Thread Memory &amp; Achievements</span>
                                                 <span className="font-bold text-amber-300">Included</span>
                                             </li>
                                         </ul>
@@ -400,7 +400,7 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                     </div>
 
                     <p className="text-[11px] text-neutral-500 leading-relaxed">
-                        This modest fee acts as a sustainability and gatekeeping measure. Payments and GST/VAT are securely handled by <strong className="text-neutral-200">Polar.sh</strong>. If you cancel, your conversation threads, study notes, and earned awards are <strong className="text-neutral-200">never deleted</strong>.
+                        This modest fee acts as a sustainability and gatekeeping measure. Payments and GST/VAT are securely handled by <strong className="text-neutral-200">Polar.sh</strong>. If you cancel, your conversation threads, study notes, and Masonic Passport progress &amp; achievements are <strong className="text-neutral-200">never deleted</strong>.
                     </p>
                 </>
             )}

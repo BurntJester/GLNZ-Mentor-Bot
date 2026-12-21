@@ -102,7 +102,7 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                                 3. Automated Moderation &amp; Data Handling
                             </h3>
                             <p>
-                                Messages are processed via Google&apos;s Gemini API and pre-screened via OpenAI&apos;s Moderation API to ensure safe, lawful operation. By continuing, you consent to automated screening and acknowledge that flagged messages may be blocked and logged for compliance review. Study threads, style settings, awards, and your internal mentoring profile persist across threads to provide continuous mentoring.
+                                Messages are processed via Google&apos;s Gemini API and pre-screened via OpenAI&apos;s Moderation API to ensure safe, lawful operation. By continuing, you consent to automated screening and acknowledge that flagged messages may be blocked and logged for compliance review. Study threads, style settings, Masonic Passport progress, achievements, and your internal mentoring profile persist across threads to provide continuous mentoring.
                             </p>
                         </section>
 

@@ -5,7 +5,6 @@ import GlobalProfileModal from './components/GlobalProfileModal';
 import MentorInterface from './components/MentorInterface';
 import TermsModal from './components/TermsModal';
 import AdminModerationModal from './components/AdminModerationModal';
-import MilestoneModal from './components/MilestoneModal';
 import logoOutline from './assets/logo-outline.png';
 import logoFilled from './assets/logo-filled.png';
 import { api } from './api';
@@ -23,11 +22,6 @@ export default function App() {
     const [banInfo, setBanInfo] = useState(null);
     const [serverRole, setServerRole] = useState(null);
     const [checkoutSuccess, setCheckoutSuccess] = useState(false);
-
-    // Optional pending award modal triggered directly from Dashboard
-    const [dashboardPendingAward, setDashboardPendingAward] = useState(null);
-    const [resolvingDashAward, setResolvingDashAward] = useState(false);
-    const [dashAwardError, setDashAwardError] = useState('');
 
     const [authMode, setAuthMode] = useState(() => {
         if (typeof window === 'undefined') return 'sign-in';
@@ -122,22 +116,6 @@ export default function App() {
     const openDashboard = (tab = 'profile') => {
         setDashboardTab(tab);
         setIsDashboardOpen(true);
-    };
-
-    const handleResolveDashAward = async (payload) => {
-        if (resolvingDashAward) return;
-        setResolvingDashAward(true);
-        setDashAwardError('');
-        try {
-            const res = await api.resolveAward({ ...payload, threadId: activeThreadId });
-            if (res?.success) {
-                setDashboardPendingAward(null);
-            }
-        } catch (err) {
-            setDashAwardError(err.message || 'Failed to resolve award.');
-        } finally {
-            setResolvingDashAward(false);
-        }
     };
 
     return (
@@ -294,7 +272,7 @@ export default function App() {
                                             onOpenProfile={() => openDashboard('profile')}
                                             onOpenCalendar={() => openDashboard('calendar')}
                                             onOpenStyle={() => openDashboard('style')}
-                                            onOpenAwards={() => openDashboard('awards')}
+                                            onOpenAchievements={() => openDashboard('achievements')}
                                             onOpenSubscription={() => openDashboard('subscription')}
                                             onAccountBanned={(info) => setBanInfo(info)}
                                             externalSettingsNonce={settingsNonce}
@@ -312,7 +290,6 @@ export default function App() {
                                                 if (Number(tid) === Number(activeThreadId)) setActiveThreadId(null);
                                             }}
                                             onSettingsSaved={() => setSettingsNonce(n => n + 1)}
-                                            onOpenPendingAward={(award) => setDashboardPendingAward(award)}
                                         />
                                     )}
                                 </div>
@@ -336,25 +313,12 @@ export default function App() {
                                     }
                                 }}
                                 onSettingsSaved={() => setSettingsNonce(n => n + 1)}
-                                onOpenPendingAward={(award) => {
-                                    setIsDashboardOpen(false);
-                                    setDashboardPendingAward(award);
-                                }}
                             />
                         )}
 
                         {isModerationModalOpen && isAdmin && (
                             <AdminModerationModal onClose={() => setIsModerationModalOpen(false)} />
                         )}
-
-                        <MilestoneModal
-                            milestone={dashboardPendingAward}
-                            isOpen={Boolean(dashboardPendingAward)}
-                            isSubmitting={resolvingDashAward}
-                            error={dashAwardError}
-                            onClose={() => setDashboardPendingAward(null)}
-                            onResolve={handleResolveDashAward}
-                        />
                     </>
                 )}
             </Show>

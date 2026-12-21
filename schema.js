@@ -1,6 +1,6 @@
 // Strict JSON schemas returned by Gemini for the GLNZ Freemason Mentor engine.
 // 1. GLOBAL_PROFILE_CATEGORIES & globalProfileUpdateSchema: Cross-thread Global User Profile (10 categories, max 10 bullets + 1 summary each).
-// 2. mentorResponseSchema: Synchronous Mentor turn response (reply, 2 suggested next topics, optional thread title, award milestone signal).
+// 2. mentorResponseSchema: Synchronous Mentor turn response (reply, 2 suggested next topics, optional thread title).
 // 3. awardProposalSchema: Generated Award / Distinction details when a milestone is earned.
 
 import { Type } from '@google/genai';
@@ -105,25 +105,9 @@ export const mentorResponseSchema = {
     thread_title: {
       type: Type.STRING,
       description: 'If the current thread title is "New Conversation", supply a crisp 3-6 word title summarising the topic. Otherwise leave empty string "".'
-    },
-    award_milestone: {
-      type: Type.OBJECT,
-      description: 'Respect MILESTONE ELIGIBILITY in context. Most turns MUST be "none". Use "minor" when the Brother completes a thoughtful study exchange or deepens understanding on a topic. Use "major" ONLY when they reach a substantial milestone of consistent study or reflection.',
-      properties: {
-        tier: {
-          type: Type.STRING,
-          enum: ['none', 'minor', 'major'],
-          description: '"minor" for a Study Milestone, "major" for a Major Distinction, otherwise "none".'
-        },
-        reason: {
-          type: Type.STRING,
-          description: 'One concise sentence describing what study, insight, or dedication earned this recognition. Leave empty if tier is "none".'
-        }
-      },
-      required: ['tier']
     }
   },
-  required: ['reply', 'suggested_topics', 'award_milestone']
+  required: ['reply', 'suggested_topics']
 };
 
 export const awardProposalSchema = {

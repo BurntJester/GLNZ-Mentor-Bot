@@ -3,6 +3,7 @@ import { UserProfile, UserButton, useUser } from "@clerk/react";
 import { api } from '../api';
 import SubscriptionPanel from './SubscriptionPanel';
 import CalendarPanel from './CalendarPanel';
+import AchievementsPanel from './AchievementsPanel';
 import SearchableSelect from './SearchableSelect';
 import { GLNZ_LODGES, ROYAL_ARCH_CHAPTERS } from '../data/masonicDirectory';
 
@@ -119,7 +120,6 @@ export default function GlobalProfileModal({
     onThreadCreated,
     onThreadDeleted,
     onSettingsSaved = null,
-    onOpenPendingAward = null,
     initialTab = 'profile',
     checkoutSuccess = false,
     onRoleSynced = null
@@ -128,7 +128,9 @@ export default function GlobalProfileModal({
     const [threads, setThreads] = useState([]);
     const [userLimits, setUserLimits] = useState(null);
     const [userRole, setUserRole] = useState('free');
-    const [selectedTab, setSelectedTab] = useState(initialTab || 'profile'); // 'profile', 'style', 'awards', 'subscription', 'account', or thread ID
+    const [selectedTab, setSelectedTab] = useState(
+        () => (initialTab === 'awards' ? 'achievements' : (initialTab || 'profile'))
+    ); // 'profile', 'calendar', 'style', 'achievements', 'subscription', 'account', or thread ID
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState('');
     const [selectedThreadDetails, setSelectedThreadDetails] = useState(null);
@@ -165,10 +167,14 @@ export default function GlobalProfileModal({
     const [savingSliders, setSavingSliders] = useState(false);
     const [sliderSavedMsg, setSliderSavedMsg] = useState('');
 
-    // Awards state
-    const [awards, setAwards] = useState([]);
-    const [pendingMilestone, setPendingMilestone] = useState(null);
-    const [eligibility, setEligibility] = useState(null);
+    // Achievements / Masonic Passport summary state
+    const [passportSummary, setPassportSummary] = useState({
+        completedItems: 0,
+        totalItems: 35,
+        completedSections: 0,
+        totalSections: 4,
+        percent: 0
+    });
 
     const handleSelectTab = (tab) => {
         setSelectedTab(tab);
@@ -189,14 +195,12 @@ export default function GlobalProfileModal({
         setIsLoading(true);
         setErrorMessage('');
         try {
-            const [threadsRes, awardsRes] = await Promise.all([
-                api.getThreads(),
-                api.getAwards()
-            ]);
+            const threadsRes = await api.getThreads();
             if (threadsRes?.success) {
                 setThreads(threadsRes.threads || []);
                 if (threadsRes.limits) setUserLimits(threadsRes.limits);
                 if (threadsRes.role) setUserRole(threadsRes.role);
+                if (threadsRes.passportSummary) setPassportSummary(threadsRes.passportSummary);
                 if (threadsRes.settings) {
                     setSliders({
                         slider_length: Number(threadsRes.settings.slider_length) || 0,
@@ -236,11 +240,6 @@ export default function GlobalProfileModal({
                     setGrandLodgeRoles(threadsRes.grandLodgeRoles);
                 }
             }
-            if (awardsRes?.success) {
-                setAwards(awardsRes.awards || []);
-                setPendingMilestone(awardsRes.pendingMilestone || null);
-                setEligibility(awardsRes.eligibility || null);
-            }
         } catch (err) {
             console.error(err);
             setErrorMessage(err.message || 'Failed to load dashboard data.');
@@ -259,7 +258,7 @@ export default function GlobalProfileModal({
             selectedTab !== 'calendar' &&
             selectedTab !== 'account' &&
             selectedTab !== 'style' &&
-            selectedTab !== 'awards' &&
+            selectedTab !== 'achievements' &&
             selectedTab !== 'subscription'
         ) {
             setSelectedThreadDetails(null);
@@ -1012,85 +1011,6 @@ export default function GlobalProfileModal({
         </div>
     );
 
-    const renderAwardsTab = () => (
-        <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h3 className="text-lg md:text-2xl font-bold text-amber-300">Study Awards &amp; Milestones</h3>
-                    <p className="text-xs text-neutral-400 mt-1">
-                        Recognition earned across all of your study threads ({eligibility?.totalTurns ?? 0} total mentoring exchanges recorded).
-                    </p>
-                </div>
-            </div>
-
-            {pendingMilestone && (
-                <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-400/50 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                            Award Waiting
-                        </div>
-                        <div className="text-sm font-bold text-white mt-0.5">
-                            {pendingMilestone.award?.title || 'New Study Milestone'}
-                        </div>
-                    </div>
-                    {onOpenPendingAward && (
-                        <button
-                            onClick={() => onOpenPendingAward(pendingMilestone)}
-                            className="px-4 py-2 rounded-xl bg-white hover:bg-neutral-200 text-oxblood-900 text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
-                        >
-                            Review &amp; Claim
-                        </button>
-                    )}
-                </div>
-            )}
-
-            {awards.length === 0 ? (
-                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-8 text-center space-y-2">
-                    <div className="text-3xl text-neutral-700">✦</div>
-                    <p className="text-sm font-semibold text-neutral-200">No awards earned yet</p>
-                    <p className="text-xs text-neutral-500">
-                        Continue studying and reflecting with your Mentor. Study Milestones unlock starting around 10 exchanges across your threads.
-                    </p>
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {awards.map(award => {
-                        const isMajor = award.tier === 'major';
-                        return (
-                            <div
-                                key={award.id}
-                                className={`rounded-2xl border p-4 space-y-2 ${
-                                    isMajor
-                                        ? 'bg-amber-950/15 border-amber-500/45'
-                                        : 'bg-neutral-950 border-neutral-800'
-                                }`}
-                            >
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
-                                        isMajor
-                                            ? 'bg-amber-950/80 text-amber-200 border-amber-400/50'
-                                            : 'bg-oxblood-900 text-white border-oxblood-600/80'
-                                    }`}>
-                                        {isMajor ? '★ Major Distinction' : '✦ Study Milestone'}
-                                    </span>
-                                    <span className="text-[10px] text-neutral-500">
-                                        {award.awarded_at ? new Date(award.awarded_at).toLocaleDateString() : ''}
-                                    </span>
-                                </div>
-                                <div className="text-sm font-bold text-white">{award.title}</div>
-                                <div className="text-[11px] text-neutral-400 leading-relaxed">{award.description}</div>
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-
-            <p className="text-[11px] text-neutral-500 leading-relaxed">
-                Note: These mentoring milestones are personal encouragement badges within the app and are not official Grand Lodge of New Zealand honours or ranks.
-            </p>
-        </div>
-    );
-
     const mobileDetailTitle = selectedTab === 'profile'
         ? 'Profile'
         : selectedTab === 'calendar'
@@ -1099,8 +1019,8 @@ export default function GlobalProfileModal({
         ? 'Account'
         : selectedTab === 'style'
         ? 'Mentor Options'
-        : selectedTab === 'awards'
-        ? 'Awards'
+        : selectedTab === 'achievements'
+        ? 'Achievements'
         : selectedTab === 'subscription'
         ? 'Membership'
         : 'Conversation';
@@ -1173,16 +1093,16 @@ export default function GlobalProfileModal({
 
                         <button
                             type="button"
-                            onClick={() => handleSelectTab('awards')}
+                            onClick={() => handleSelectTab('achievements')}
                             className={`px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs transition-colors inline-flex items-center gap-2 cursor-pointer border ${
-                                selectedTab === 'awards'
+                                selectedTab === 'achievements'
                                     ? 'bg-white text-oxblood-900 border-white font-bold shadow-sm'
                                     : 'bg-oxblood-950/65 hover:bg-oxblood-800 text-oxblood-100 hover:text-white border-white/15 font-semibold'
                             }`}
                         >
-                            <span>Awards</span>
-                            <span className={`text-[10px] font-mono ${selectedTab === 'awards' ? 'text-oxblood-700' : 'text-amber-300'}`}>
-                                {pendingMilestone ? '● ' : ''}{awards.length}
+                            <span>Achievements</span>
+                            <span className={`text-[10px] font-mono ${selectedTab === 'achievements' ? 'text-oxblood-700' : 'text-amber-300'}`}>
+                                {passportSummary.completedItems}/{passportSummary.totalItems}
                             </span>
                         </button>
 
@@ -1328,8 +1248,18 @@ export default function GlobalProfileModal({
                                     </div>
                                 ) : selectedTab === 'style' ? (
                                     renderStyleTab()
-                                ) : selectedTab === 'awards' ? (
-                                    renderAwardsTab()
+                                ) : selectedTab === 'achievements' ? (
+                                    <AchievementsPanel
+                                        profile={{
+                                            display_name: displayName,
+                                            affiliate_lodges: affiliateLodges.filter(Boolean),
+                                            masonic_stage: masonicStage
+                                        }}
+                                        onOpenProfile={() => handleSelectTab('profile')}
+                                        onSummaryChange={(nextSummary) => {
+                                            if (nextSummary) setPassportSummary(nextSummary);
+                                        }}
+                                    />
                                 ) : selectedTab === 'subscription' ? (
                                     <SubscriptionPanel checkoutSuccess={checkoutSuccess} onRoleSynced={onRoleSynced} />
                                 ) : (

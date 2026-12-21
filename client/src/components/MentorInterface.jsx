@@ -1,9 +1,8 @@
 // Primary GLNZ Freemason Mentor interface
-// Three-column layout: Left (Threads & Quick Nav), Center (Mentor Chat + 2 Suggested Topics), Right (Study Notes & Awards)
+// Three-column layout: Left (Threads & Quick Nav), Center (Mentor Chat + 2 Suggested Topics), Right (Study Notes & Achievements)
 
 import { useState, useRef, useEffect } from 'react';
 import { api } from '../api';
-import MilestoneModal from './MilestoneModal';
 import logoOutline from '../assets/logo-outline.png';
 
 const STAGE_LABELS = {
@@ -139,7 +138,7 @@ export default function MentorInterface({
     onOpenProfile,
     onOpenCalendar,
     onOpenStyle,
-    onOpenAwards,
+    onOpenAchievements,
     onOpenSubscription,
     onAccountBanned,
     externalSettingsNonce = 0
@@ -163,13 +162,15 @@ export default function MentorInterface({
     const [savingNotes, setSavingNotes] = useState(false);
     const [notesSavedMsg, setNotesSavedMsg] = useState('');
 
-    // Central style, awards & quota
+    // Central style, achievements & quota
     const [settings, setSettings] = useState(null);
-    const [awards, setAwards] = useState([]);
-    const [pendingMilestone, setPendingMilestone] = useState(null);
-    const [isMilestoneOpen, setIsMilestoneOpen] = useState(false);
-    const [resolvingMilestone, setResolvingMilestone] = useState(false);
-    const [milestoneError, setMilestoneError] = useState('');
+    const [passportSummary, setPassportSummary] = useState({
+        completedItems: 0,
+        totalItems: 35,
+        completedSections: 0,
+        totalSections: 4,
+        percent: 0
+    });
     const [rateLimit, setRateLimit] = useState(null);
 
     // Mobile drawer toggle
@@ -189,8 +190,7 @@ export default function MentorInterface({
                 setNotesDirty(false);
                 setThreads(res.threads || []);
                 setSettings(res.settings || null);
-                setAwards(res.awards || []);
-                setPendingMilestone(res.pendingMilestone || null);
+                if (res.passportSummary) setPassportSummary(res.passportSummary);
                 setRateLimit(res.rateLimit || null);
 
                 const hist = res.history || [];
@@ -263,12 +263,6 @@ export default function MentorInterface({
                         setThreads(prev => prev.map(t => t.id === Number(threadId) ? { ...t, title: evt.thread_title, turn_count: (t.turn_count || 0) + 1 } : t));
                     }
                     setStatusNote('');
-                } else if (evt.phase === 'preparing_milestone') {
-                    setStatusNote('Preparing Study Milestone...');
-                } else if (evt.phase === 'milestone_ready' && evt.milestone) {
-                    setPendingMilestone(evt.milestone);
-                    setIsMilestoneOpen(true);
-                    setStatusNote('');
                 } else if (evt.phase === 'error') {
                     setErrorMsg(evt.error || 'Mentor encountered an error.');
                     setStatusNote('');
@@ -337,27 +331,6 @@ export default function MentorInterface({
         }
     };
 
-    const handleResolveMilestone = async (payload) => {
-        if (resolvingMilestone) return;
-        setResolvingMilestone(true);
-        setMilestoneError('');
-        try {
-            const res = await api.resolveAward({ ...payload, threadId });
-            if (res?.success) {
-                setPendingMilestone(null);
-                setIsMilestoneOpen(false);
-                if (Array.isArray(res.awards)) setAwards(res.awards);
-                if (res.log_text) {
-                    setHistory(prev => [...prev, { role: 'milestone', parts: [{ text: res.log_text }] }]);
-                }
-            }
-        } catch (err) {
-            setMilestoneError(err.message || 'Failed to save award choice.');
-        } finally {
-            setResolvingMilestone(false);
-        }
-    };
-
     const handleExportMd = () => {
         const title = thread?.title || 'GLNZ_Mentor_Notes';
         const safeName = title.replace(/[^a-z0-9]+/gi, '_').slice(0, 60);
@@ -398,10 +371,10 @@ export default function MentorInterface({
                         Style
                     </button>
                     <button
-                        onClick={onOpenAwards}
+                        onClick={onOpenAchievements}
                         className="py-1.5 px-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-amber-300 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
                     >
-                        Awards ({awards.length})
+                        Achievements
                     </button>
                 </div>
                 {onOpenCalendar && (
@@ -541,31 +514,30 @@ export default function MentorInterface({
                 <p className="text-[10px] text-neutral-500">Applies globally across all threads.</p>
             </div>
 
-            {/* Recent Awards */}
+            {/* Masonic Passport / Achievements Summary */}
             <div className="bg-neutral-900/75 border border-neutral-800 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Earned Awards ({awards.length})</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Achievements</span>
                     <button
-                        onClick={onOpenAwards}
+                        onClick={onOpenAchievements}
                         className="text-[10px] font-bold uppercase text-amber-300 hover:text-amber-200 cursor-pointer underline"
                     >
-                        View All
+                        Open
                     </button>
                 </div>
-                {awards.length === 0 ? (
-                    <p className="text-[10px] text-neutral-500 italic">Keep studying to earn your first milestone award.</p>
-                ) : (
-                    <div className="space-y-1.5">
-                        {awards.slice(0, 3).map(a => (
-                            <div key={a.id} className="text-[11px] bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
-                                <span className={a.tier === 'major' ? 'text-amber-300' : 'text-oxblood-300'}>
-                                    {a.tier === 'major' ? '★' : '✦'}
-                                </span>
-                                <span className="truncate text-neutral-200 font-medium">{a.title}</span>
-                            </div>
-                        ))}
-                    </div>
-                )}
+                <div className="text-[11px] text-neutral-300 flex items-center justify-between font-mono">
+                    <span>{passportSummary.completedItems} / {passportSummary.totalItems} Activities</span>
+                    <span className="text-amber-300 font-bold">{passportSummary.percent}%</span>
+                </div>
+                <div className="w-full h-1.5 bg-neutral-950 rounded-full overflow-hidden border border-neutral-800">
+                    <div
+                        className="h-full bg-gradient-to-r from-oxblood-600 to-amber-400 transition-all duration-300"
+                        style={{ width: `${passportSummary.percent}%` }}
+                    />
+                </div>
+                <p className="text-[10px] text-neutral-500">
+                    {passportSummary.completedSections} / {passportSummary.totalSections} Passport sections complete.
+                </p>
             </div>
         </div>
     );
@@ -614,15 +586,6 @@ export default function MentorInterface({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                        {pendingMilestone && (
-                            <button
-                                onClick={() => setIsMilestoneOpen(true)}
-                                className="px-3 py-1 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-300/60 text-amber-200 text-[10px] font-black uppercase tracking-wider cursor-pointer animate-pulse"
-                            >
-                                ★ Award Earned!
-                            </button>
-                        )}
-
                         {rateLimit?.hourly && (
                             <button
                                 onClick={onOpenSubscription}
@@ -785,15 +748,6 @@ export default function MentorInterface({
                 </div>
             )}
 
-            {/* Award / Milestone Modal */}
-            <MilestoneModal
-                milestone={pendingMilestone}
-                isOpen={isMilestoneOpen}
-                isSubmitting={resolvingMilestone}
-                error={milestoneError}
-                onClose={() => setIsMilestoneOpen(false)}
-                onResolve={handleResolveMilestone}
-            />
         </div>
     );
 }

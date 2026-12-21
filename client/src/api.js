@@ -181,6 +181,29 @@ export const api = {
         return handleResponse(res, 'Failed to save Mentor style settings');
     },
 
+    async getAchievements() {
+        const res = await authFetch(`${API_BASE}/achievements`);
+        return handleResponse(res, 'Failed to load Achievements and Masonic Passport');
+    },
+
+    async updatePassportItem(payload) {
+        const res = await authFetch(`${API_BASE}/achievements/passport/item`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        return handleResponse(res, 'Failed to update Masonic Passport activity');
+    },
+
+    async updatePassportMeta(payload) {
+        const res = await authFetch(`${API_BASE}/achievements/passport/meta`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        return handleResponse(res, 'Failed to save Masonic Passport details');
+    },
+
     async getAwards() {
         const res = await authFetch(`${API_BASE}/awards`);
         return handleResponse(res, 'Failed to load awards and milestones');

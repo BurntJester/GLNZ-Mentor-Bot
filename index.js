@@ -1,6 +1,6 @@
 // GLNZ Freemason Mentor — Hono API & Gemini Server
 // Supports multiple conversation threads with unified cross-thread memory,
-// central per-user style sliders, user-wide Awards/Milestones, Clerk auth,
+// central per-user style sliders, user-wide Achievements & GLNZ Masonic Passport, Clerk auth,
 // OpenAI Moderation, and simplified Polar.sh NZD billing.
 
 import 'dotenv/config';
@@ -16,17 +16,15 @@ import { GoogleGenAI } from '@google/genai';
 import { renderTermsHtml, renderPrivacyHtml } from './legal_pages.js';
 import {
   mentorResponseSchema,
-  globalProfileUpdateSchema,
-  awardProposalSchema
+  globalProfileUpdateSchema
 } from './schema.js';
 import { generateMentorDirectives, normalizeMentorSliders } from './mentor_sliders.js';
 import {
   AWARD_CATEGORIES,
-  getAwardCategoryLabel,
   checkMilestoneEligibility,
-  resolveMilestoneTier,
   applyMilestoneChoice
 } from './milestones.js';
+import { PASSPORT_SECTIONS } from './client/src/data/masonicPassport.js';
 import {
   getGlobalProfile,
   getFullGlobalProfile,
@@ -35,9 +33,11 @@ import {
   updateUserSettings,
   updateUserProfile,
   getUserMilestoneState,
-  setPendingUserMilestone,
   getUserAwards,
   resolvePendingMilestoneAtomic,
+  getUserPassportState,
+  upsertUserPassportMeta,
+  upsertUserPassportItem,
   createThreadWithLimit,
   getThread,
   getUserThreads,
@@ -1276,7 +1276,60 @@ app.put('/api/settings', requireAuth, async (c) => {
 });
 
 // =========================================================================
-// USER-WIDE AWARDS & MILESTONES
+// ACHIEVEMENTS & GLNZ MASONIC PASSPORT
+// =========================================================================
+
+app.get('/api/achievements', requireAuth, async (c) => {
+  try {
+    const state = await getUserPassportState(c.get('userId'));
+    return c.json({
+      success: true,
+      ...state
+    });
+  } catch (error) {
+    console.error('Failed to fetch achievements:', error);
+    return c.json({ error: 'Failed to fetch Achievements and Masonic Passport.' }, 500);
+  }
+});
+
+app.put('/api/achievements/passport/item', requireAuth, async (c) => {
+  try {
+    const body = await c.req.json();
+    const result = await upsertUserPassportItem(c.get('userId'), {
+      itemKey: body?.itemKey,
+      completed: body?.completed,
+      completedDate: body?.completedDate,
+      notes: body?.notes
+    });
+    return c.json({
+      success: true,
+      item: result.item,
+      newlyUnlockedAchievement: result.newlyUnlockedAchievement,
+      ...result.state
+    });
+  } catch (error) {
+    const msg = error?.message || 'Failed to update Masonic Passport activity.';
+    const isValidation = /Unknown Masonic Passport|Invalid date|Invalid calendar date|required/i.test(msg);
+    if (!isValidation) console.error('Failed to update passport item:', error);
+    return c.json({ error: msg }, isValidation ? 400 : 500);
+  }
+});
+
+app.put('/api/achievements/passport/meta', requireAuth, async (c) => {
+  try {
+    const body = await c.req.json();
+    const meta = await upsertUserPassportMeta(c.get('userId'), body || {});
+    return c.json({ success: true, meta });
+  } catch (error) {
+    const msg = error?.message || 'Failed to save Masonic Passport details.';
+    const isValidation = /Invalid date|Invalid calendar date|required/i.test(msg);
+    if (!isValidation) console.error('Failed to update passport meta:', error);
+    return c.json({ error: msg }, isValidation ? 400 : 500);
+  }
+});
+
+// =========================================================================
+// LEGACY AWARDS ENDPOINTS (KEPT NON-BREAKING FOR STALE CLIENTS)
 // =========================================================================
 
 app.get('/api/awards', requireAuth, async (c) => {
@@ -1290,7 +1343,7 @@ app.get('/api/awards', requireAuth, async (c) => {
     return c.json({
       success: true,
       awards,
-      pendingMilestone: milestoneState.pending_milestone,
+      pendingMilestone: null,
       eligibility,
       categories: AWARD_CATEGORIES
     });
@@ -1404,11 +1457,10 @@ app.get('/api/calendar', requireAuth, async (c) => {
 app.get('/api/threads', requireAuth, async (c) => {
   try {
     const userId = c.get('userId');
-    const [threads, settings, milestoneState, awards] = await Promise.all([
+    const [threads, settings, passportState] = await Promise.all([
       getUserThreads(userId),
       getUserSettings(userId),
-      getUserMilestoneState(userId),
-      getUserAwards(userId)
+      getUserPassportState(userId)
     ]);
     return c.json({
       success: true,
@@ -1416,8 +1468,10 @@ app.get('/api/threads', requireAuth, async (c) => {
       settings,
       masonicStages: MASONIC_STAGES,
       grandLodgeRoles: GRAND_LODGE_ROLES,
-      awardsCount: awards.length,
-      pendingMilestone: milestoneState.pending_milestone,
+      passportSummary: passportState.summary,
+      achievements: passportState.achievements,
+      awardsCount: passportState.achievements.length,
+      pendingMilestone: null,
       role: c.get('userRole'),
       limits: c.get('userLimits'),
       terms: c.get('termsStatus')
@@ -1458,12 +1512,11 @@ app.get('/api/threads/:threadId/load', requireAuth, async (c) => {
 
     const userId = c.get('userId');
     const userLimits = c.get('userLimits');
-    const [history, threads, settings, milestoneState, awards] = await Promise.all([
+    const [history, threads, settings, passportState] = await Promise.all([
       getMessages(thread.id),
       getUserThreads(userId),
       getUserSettings(userId),
-      getUserMilestoneState(userId),
-      getUserAwards(userId)
+      getUserPassportState(userId)
     ]);
     const { rateLimit } = buildUserRateLimitsResponse(userId, userLimits);
 
@@ -1473,9 +1526,9 @@ app.get('/api/threads/:threadId/load', requireAuth, async (c) => {
       history,
       threads,
       settings,
-      awards,
-      pendingMilestone: milestoneState.pending_milestone,
-      eligibility: checkMilestoneEligibility(milestoneState),
+      passportSummary: passportState.summary,
+      achievements: passportState.achievements,
+      pendingMilestone: null,
       role: c.get('userRole'),
       limits: userLimits,
       rateLimit
@@ -1574,48 +1627,6 @@ ${(mentorReply || '').slice(0, 1600)}`;
   }
 }
 
-async function generateAwardProposal({ tier, reason, totalTurns, userInput, mentorReply, existingAwards }) {
-  const tierLabel = tier === 'major' ? 'Major Distinction' : 'Study Milestone';
-  const existingTitles = (existingAwards || []).slice(0, 15).map(a => a.title).join(', ') || 'None yet';
-
-  const prompt = `A Brother using the GLNZ Freemason Mentor has just earned a ${tierLabel} (after ${totalTurns} total mentoring exchanges across all threads).
-Reason triggered: ${reason}
-Previously earned award titles (do not duplicate): ${existingTitles}
-Recent user message: ${userInput.slice(0, 500)}
-Recent Mentor reply: ${mentorReply.slice(0, 900)}
-
-Create a dignified, warm, Masonic-themed ${tierLabel} that honours this Brother's curiosity, reflection, or steady study. Keep it grounded and genuine—never claim to be an official Grand Lodge of New Zealand medal, honour, or rank.`;
-
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
-    contents: prompt,
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: awardProposalSchema,
-      safetySettings: GEMINI_SAFETY_SETTINGS,
-      temperature: 0.7
-    }
-  });
-
-  const parsed = JSON.parse(response.text || '{}');
-  const category = AWARD_CATEGORIES.some(c => c.key === parsed.category)
-    ? parsed.category
-    : AWARD_CATEGORIES[0].key;
-
-  return {
-    tier: tier === 'major' ? 'major' : 'minor',
-    reason,
-    triggeredAtTotalTurns: totalTurns,
-    award: {
-      category,
-      categoryLabel: getAwardCategoryLabel(category),
-      title: String(parsed.title || (tier === 'major' ? 'Steadfast Seeker of Light' : 'Dedicated Student of the Craft')).trim(),
-      description: String(parsed.description || reason).trim(),
-      rationale: String(parsed.rationale || reason).trim()
-    }
-  };
-}
-
 app.post('/api/chat', requireAuth, async (c) => {
   const userId = c.get('userId');
   const releaseLock = acquireInFlightLock(`mentor_turn:${userId}`);
@@ -1696,16 +1707,14 @@ app.post('/api/chat', requireAuth, async (c) => {
         });
         const [
           globalProfileSummary,
-          milestoneState,
-          existingAwards,
+          passportState,
           currentThreadMatches,
           otherThreadMatches,
           otherThreadSnippets,
           knowledgeHits
         ] = await Promise.all([
           getGlobalProfile(userId),
-          getUserMilestoneState(userId),
-          getUserAwards(userId),
+          getUserPassportState(userId),
           keywords.length > 0 && oldestRecentMessageId
             ? searchUserMessagesFTS(userId, keywords, {
                 limit: 5,
@@ -1732,7 +1741,6 @@ app.post('/api/chat', requireAuth, async (c) => {
         ]);
 
         const styleDirectives = generateMentorDirectives(userSettings);
-        const eligibility = checkMilestoneEligibility(milestoneState);
 
         const currentThreadRecallBlock = currentThreadMatches.length > 0
           ? currentThreadMatches
@@ -1783,9 +1791,33 @@ app.post('/api/chat', requireAuth, async (c) => {
               .join('\n')
           : 'No other active threads yet.';
 
-        const earnedAwardsBlock = existingAwards.length > 0
-          ? existingAwards.slice(0, 8).map(a => `- ${a.title} (${a.category})`).join('\n')
-          : 'None earned yet.';
+        const passportMetaParts = [
+          passportState.meta?.mentor_name ? `Mentor: ${passportState.meta.mentor_name}` : '',
+          passportState.meta?.initiated_date ? `Initiated: ${passportState.meta.initiated_date}` : '',
+          passportState.meta?.passed_date ? `Passed: ${passportState.meta.passed_date}` : '',
+          passportState.meta?.raised_date ? `Raised: ${passportState.meta.raised_date}` : ''
+        ].filter(Boolean);
+        const passportSectionLines = passportState.sections
+          .map(s => `- ${s.title}: ${s.completedCount}/${s.totalCount}${s.isComplete ? ' (Complete)' : ''}`)
+          .join('\n');
+        const firstIncompleteSection = PASSPORT_SECTIONS.find(sec =>
+          sec.items.some(item => !passportState.progress[item.key]?.completed)
+        );
+        const nextPassportItems = firstIncompleteSection
+          ? firstIncompleteSection.items
+              .filter(item => !passportState.progress[item.key]?.completed)
+              .slice(0, 6)
+              .map(item => `  - ${item.label}`)
+              .join('\n')
+          : '';
+        const passportProgressBlock = [
+          `- Overall Progress: ${passportState.summary.completedItems}/${passportState.summary.totalItems} activities (${passportState.summary.completedSections}/${passportState.summary.totalSections} sections complete)`,
+          ...(passportMetaParts.length > 0 ? [`- Recorded Details: ${passportMetaParts.join(' | ')}`] : []),
+          passportSectionLines,
+          ...(firstIncompleteSection && nextPassportItems
+            ? [`- Next remaining activities in ${firstIncompleteSection.title}:\n${nextPassportItems}`]
+            : [])
+        ].join('\n');
 
         const activeStageLabel = MASONIC_STAGES.find(s => s.key === userSettings.masonic_stage)?.label || 'Prospective / General';
         const grandLodgeRoleDisplay = formatGrandLodgeRoleDisplay(userSettings);
@@ -1829,15 +1861,8 @@ ${otherThreadsRecallBlock}
 GLNZ REFERENCE LIBRARY EXCERPTS (FILTERED FOR BROTHER'S STAGE: ${userSettings.masonic_stage}):
 ${knowledgeExcerptsBlock}${calendarSection}
 
-BROTHER'S EARNED STUDY AWARDS:
-${earnedAwardsBlock}
-
-MILESTONE / AWARD ELIGIBILITY (USER-WIDE):
-- Total mentoring exchanges across all threads: ${eligibility.totalTurns}
-- Has unclaimed pending award: ${eligibility.hasPending ? 'YES (MUST return award_milestone.tier = "none")' : 'NO'}
-- Study Milestone (minor) eligible: ${eligibility.minorEligible ? 'YES' : `NO (${eligibility.minorTurnsRemaining} exchanges remaining)`}
-- Major Distinction (major) eligible: ${eligibility.majorEligible ? 'YES' : `NO (${eligibility.majorTurnsRemaining} exchanges remaining)`}
-Only trigger an award when eligible AND the Brother has just had a meaningful exchange of study, curiosity, or reflection.${styleDirectives}`;
+BROTHER'S GLNZ MASONIC PASSPORT PROGRESS:
+${passportProgressBlock}${styleDirectives}`;
 
         const contents = [
           ...recentHistory.map(m => ({
@@ -1866,8 +1891,7 @@ Only trigger an award when eligible AND the Brother has just had a meaningful ex
           parsed = {
             reply: (response.text || 'I had trouble formatting my reply. Please try asking again.').trim(),
             suggested_topics: [],
-            thread_title: '',
-            award_milestone: { tier: 'none', reason: '' }
+            thread_title: ''
           };
         }
 
@@ -1900,36 +1924,6 @@ Only trigger an award when eligible AND the Brother has just had a meaningful ex
             rateLimit: currentRateLimit
           })
         });
-
-        // Check user-wide Award / Milestone trigger
-        const requestedTier = parsed.award_milestone?.tier || 'none';
-        const refreshedState = { ...milestoneState, total_turns: newTotalTurns };
-        const resolvedTier = resolveMilestoneTier(requestedTier, refreshedState);
-
-        if (resolvedTier !== 'none') {
-          try {
-            await stream.writeSSE({ data: JSON.stringify({ phase: 'preparing_milestone', tier: resolvedTier }) });
-            const reason = String(parsed.award_milestone?.reason || '').trim() ||
-              (resolvedTier === 'major'
-                ? 'Sustained dedication and thoughtful inquiry across your Masonic studies.'
-                : 'Completed a meaningful milestone of Masonic study and reflection.');
-            const proposal = await generateAwardProposal({
-              tier: resolvedTier,
-              reason,
-              totalTurns: newTotalTurns,
-              userInput,
-              mentorReply: baseReply,
-              existingAwards
-            });
-            proposal.triggeredInThreadId = thread.id;
-            await setPendingUserMilestone(userId, proposal, resolvedTier, newTotalTurns);
-            await stream.writeSSE({
-              data: JSON.stringify({ phase: 'milestone_ready', milestone: proposal })
-            });
-          } catch (milestoneErr) {
-            console.error('[AWARD GENERATION ERROR]:', milestoneErr);
-          }
-        }
 
         await stream.writeSSE({ data: JSON.stringify({ phase: 'complete' }) });
 
