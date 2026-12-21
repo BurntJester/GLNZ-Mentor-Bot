@@ -145,6 +145,12 @@ export default function GlobalProfileModal({
     const [displayName, setDisplayName] = useState('');
     const [masonicStage, setMasonicStage] = useState('public');
     const [masonicStages, setMasonicStages] = useState(DEFAULT_MASONIC_STAGES);
+    const [initiatedDate, setInitiatedDate] = useState('');
+    const [passedDate, setPassedDate] = useState('');
+    const [raisedDate, setRaisedDate] = useState('');
+    const [advancedDate, setAdvancedDate] = useState('');
+    const [acknowledgedDate, setAcknowledgedDate] = useState('');
+    const [exaltedDate, setExaltedDate] = useState('');
     const [grandLodgeRole, setGrandLodgeRole] = useState('');
     const [grandLodgeRoleStatus, setGrandLodgeRoleStatus] = useState('');
     const [grandLodgeRoleOther, setGrandLodgeRoleOther] = useState('');
@@ -209,6 +215,12 @@ export default function GlobalProfileModal({
                         slider_tone: Number(threadsRes.settings.slider_tone) || 0
                     });
                     setMasonicStage(threadsRes.settings.masonic_stage || 'public');
+                    setInitiatedDate(threadsRes.settings.initiated_date || '');
+                    setPassedDate(threadsRes.settings.passed_date || '');
+                    setRaisedDate(threadsRes.settings.raised_date || '');
+                    setAdvancedDate(threadsRes.settings.advanced_date || '');
+                    setAcknowledgedDate(threadsRes.settings.acknowledged_date || '');
+                    setExaltedDate(threadsRes.settings.exalted_date || '');
                     const savedName = threadsRes.settings.display_name || '';
                     if (!threadsRes.settings.profile_updated_at && !savedName) {
                         const clerkFallbackName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim()
@@ -414,12 +426,24 @@ export default function GlobalProfileModal({
                 grand_lodge_role_status: grandLodgeRole
                     ? (grandLodgeRoleStatus || (grandLodgeRole === 'other' ? 'past' : 'present'))
                     : '',
-                grand_lodge_role_other: grandLodgeRole === 'other' ? grandLodgeRoleOther : ''
+                grand_lodge_role_other: grandLodgeRole === 'other' ? grandLodgeRoleOther : '',
+                initiated_date: initiatedDate,
+                passed_date: passedDate,
+                raised_date: raisedDate,
+                advanced_date: advancedDate,
+                acknowledged_date: acknowledgedDate,
+                exalted_date: exaltedDate
             });
             if (res?.success) {
                 const saved = res.profile || res.settings || {};
                 setDisplayName(saved.display_name || '');
                 setMasonicStage(saved.masonic_stage || 'public');
+                setInitiatedDate(saved.initiated_date || '');
+                setPassedDate(saved.passed_date || '');
+                setRaisedDate(saved.raised_date || '');
+                setAdvancedDate(saved.advanced_date || '');
+                setAcknowledgedDate(saved.acknowledged_date || '');
+                setExaltedDate(saved.exalted_date || '');
                 setGrandLodgeRole(saved.grand_lodge_role || '');
                 setGrandLodgeRoleStatus(saved.grand_lodge_role_status || '');
                 setGrandLodgeRoleOther(saved.grand_lodge_role_other || '');
@@ -639,6 +663,96 @@ export default function GlobalProfileModal({
                             </option>
                         ))}
                     </select>
+
+                    <div className="border-t border-neutral-800/80 pt-3.5 space-y-3.5">
+                        <div className="space-y-2">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                                Craft Lodge Dates
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="space-y-1">
+                                    <label htmlFor="profile-initiated-date" className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">
+                                        Initiated
+                                    </label>
+                                    <input
+                                        id="profile-initiated-date"
+                                        type="date"
+                                        value={initiatedDate}
+                                        onChange={(e) => setInitiatedDate(e.target.value)}
+                                        className="w-full bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none [color-scheme:dark]"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label htmlFor="profile-passed-date" className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">
+                                        Passed
+                                    </label>
+                                    <input
+                                        id="profile-passed-date"
+                                        type="date"
+                                        value={passedDate}
+                                        onChange={(e) => setPassedDate(e.target.value)}
+                                        className="w-full bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none [color-scheme:dark]"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label htmlFor="profile-raised-date" className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">
+                                        Raised
+                                    </label>
+                                    <input
+                                        id="profile-raised-date"
+                                        type="date"
+                                        value={raisedDate}
+                                        onChange={(e) => setRaisedDate(e.target.value)}
+                                        className="w-full bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none [color-scheme:dark]"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                                Royal Arch Dates
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="space-y-1">
+                                    <label htmlFor="profile-advanced-date" className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">
+                                        Advanced
+                                    </label>
+                                    <input
+                                        id="profile-advanced-date"
+                                        type="date"
+                                        value={advancedDate}
+                                        onChange={(e) => setAdvancedDate(e.target.value)}
+                                        className="w-full bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none [color-scheme:dark]"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label htmlFor="profile-acknowledged-date" className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">
+                                        Acknowledged
+                                    </label>
+                                    <input
+                                        id="profile-acknowledged-date"
+                                        type="date"
+                                        value={acknowledgedDate}
+                                        onChange={(e) => setAcknowledgedDate(e.target.value)}
+                                        className="w-full bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none [color-scheme:dark]"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label htmlFor="profile-exalted-date" className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">
+                                        Exalted
+                                    </label>
+                                    <input
+                                        id="profile-exalted-date"
+                                        type="date"
+                                        value={exaltedDate}
+                                        onChange={(e) => setExaltedDate(e.target.value)}
+                                        className="w-full bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none [color-scheme:dark]"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 {/* Grand Lodge Officer Role */}
@@ -1251,11 +1365,10 @@ export default function GlobalProfileModal({
                                 ) : selectedTab === 'achievements' ? (
                                     <AchievementsPanel
                                         profile={{
-                                            display_name: displayName,
-                                            affiliate_lodges: affiliateLodges.filter(Boolean),
-                                            masonic_stage: masonicStage
+                                            initiated_date: initiatedDate,
+                                            passed_date: passedDate,
+                                            raised_date: raisedDate
                                         }}
-                                        onOpenProfile={() => handleSelectTab('profile')}
                                         onSummaryChange={(nextSummary) => {
                                             if (nextSummary) setPassportSummary(nextSummary);
                                         }}

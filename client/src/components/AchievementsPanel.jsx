@@ -39,28 +39,10 @@ function formatDisplayDate(isoDate) {
 
 export default function AchievementsPanel({
     profile = {},
-    onOpenProfile = null,
     onSummaryChange = null
 }) {
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState('');
-
-    // Passport record details (metadata)
-    const [metaDraft, setMetaDraft] = useState({
-        mentor_name: '',
-        initiated_date: '',
-        passed_date: '',
-        raised_date: ''
-    });
-    const [savedMeta, setSavedMeta] = useState({
-        mentor_name: '',
-        initiated_date: '',
-        passed_date: '',
-        raised_date: ''
-    });
-    const [savingMeta, setSavingMeta] = useState(false);
-    const [metaSavedMsg, setMetaSavedMsg] = useState('');
-    const [metaErrorMsg, setMetaErrorMsg] = useState('');
 
     // Per-item progress & achievements
     const [progressMap, setProgressMap] = useState({});
@@ -87,13 +69,6 @@ export default function AchievementsPanel({
         [achievements]
     );
 
-    const metaDirty = (
-        metaDraft.mentor_name !== savedMeta.mentor_name ||
-        metaDraft.initiated_date !== savedMeta.initiated_date ||
-        metaDraft.passed_date !== savedMeta.passed_date ||
-        metaDraft.raised_date !== savedMeta.raised_date
-    );
-
     useEffect(() => {
         let cancelled = false;
         setLoading(true);
@@ -103,14 +78,6 @@ export default function AchievementsPanel({
             .then(res => {
                 if (cancelled) return;
                 if (res?.success) {
-                    const loadedMeta = {
-                        mentor_name: res.meta?.mentor_name || '',
-                        initiated_date: res.meta?.initiated_date || '',
-                        passed_date: res.meta?.passed_date || '',
-                        raised_date: res.meta?.raised_date || ''
-                    };
-                    setMetaDraft(loadedMeta);
-                    setSavedMeta(loadedMeta);
                     setProgressMap(res.progress || {});
                     setAchievements(Array.isArray(res.achievements) ? res.achievements : []);
                     if (res.summary && onSummaryChange) {
@@ -129,33 +96,6 @@ export default function AchievementsPanel({
 
         return () => { cancelled = true; };
     }, []);
-
-    const handleSaveMeta = async (e) => {
-        if (e?.preventDefault) e.preventDefault();
-        if (savingMeta) return;
-        setSavingMeta(true);
-        setMetaSavedMsg('');
-        setMetaErrorMsg('');
-        try {
-            const res = await api.updatePassportMeta(metaDraft);
-            if (res?.success && res.meta) {
-                const nextMeta = {
-                    mentor_name: res.meta.mentor_name || '',
-                    initiated_date: res.meta.initiated_date || '',
-                    passed_date: res.meta.passed_date || '',
-                    raised_date: res.meta.raised_date || ''
-                };
-                setMetaDraft(nextMeta);
-                setSavedMeta(nextMeta);
-                setMetaSavedMsg('Saved');
-                setTimeout(() => setMetaSavedMsg(''), 3000);
-            }
-        } catch (err) {
-            setMetaErrorMsg(err.message || 'Failed to save Passport details.');
-        } finally {
-            setSavingMeta(false);
-        }
-    };
 
     const applyItemUpdate = async (itemKey, updates) => {
         const prevEntry = progressMap[itemKey] || {
@@ -228,10 +168,6 @@ export default function AchievementsPanel({
         ? PASSPORT_SECTIONS
         : PASSPORT_SECTIONS.filter(sec => sec.key === activeSectionFilter);
 
-    const brotherName = String(profile?.display_name || '').trim();
-    const primaryLodge = Array.isArray(profile?.affiliate_lodges) && profile.affiliate_lodges.length > 0
-        ? profile.affiliate_lodges[0]
-        : '';
     const todayIso = getTodayIsoNz();
 
     if (loading) {
@@ -330,134 +266,6 @@ export default function AchievementsPanel({
                     <span className="text-amber-300 font-semibold">Aim:</span> {PASSPORT_META_INFO.aim}
                 </p>
             </div>
-
-            {/* Passport Record Details */}
-            <form
-                onSubmit={handleSaveMeta}
-                className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4"
-            >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <div className="text-xs font-bold uppercase tracking-wider text-white">
-                            Passport Record Details
-                        </div>
-                        <p className="text-[11px] text-neutral-500 mt-0.5">
-                            Your name and Mother Lodge are linked from My Profile. Record your Mentor and degree dates here.
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                        {metaErrorMsg && <span className="text-xs text-rose-300 font-semibold">{metaErrorMsg}</span>}
-                        {!metaErrorMsg && metaSavedMsg && <span className="text-xs text-emerald-400 font-semibold">{metaSavedMsg}</span>}
-                        <button
-                            type="submit"
-                            disabled={savingMeta || !metaDirty}
-                            className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${
-                                metaDirty
-                                    ? 'bg-white hover:bg-neutral-200 text-oxblood-900 cursor-pointer shadow-sm'
-                                    : 'bg-neutral-900 border border-neutral-800 text-neutral-500 cursor-not-allowed'
-                            }`}
-                        >
-                            {savingMeta ? 'Saving...' : metaDirty ? 'Save Details' : 'Details Saved'}
-                        </button>
-                    </div>
-                </div>
-
-                {/* Brother & Lodge from Profile */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-neutral-800/80">
-                    <div className="bg-neutral-900/70 border border-neutral-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 min-w-0">
-                        <div className="min-w-0">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Brother</div>
-                            <div className={`text-xs truncate mt-0.5 ${brotherName ? 'text-white font-semibold' : 'text-neutral-500 italic'}`}>
-                                {brotherName || 'Not set in Profile'}
-                            </div>
-                        </div>
-                        {onOpenProfile && (
-                            <button
-                                type="button"
-                                onClick={onOpenProfile}
-                                className="text-[10px] font-bold uppercase tracking-wider text-amber-300 hover:text-amber-200 underline shrink-0 cursor-pointer"
-                            >
-                                Edit in Profile
-                            </button>
-                        )}
-                    </div>
-
-                    <div className="bg-neutral-900/70 border border-neutral-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 min-w-0">
-                        <div className="min-w-0">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Lodge</div>
-                            <div className={`text-xs truncate mt-0.5 ${primaryLodge ? 'text-white font-semibold' : 'text-neutral-500 italic'}`}>
-                                {primaryLodge || 'Not set in Profile'}
-                            </div>
-                        </div>
-                        {onOpenProfile && (
-                            <button
-                                type="button"
-                                onClick={onOpenProfile}
-                                className="text-[10px] font-bold uppercase tracking-wider text-amber-300 hover:text-amber-200 underline shrink-0 cursor-pointer"
-                            >
-                                Edit in Profile
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                {/* Editable Mentor & Degree Dates */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div className="space-y-1">
-                        <label htmlFor="passport-mentor-name" className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">
-                            Mentor
-                        </label>
-                        <input
-                            id="passport-mentor-name"
-                            type="text"
-                            maxLength={120}
-                            value={metaDraft.mentor_name}
-                            onChange={(e) => setMetaDraft(prev => ({ ...prev, mentor_name: e.target.value }))}
-                            placeholder="Mentor's name"
-                            className="w-full bg-neutral-900 border border-neutral-700 focus:border-oxblood-500 rounded-xl px-3 py-2 text-xs text-neutral-100 placeholder-neutral-500 outline-none"
-                        />
-                    </div>
-
-                    <div className="space-y-1">
-                        <label htmlFor="passport-initiated-date" className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">
-                            Initiated
-                        </label>
-                        <input
-                            id="passport-initiated-date"
-                            type="date"
-                            value={metaDraft.initiated_date}
-                            onChange={(e) => setMetaDraft(prev => ({ ...prev, initiated_date: e.target.value }))}
-                            className="w-full bg-neutral-900 border border-neutral-700 focus:border-oxblood-500 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none [color-scheme:dark]"
-                        />
-                    </div>
-
-                    <div className="space-y-1">
-                        <label htmlFor="passport-passed-date" className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">
-                            Passed
-                        </label>
-                        <input
-                            id="passport-passed-date"
-                            type="date"
-                            value={metaDraft.passed_date}
-                            onChange={(e) => setMetaDraft(prev => ({ ...prev, passed_date: e.target.value }))}
-                            className="w-full bg-neutral-900 border border-neutral-700 focus:border-oxblood-500 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none [color-scheme:dark]"
-                        />
-                    </div>
-
-                    <div className="space-y-1">
-                        <label htmlFor="passport-raised-date" className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">
-                            Raised
-                        </label>
-                        <input
-                            id="passport-raised-date"
-                            type="date"
-                            value={metaDraft.raised_date}
-                            onChange={(e) => setMetaDraft(prev => ({ ...prev, raised_date: e.target.value }))}
-                            className="w-full bg-neutral-900 border border-neutral-700 focus:border-oxblood-500 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none [color-scheme:dark]"
-                        />
-                    </div>
-                </div>
-            </form>
 
             {/* 4 Section Achievement Summary Cards */}
             <div className="space-y-2">
@@ -561,7 +369,7 @@ export default function AchievementsPanel({
                 {visibleSections.map(section => {
                     const secSummary = summaryByKey[section.key];
                     const isCollapsed = Boolean(collapsedSections[section.key]);
-                    const degreeDateValue = section.degreeDateField ? savedMeta[section.degreeDateField] : '';
+                    const degreeDateValue = section.degreeDateField ? (profile?.[section.degreeDateField] || '') : '';
                     const earnedRecord = achievementBySectionKey[section.key];
 
                     return (

@@ -1201,6 +1201,12 @@ function extractProfileFromSettings(settings = {}) {
     grand_lodge_role: settings.grand_lodge_role || '',
     grand_lodge_role_status: settings.grand_lodge_role_status || '',
     grand_lodge_role_other: settings.grand_lodge_role_other || '',
+    initiated_date: settings.initiated_date || '',
+    passed_date: settings.passed_date || '',
+    raised_date: settings.raised_date || '',
+    advanced_date: settings.advanced_date || '',
+    acknowledged_date: settings.acknowledged_date || '',
+    exalted_date: settings.exalted_date || '',
     profile_updated_at: settings.profile_updated_at || null
   };
 }
@@ -1245,8 +1251,10 @@ app.put('/api/profile', requireAuth, async (c) => {
       grandLodgeRoles: GRAND_LODGE_ROLES
     });
   } catch (error) {
-    console.error('Failed to update profile:', error);
-    return c.json({ error: 'Failed to save Brother profile.' }, 500);
+    const msg = error?.message || 'Failed to save Brother profile.';
+    const isValidation = /Invalid date|Invalid calendar date/i.test(msg);
+    if (!isValidation) console.error('Failed to update profile:', error);
+    return c.json({ error: msg }, isValidation ? 400 : 500);
   }
 });
 
@@ -1791,12 +1799,6 @@ app.post('/api/chat', requireAuth, async (c) => {
               .join('\n')
           : 'No other active threads yet.';
 
-        const passportMetaParts = [
-          passportState.meta?.mentor_name ? `Mentor: ${passportState.meta.mentor_name}` : '',
-          passportState.meta?.initiated_date ? `Initiated: ${passportState.meta.initiated_date}` : '',
-          passportState.meta?.passed_date ? `Passed: ${passportState.meta.passed_date}` : '',
-          passportState.meta?.raised_date ? `Raised: ${passportState.meta.raised_date}` : ''
-        ].filter(Boolean);
         const passportSectionLines = passportState.sections
           .map(s => `- ${s.title}: ${s.completedCount}/${s.totalCount}${s.isComplete ? ' (Complete)' : ''}`)
           .join('\n');
@@ -1812,7 +1814,6 @@ app.post('/api/chat', requireAuth, async (c) => {
           : '';
         const passportProgressBlock = [
           `- Overall Progress: ${passportState.summary.completedItems}/${passportState.summary.totalItems} activities (${passportState.summary.completedSections}/${passportState.summary.totalSections} sections complete)`,
-          ...(passportMetaParts.length > 0 ? [`- Recorded Details: ${passportMetaParts.join(' | ')}`] : []),
           passportSectionLines,
           ...(firstIncompleteSection && nextPassportItems
             ? [`- Next remaining activities in ${firstIncompleteSection.title}:\n${nextPassportItems}`]
@@ -1821,9 +1822,18 @@ app.post('/api/chat', requireAuth, async (c) => {
 
         const activeStageLabel = MASONIC_STAGES.find(s => s.key === userSettings.masonic_stage)?.label || 'Prospective / General';
         const grandLodgeRoleDisplay = formatGrandLodgeRoleDisplay(userSettings);
+        const degreeDateParts = [
+          userSettings.initiated_date ? `Initiated: ${userSettings.initiated_date}` : '',
+          userSettings.passed_date ? `Passed: ${userSettings.passed_date}` : '',
+          userSettings.raised_date ? `Raised: ${userSettings.raised_date}` : '',
+          userSettings.advanced_date ? `Advanced: ${userSettings.advanced_date}` : '',
+          userSettings.acknowledged_date ? `Acknowledged: ${userSettings.acknowledged_date}` : '',
+          userSettings.exalted_date ? `Exalted: ${userSettings.exalted_date}` : ''
+        ].filter(Boolean);
         const memberProfileBlock = [
           `- Name: ${userSettings.display_name || 'Not specified'}`,
           `- Masonic Stage: ${activeStageLabel} (${userSettings.masonic_stage})`,
+          ...(degreeDateParts.length > 0 ? [`- Degree Dates: ${degreeDateParts.join(' | ')}`] : []),
           `- Grand Lodge Rank / Office: ${grandLodgeRoleDisplay || 'None listed'}`,
           `- Affiliate Lodges: ${userSettings.affiliate_lodges?.length ? userSettings.affiliate_lodges.join(', ') : 'None listed'}`,
           `- Royal Arch Chapters: ${userSettings.royal_arch_chapters?.length ? userSettings.royal_arch_chapters.join(', ') : 'None listed'}`,

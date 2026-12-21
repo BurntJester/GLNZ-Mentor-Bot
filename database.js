@@ -209,6 +209,12 @@ export function getDb() {
       grand_lodge_role TEXT DEFAULT '',
       grand_lodge_role_status TEXT DEFAULT '',
       grand_lodge_role_other TEXT DEFAULT '',
+      initiated_date TEXT DEFAULT '',
+      passed_date TEXT DEFAULT '',
+      raised_date TEXT DEFAULT '',
+      advanced_date TEXT DEFAULT '',
+      acknowledged_date TEXT DEFAULT '',
+      exalted_date TEXT DEFAULT '',
       profile_updated_at TEXT DEFAULT NULL,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -506,6 +512,24 @@ export function getDb() {
   }
   if (!hasSettingsCol('profile_updated_at')) {
     dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN profile_updated_at TEXT DEFAULT NULL`);
+  }
+  if (!hasSettingsCol('initiated_date')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN initiated_date TEXT DEFAULT ''`);
+  }
+  if (!hasSettingsCol('passed_date')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN passed_date TEXT DEFAULT ''`);
+  }
+  if (!hasSettingsCol('raised_date')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN raised_date TEXT DEFAULT ''`);
+  }
+  if (!hasSettingsCol('advanced_date')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN advanced_date TEXT DEFAULT ''`);
+  }
+  if (!hasSettingsCol('acknowledged_date')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN acknowledged_date TEXT DEFAULT ''`);
+  }
+  if (!hasSettingsCol('exalted_date')) {
+    dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN exalted_date TEXT DEFAULT ''`);
   }
 
   console.log('[DATABASE] GLNZ Freemason Mentor SQLite database connected. FTS5 indexes verified.');
@@ -938,6 +962,12 @@ export async function getUserSettings(userId) {
     grand_lodge_role: '',
     grand_lodge_role_status: '',
     grand_lodge_role_other: '',
+    initiated_date: '',
+    passed_date: '',
+    raised_date: '',
+    advanced_date: '',
+    acknowledged_date: '',
+    exalted_date: '',
     profile_updated_at: null,
     updated_at: null
   };
@@ -947,6 +977,8 @@ export async function getUserSettings(userId) {
     `SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
             display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
             grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
+            initiated_date, passed_date, raised_date,
+            advanced_date, acknowledged_date, exalted_date,
             profile_updated_at, updated_at
      FROM user_settings WHERE user_id = ?`
   ).get(String(userId));
@@ -962,6 +994,12 @@ export async function getUserSettings(userId) {
     grand_lodge_role: roleKey,
     grand_lodge_role_status: normalizeGrandLodgeRoleStatus(row.grand_lodge_role_status, roleKey),
     grand_lodge_role_other: normalizeGrandLodgeRoleOther(row.grand_lodge_role_other, roleKey),
+    initiated_date: row.initiated_date || '',
+    passed_date: row.passed_date || '',
+    raised_date: row.raised_date || '',
+    advanced_date: row.advanced_date || '',
+    acknowledged_date: row.acknowledged_date || '',
+    exalted_date: row.exalted_date || '',
     profile_updated_at: row.profile_updated_at || null,
     updated_at: row.updated_at || null
   };
@@ -974,6 +1012,8 @@ export async function updateUserSettings(userId, rawSettings) {
   const existing = db.prepare(
     `SELECT masonic_stage, display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
             grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
+            initiated_date, passed_date, raised_date,
+            advanced_date, acknowledged_date, exalted_date,
             profile_updated_at
      FROM user_settings WHERE user_id = ?`
   ).get(String(userId));
@@ -988,6 +1028,12 @@ export async function updateUserSettings(userId, rawSettings) {
   const nextRole = normalizeGrandLodgeRole(existing?.grand_lodge_role);
   const nextRoleStatus = normalizeGrandLodgeRoleStatus(existing?.grand_lodge_role_status, nextRole);
   const nextRoleOther = normalizeGrandLodgeRoleOther(existing?.grand_lodge_role_other, nextRole);
+  const nextInitiatedDate = existing?.initiated_date || '';
+  const nextPassedDate = existing?.passed_date || '';
+  const nextRaisedDate = existing?.raised_date || '';
+  const nextAdvancedDate = existing?.advanced_date || '';
+  const nextAcknowledgedDate = existing?.acknowledged_date || '';
+  const nextExaltedDate = existing?.exalted_date || '';
   const nextProfileUpdatedAt = existing?.profile_updated_at || null;
   const nowIso = new Date().toISOString();
   db.prepare(
@@ -995,9 +1041,11 @@ export async function updateUserSettings(userId, rawSettings) {
        user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
        display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
        grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
+       initiated_date, passed_date, raised_date,
+       advanced_date, acknowledged_date, exalted_date,
        profile_updated_at, updated_at
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        slider_length = excluded.slider_length,
        slider_prose = excluded.slider_prose,
@@ -1011,6 +1059,12 @@ export async function updateUserSettings(userId, rawSettings) {
        grand_lodge_role = excluded.grand_lodge_role,
        grand_lodge_role_status = excluded.grand_lodge_role_status,
        grand_lodge_role_other = excluded.grand_lodge_role_other,
+       initiated_date = excluded.initiated_date,
+       passed_date = excluded.passed_date,
+       raised_date = excluded.raised_date,
+       advanced_date = excluded.advanced_date,
+       acknowledged_date = excluded.acknowledged_date,
+       exalted_date = excluded.exalted_date,
        profile_updated_at = excluded.profile_updated_at,
        updated_at = excluded.updated_at`
   ).run(
@@ -1027,6 +1081,12 @@ export async function updateUserSettings(userId, rawSettings) {
     nextRole,
     nextRoleStatus,
     nextRoleOther,
+    nextInitiatedDate,
+    nextPassedDate,
+    nextRaisedDate,
+    nextAdvancedDate,
+    nextAcknowledgedDate,
+    nextExaltedDate,
     nextProfileUpdatedAt,
     nowIso
   );
@@ -1040,6 +1100,12 @@ export async function updateUserSettings(userId, rawSettings) {
     grand_lodge_role: nextRole,
     grand_lodge_role_status: nextRoleStatus,
     grand_lodge_role_other: nextRoleOther,
+    initiated_date: nextInitiatedDate,
+    passed_date: nextPassedDate,
+    raised_date: nextRaisedDate,
+    advanced_date: nextAdvancedDate,
+    acknowledged_date: nextAcknowledgedDate,
+    exalted_date: nextExaltedDate,
     profile_updated_at: nextProfileUpdatedAt,
     updated_at: nowIso
   };
@@ -1052,7 +1118,9 @@ export async function updateUserProfile(userId, rawProfile = {}) {
   const existing = db.prepare(
     `SELECT slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
             display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
-            grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other
+            grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
+            initiated_date, passed_date, raised_date,
+            advanced_date, acknowledged_date, exalted_date
      FROM user_settings WHERE user_id = ?`
   ).get(String(userId));
   const sliders = existing ? normalizeMentorSliders(existing) : { ...DEFAULT_MENTOR_SLIDERS };
@@ -1080,6 +1148,24 @@ export async function updateUserProfile(userId, rawProfile = {}) {
   const nextRoleOther = hasOwn('grand_lodge_role_other')
     ? normalizeGrandLodgeRoleOther(rawProfile.grand_lodge_role_other, nextRole)
     : normalizeGrandLodgeRoleOther(existing?.grand_lodge_role_other, nextRole);
+  const nextInitiatedDate = hasOwn('initiated_date')
+    ? normalizeIsoDate(rawProfile.initiated_date)
+    : (existing?.initiated_date || '');
+  const nextPassedDate = hasOwn('passed_date')
+    ? normalizeIsoDate(rawProfile.passed_date)
+    : (existing?.passed_date || '');
+  const nextRaisedDate = hasOwn('raised_date')
+    ? normalizeIsoDate(rawProfile.raised_date)
+    : (existing?.raised_date || '');
+  const nextAdvancedDate = hasOwn('advanced_date')
+    ? normalizeIsoDate(rawProfile.advanced_date)
+    : (existing?.advanced_date || '');
+  const nextAcknowledgedDate = hasOwn('acknowledged_date')
+    ? normalizeIsoDate(rawProfile.acknowledged_date)
+    : (existing?.acknowledged_date || '');
+  const nextExaltedDate = hasOwn('exalted_date')
+    ? normalizeIsoDate(rawProfile.exalted_date)
+    : (existing?.exalted_date || '');
   const nowIso = new Date().toISOString();
 
   db.prepare(
@@ -1087,9 +1173,11 @@ export async function updateUserProfile(userId, rawProfile = {}) {
        user_id, slider_length, slider_prose, slider_depth, slider_tone, masonic_stage,
        display_name, affiliate_lodges_json, royal_arch_chapters_json, side_orders_json,
        grand_lodge_role, grand_lodge_role_status, grand_lodge_role_other,
+       initiated_date, passed_date, raised_date,
+       advanced_date, acknowledged_date, exalted_date,
        profile_updated_at, updated_at
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        masonic_stage = excluded.masonic_stage,
        display_name = excluded.display_name,
@@ -1099,6 +1187,12 @@ export async function updateUserProfile(userId, rawProfile = {}) {
        grand_lodge_role = excluded.grand_lodge_role,
        grand_lodge_role_status = excluded.grand_lodge_role_status,
        grand_lodge_role_other = excluded.grand_lodge_role_other,
+       initiated_date = excluded.initiated_date,
+       passed_date = excluded.passed_date,
+       raised_date = excluded.raised_date,
+       advanced_date = excluded.advanced_date,
+       acknowledged_date = excluded.acknowledged_date,
+       exalted_date = excluded.exalted_date,
        profile_updated_at = excluded.profile_updated_at,
        updated_at = excluded.updated_at`
   ).run(
@@ -1115,6 +1209,12 @@ export async function updateUserProfile(userId, rawProfile = {}) {
     nextRole,
     nextRoleStatus,
     nextRoleOther,
+    nextInitiatedDate,
+    nextPassedDate,
+    nextRaisedDate,
+    nextAdvancedDate,
+    nextAcknowledgedDate,
+    nextExaltedDate,
     nowIso,
     nowIso
   );
