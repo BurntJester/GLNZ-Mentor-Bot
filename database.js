@@ -24,6 +24,17 @@ import {
   PASSPORT_TOTAL_ITEMS,
   computePassportSectionsSummary
 } from './client/src/data/masonicPassport.js';
+import {
+  LIBERAL_ARTS_COURSE_KEY,
+  LIBERAL_ARTS,
+  LIBERAL_ARTS_BY_KEY,
+  LIBERAL_ARTS_STAGES,
+  LIBERAL_ARTS_STAGES_BY_KEY,
+  getLiberalArtsLessonKey,
+  buildLiberalArtsThreadTitle,
+  buildLiberalArtsOpeningMessage,
+  computeLiberalArtsSummary
+} from './client/src/data/liberalArtsCourse.js';
 
 export {
   GLNZ_LODGES,
@@ -293,6 +304,77 @@ function syncUserMasonicRagRecordsSync(db, userId) {
       row.updated_at || nowIso
     );
   }
+
+  // Completed Liberal Arts lessons & achievements
+  const hasLiberalArtsTable = db.prepare(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user_liberal_arts_progress'`
+  ).get();
+  if (hasLiberalArtsTable) {
+    const laRows = db.prepare(
+      `SELECT art_key, stage_key, completed_at, completion_note, updated_at
+       FROM user_liberal_arts_progress
+       WHERE user_id = ? AND completed = 1`
+    ).all(uid);
+
+    const completedStagesByArt = new Map();
+    for (const row of laRows) {
+      const art = LIBERAL_ARTS_BY_KEY[row.art_key];
+      const stage = LIBERAL_ARTS_STAGES_BY_KEY[row.stage_key];
+      if (!art || !stage) continue;
+
+      if (!completedStagesByArt.has(art.key)) completedStagesByArt.set(art.key, new Set());
+      completedStagesByArt.get(art.key).add(stage.key);
+
+      const isoDay = row.completed_at ? String(row.completed_at).slice(0, 10) : '';
+      const { longDate, searchTokens } = formatIsoDateForRag(isoDay);
+      const datePart = isoDay
+        ? `Completed on ${longDate ? `${longDate} (${isoDay})` : isoDay}`
+        : 'Completed';
+      const notePart = row.completion_note ? ` — ${row.completion_note}` : '';
+      const title = `Seven Liberal Arts — ${art.title} (${stage.stageNumber}. ${stage.title})`;
+      const displayText = `${title}: ${datePart}${notePart}.`;
+      const searchText = [
+        title,
+        art.title,
+        art.group,
+        stage.title,
+        `Stage ${stage.stageNumber}`,
+        row.completion_note || '',
+        datePart,
+        searchTokens,
+        'Seven Liberal Arts Course Lesson Unit Achievement Completed Mastery Trivium Quadrivium'
+      ].filter(Boolean).join(' ');
+
+      insertStmt.run(
+        uid,
+        `liberal_art_lesson:${art.key}:${stage.key}`,
+        'liberal_art_lesson',
+        title,
+        displayText,
+        searchText,
+        row.updated_at || nowIso
+      );
+    }
+
+    for (const [artKey, stageSet] of completedStagesByArt.entries()) {
+      if (stageSet.size === LIBERAL_ARTS_STAGES.length) {
+        const art = LIBERAL_ARTS_BY_KEY[artKey];
+        if (!art) continue;
+        const title = `Achievement Unlocked — ${art.achievementTitle}`;
+        const displayText = art.achievementDescription;
+        const searchText = `${title} ${art.title} ${art.group} ${displayText} Seven Liberal Arts Achievement Earned Complete`;
+        insertStmt.run(
+          uid,
+          `liberal_art_achievement:${art.key}`,
+          'liberal_art_achievement',
+          title,
+          displayText,
+          searchText,
+          nowIso
+        );
+      }
+    }
+  }
 }
 
 export async function syncUserMasonicRagRecords(userId) {
@@ -403,6 +485,9 @@ export function getDb() {
       notes TEXT DEFAULT '',
       turn_count INTEGER DEFAULT 0,
       is_deleted INTEGER DEFAULT 0,
+      lesson_course TEXT DEFAULT '',
+      lesson_art TEXT DEFAULT '',
+      lesson_stage TEXT DEFAULT '',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -639,6 +724,20 @@ export function getDb() {
     CREATE INDEX IF NOT EXISTS idx_passport_progress_user ON user_passport_progress(user_id);
     CREATE INDEX IF NOT EXISTS idx_user_achievements_user ON user_achievements(user_id);
 
+    CREATE TABLE IF NOT EXISTS user_liberal_arts_progress (
+      user_id TEXT NOT NULL,
+      art_key TEXT NOT NULL,
+      stage_key TEXT NOT NULL,
+      completed INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT DEFAULT NULL,
+      thread_id INTEGER DEFAULT NULL,
+      completion_note TEXT DEFAULT '',
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, art_key, stage_key)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_liberal_arts_progress_user ON user_liberal_arts_progress(user_id);
+
     CREATE TABLE IF NOT EXISTS user_rag_records (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id TEXT NOT NULL,
@@ -728,12 +827,29 @@ export function getDb() {
     dbInstance.exec(`ALTER TABLE user_settings ADD COLUMN exalted_date TEXT DEFAULT ''`);
   }
 
-  // Backfill searchable RAG index for any pre-existing degree dates & checked-off Passport items
+  const threadCols = dbInstance.prepare(`PRAGMA table_info(threads)`).all();
+  const hasThreadCol = (name) => threadCols.some(col => col.name === name);
+  if (!hasThreadCol('lesson_course')) {
+    dbInstance.exec(`ALTER TABLE threads ADD COLUMN lesson_course TEXT DEFAULT ''`);
+  }
+  if (!hasThreadCol('lesson_art')) {
+    dbInstance.exec(`ALTER TABLE threads ADD COLUMN lesson_art TEXT DEFAULT ''`);
+  }
+  if (!hasThreadCol('lesson_stage')) {
+    dbInstance.exec(`ALTER TABLE threads ADD COLUMN lesson_stage TEXT DEFAULT ''`);
+  }
+  dbInstance.exec(
+    `CREATE INDEX IF NOT EXISTS idx_threads_user_lesson ON threads(user_id, lesson_course, lesson_art, lesson_stage, is_deleted)`
+  );
+
+  // Backfill searchable RAG index for any pre-existing degree dates, Passport items, & Liberal Arts progress
   runInImmediateTransaction(dbInstance, (db) => {
     const userRows = db.prepare(
       `SELECT DISTINCT user_id FROM user_settings WHERE user_id IS NOT NULL AND user_id != ''
        UNION
-       SELECT DISTINCT user_id FROM user_passport_progress WHERE user_id IS NOT NULL AND user_id != ''`
+       SELECT DISTINCT user_id FROM user_passport_progress WHERE user_id IS NOT NULL AND user_id != ''
+       UNION
+       SELECT DISTINCT user_id FROM user_liberal_arts_progress WHERE user_id IS NOT NULL AND user_id != ''`
     ).all();
     for (const row of userRows) {
       syncUserMasonicRagRecordsSync(db, row.user_id);
@@ -1564,7 +1680,8 @@ export async function createThreadWithLimit(userId, title = 'New Conversation', 
   return runInImmediateTransaction(db, () => {
     if (typeof maxThreads === 'number') {
       const row = db.prepare(
-        `SELECT COUNT(*) AS cnt FROM threads WHERE user_id = ? AND COALESCE(is_deleted, 0) = 0`
+        `SELECT COUNT(*) AS cnt FROM threads
+         WHERE user_id = ? AND COALESCE(is_deleted, 0) = 0 AND COALESCE(lesson_course, '') = ''`
       ).get(String(userId));
       const count = Number(row?.cnt || 0);
       if (count >= maxThreads) {
@@ -2823,6 +2940,202 @@ export async function upsertUserPassportItem(userId, payload = {}) {
       },
       newlyUnlockedAchievement,
       state
+    };
+  });
+}
+
+// =========================================================================
+// SEVEN LIBERAL ARTS MASTERY COURSE
+// =========================================================================
+
+function buildUserLiberalArtsStateSync(db, userId) {
+  const uid = String(userId || '');
+  const progressRows = uid
+    ? db.prepare(
+        `SELECT art_key, stage_key, completed, completed_at, thread_id, completion_note, updated_at
+         FROM user_liberal_arts_progress WHERE user_id = ?`
+      ).all(uid)
+    : [];
+
+  const progress = {};
+  for (const row of progressRows) {
+    if (!LIBERAL_ARTS_BY_KEY[row.art_key] || !LIBERAL_ARTS_STAGES_BY_KEY[row.stage_key]) continue;
+    const key = getLiberalArtsLessonKey(row.art_key, row.stage_key);
+    progress[key] = {
+      art_key: row.art_key,
+      stage_key: row.stage_key,
+      completed: Boolean(row.completed),
+      completed_at: row.completed_at || null,
+      thread_id: row.thread_id || null,
+      completion_note: row.completion_note || '',
+      updated_at: row.updated_at || null
+    };
+  }
+
+  const openThreadRows = uid
+    ? db.prepare(
+        `SELECT id, lesson_art, lesson_stage
+         FROM threads
+         WHERE user_id = ?
+           AND COALESCE(is_deleted, 0) = 0
+           AND lesson_course = ?
+         ORDER BY id DESC`
+      ).all(uid, LIBERAL_ARTS_COURSE_KEY)
+    : [];
+
+  const openThreadsByLessonKey = {};
+  for (const row of openThreadRows) {
+    if (!LIBERAL_ARTS_BY_KEY[row.lesson_art] || !LIBERAL_ARTS_STAGES_BY_KEY[row.lesson_stage]) continue;
+    const key = getLiberalArtsLessonKey(row.lesson_art, row.lesson_stage);
+    if (!Object.prototype.hasOwnProperty.call(openThreadsByLessonKey, key)) {
+      openThreadsByLessonKey[key] = row.id;
+    }
+  }
+
+  const achievements = uid
+    ? db.prepare(
+        `SELECT id, achievement_key, section_key, title, description, earned_at
+         FROM user_achievements
+         WHERE user_id = ? AND achievement_key LIKE 'liberal_art_%'
+         ORDER BY earned_at ASC, id ASC`
+      ).all(uid)
+    : [];
+
+  const { arts, summary } = computeLiberalArtsSummary(progress);
+
+  return {
+    arts,
+    progress,
+    openThreadsByLessonKey,
+    summary,
+    achievements
+  };
+}
+
+export async function getUserLiberalArtsState(userId) {
+  const db = getDb();
+  return buildUserLiberalArtsStateSync(db, userId);
+}
+
+export async function openOrCreateLiberalArtsLessonThread(userId, artKey, stageKey) {
+  if (!userId) throw new Error('userId is required to open a Liberal Arts lesson.');
+  const uid = String(userId);
+  const cleanArt = String(artKey || '').trim().toLowerCase();
+  const cleanStage = String(stageKey || '').trim().toLowerCase();
+  const art = LIBERAL_ARTS_BY_KEY[cleanArt];
+  const stage = LIBERAL_ARTS_STAGES_BY_KEY[cleanStage];
+  if (!art) throw new Error('Unknown Liberal Art.');
+  if (!stage) throw new Error('Unknown Liberal Arts lesson stage.');
+
+  const db = getDb();
+  return runInImmediateTransaction(db, () => {
+    const existing = db.prepare(
+      `SELECT * FROM threads
+       WHERE user_id = ?
+         AND COALESCE(is_deleted, 0) = 0
+         AND lesson_course = ?
+         AND lesson_art = ?
+         AND lesson_stage = ?
+       ORDER BY id DESC
+       LIMIT 1`
+    ).get(uid, LIBERAL_ARTS_COURSE_KEY, art.key, stage.key);
+
+    if (existing) {
+      return { created: false, thread: existing };
+    }
+
+    const title = buildLiberalArtsThreadTitle(art, stage);
+    const ins = db.prepare(
+      `INSERT INTO threads (user_id, title, lesson_course, lesson_art, lesson_stage)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(uid, title, LIBERAL_ARTS_COURSE_KEY, art.key, stage.key);
+
+    const threadId = Number(ins.lastInsertRowid);
+    const opening = buildLiberalArtsOpeningMessage(art, stage);
+    db.prepare(
+      `INSERT INTO messages (thread_id, user_id, role, content)
+       VALUES (?, ?, 'model', ?)`
+    ).run(threadId, uid, JSON.stringify([{ text: JSON.stringify(opening) }]));
+
+    const thread = db.prepare(`SELECT * FROM threads WHERE id = ?`).get(threadId);
+    return { created: true, thread };
+  });
+}
+
+export async function markLiberalArtsLessonComplete(userId, artKey, stageKey, { threadId = null, completionNote = '' } = {}) {
+  if (!userId) throw new Error('userId is required to complete a Liberal Arts lesson.');
+  const uid = String(userId);
+  const cleanArt = String(artKey || '').trim().toLowerCase();
+  const cleanStage = String(stageKey || '').trim().toLowerCase();
+  const art = LIBERAL_ARTS_BY_KEY[cleanArt];
+  const stage = LIBERAL_ARTS_STAGES_BY_KEY[cleanStage];
+  if (!art) throw new Error('Unknown Liberal Art.');
+  if (!stage) throw new Error('Unknown Liberal Arts lesson stage.');
+
+  const cleanNote = String(completionNote || '').trim().slice(0, 500);
+  const nowIso = new Date().toISOString();
+  const db = getDb();
+
+  return runInImmediateTransaction(db, () => {
+    const existing = db.prepare(
+      `SELECT completed FROM user_liberal_arts_progress
+       WHERE user_id = ? AND art_key = ? AND stage_key = ?`
+    ).get(uid, art.key, stage.key);
+
+    if (existing && existing.completed) {
+      return {
+        alreadyCompleted: true,
+        newlyUnlockedAchievement: null,
+        liberalArtsState: buildUserLiberalArtsStateSync(db, uid)
+      };
+    }
+
+    db.prepare(
+      `INSERT INTO user_liberal_arts_progress (
+         user_id, art_key, stage_key, completed, completed_at, thread_id, completion_note, updated_at
+       )
+       VALUES (?, ?, ?, 1, ?, ?, ?, ?)
+       ON CONFLICT(user_id, art_key, stage_key) DO UPDATE SET
+         completed = 1,
+         completed_at = COALESCE(user_liberal_arts_progress.completed_at, excluded.completed_at),
+         thread_id = COALESCE(excluded.thread_id, user_liberal_arts_progress.thread_id),
+         completion_note = CASE WHEN excluded.completion_note != '' THEN excluded.completion_note ELSE user_liberal_arts_progress.completion_note END,
+         updated_at = excluded.updated_at`
+    ).run(uid, art.key, stage.key, nowIso, threadId ? Number(threadId) : null, cleanNote, nowIso);
+
+    const countRow = db.prepare(
+      `SELECT COUNT(*) AS cnt FROM user_liberal_arts_progress
+       WHERE user_id = ? AND art_key = ? AND completed = 1`
+    ).get(uid, art.key);
+    const completedCount = Number(countRow?.cnt || 0);
+
+    let newlyUnlockedAchievement = null;
+    if (completedCount === LIBERAL_ARTS_STAGES.length) {
+      const existingAch = db.prepare(
+        `SELECT id FROM user_achievements WHERE user_id = ? AND achievement_key = ?`
+      ).get(uid, art.achievementKey);
+      if (!existingAch) {
+        const ins = db.prepare(
+          `INSERT INTO user_achievements (user_id, achievement_key, section_key, title, description, earned_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(uid, art.achievementKey, art.key, art.achievementTitle, art.achievementDescription, nowIso);
+        newlyUnlockedAchievement = {
+          id: Number(ins.lastInsertRowid),
+          achievement_key: art.achievementKey,
+          section_key: art.key,
+          title: art.achievementTitle,
+          description: art.achievementDescription,
+          earned_at: nowIso
+        };
+      }
+    }
+
+    syncUserMasonicRagRecordsSync(db, uid);
+
+    return {
+      alreadyCompleted: false,
+      newlyUnlockedAchievement,
+      liberalArtsState: buildUserLiberalArtsStateSync(db, uid)
     };
   });
 }

@@ -164,12 +164,25 @@ export default function MentorInterface({
 
     // Central style, achievements & quota
     const [settings, setSettings] = useState(null);
+    const [lessonInfo, setLessonInfo] = useState(null);
+    const [lessonsOpen, setLessonsOpen] = useState(true);
     const [passportSummary, setPassportSummary] = useState({
         completedItems: 0,
         totalItems: 35,
         completedSections: 0,
         totalSections: 4,
         percent: 0
+    });
+    const [liberalArtsSummary, setLiberalArtsSummary] = useState({
+        completedUnits: 0,
+        totalUnits: 35,
+        completedArts: 0,
+        totalArts: 7,
+        percent: 0
+    });
+    const [overallAchievementsSummary, setOverallAchievementsSummary] = useState({
+        earnedAchievements: 0,
+        totalAchievements: 11
     });
     const [rateLimit, setRateLimit] = useState(null);
 
@@ -190,7 +203,10 @@ export default function MentorInterface({
                 setNotesDirty(false);
                 setThreads(res.threads || []);
                 setSettings(res.settings || null);
+                setLessonInfo(res.lessonInfo || null);
                 if (res.passportSummary) setPassportSummary(res.passportSummary);
+                if (res.liberalArtsSummary) setLiberalArtsSummary(res.liberalArtsSummary);
+                if (res.overallAchievementsSummary) setOverallAchievementsSummary(res.overallAchievementsSummary);
                 setRateLimit(res.rateLimit || null);
 
                 const hist = res.history || [];
@@ -263,6 +279,13 @@ export default function MentorInterface({
                         setThreads(prev => prev.map(t => t.id === Number(threadId) ? { ...t, title: evt.thread_title, turn_count: (t.turn_count || 0) + 1 } : t));
                     }
                     setStatusNote('');
+                } else if (evt.phase === 'lesson_completed') {
+                    setLessonInfo(prev => prev ? { ...prev, completed: true, completedAt: new Date().toISOString() } : prev);
+                    if (evt.liberalArtsSummary) setLiberalArtsSummary(evt.liberalArtsSummary);
+                    if (evt.overallAchievementsSummary) setOverallAchievementsSummary(evt.overallAchievementsSummary);
+                    if (evt.milestoneText) {
+                        setHistory(prev => [...prev, { role: 'milestone', parts: [{ text: evt.milestoneText }] }]);
+                    }
                 } else if (evt.phase === 'error') {
                     setErrorMsg(evt.error || 'Mentor encountered an error.');
                     setStatusNote('');
@@ -354,6 +377,9 @@ export default function MentorInterface({
         URL.revokeObjectURL(url);
     };
 
+    const regularThreads = threads.filter(t => !t.lesson_course);
+    const lessonThreads = threads.filter(t => Boolean(t.lesson_course));
+
     const renderThreadsPanel = () => (
         <div className="flex flex-col h-full bg-neutral-950 border-r border-neutral-800">
             <div className="p-3 border-b border-neutral-800 space-y-2">
@@ -391,7 +417,7 @@ export default function MentorInterface({
                 <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
                     Study Threads
                 </div>
-                {threads.map(th => (
+                {regularThreads.map(th => (
                     <button
                         key={th.id}
                         onClick={() => {
@@ -408,6 +434,38 @@ export default function MentorInterface({
                         <span className={`text-[10px] font-mono shrink-0 ${Number(th.id) === Number(threadId) ? 'text-oxblood-200' : 'text-neutral-600'}`}>{th.turn_count || 0}</span>
                     </button>
                 ))}
+
+                {lessonThreads.length > 0 && (
+                    <>
+                        <button
+                            type="button"
+                            onClick={() => setLessonsOpen(prev => !prev)}
+                            className="w-full pt-3 pb-1 px-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-300/80 hover:text-amber-200 cursor-pointer"
+                        >
+                            <span>Liberal Arts Lessons ({lessonThreads.length})</span>
+                            <svg className={`w-3.5 h-3.5 transition-transform ${lessonsOpen ? '' : '-rotate-90'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        {lessonsOpen && lessonThreads.map(th => (
+                            <button
+                                key={th.id}
+                                onClick={() => {
+                                    setMobileSidebar(null);
+                                    if (onSelectThread) onSelectThread(th.id);
+                                }}
+                                className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                                    Number(th.id) === Number(threadId)
+                                        ? 'bg-oxblood-900 text-white border border-oxblood-600/80 font-bold'
+                                        : 'text-amber-100/80 hover:bg-neutral-900 hover:text-white border border-transparent'
+                                }`}
+                            >
+                                <span className="truncate flex-1">{th.title}</span>
+                                <span className={`text-[10px] font-mono shrink-0 ${Number(th.id) === Number(threadId) ? 'text-oxblood-200' : 'text-neutral-600'}`}>{th.turn_count || 0}</span>
+                            </button>
+                        ))}
+                    </>
+                )}
             </div>
 
             <div className="p-3 border-t border-neutral-800 bg-neutral-900/50 text-[10px] text-neutral-500 leading-snug">
@@ -503,23 +561,37 @@ export default function MentorInterface({
             </div>
 
             {/* Masonic Passport / Achievements Summary */}
-            <div className="bg-oxblood-900 border border-oxblood-700/70 rounded-xl p-3 space-y-2">
+            <div className="bg-oxblood-900 border border-oxblood-700/70 rounded-xl p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Achievements</span>
+                    <span className="text-[10px] font-mono text-amber-200 font-bold">
+                        {overallAchievementsSummary.earnedAchievements}/{overallAchievementsSummary.totalAchievements}
+                    </span>
                 </div>
-                <div className="text-[11px] text-oxblood-100 flex items-center justify-between font-mono">
-                    <span>{passportSummary.completedItems} / {passportSummary.totalItems} Activities</span>
-                    <span className="text-amber-300 font-bold">{passportSummary.percent}%</span>
+                <div className="space-y-1">
+                    <div className="text-[10px] text-oxblood-100 flex items-center justify-between font-mono">
+                        <span>Passport</span>
+                        <span className="text-amber-300 font-bold">{passportSummary.completedItems}/{passportSummary.totalItems}</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-oxblood-950 rounded-full overflow-hidden border border-white/15">
+                        <div
+                            className="h-full bg-gradient-to-r from-white/90 to-amber-300 transition-all duration-300"
+                            style={{ width: `${passportSummary.percent}%` }}
+                        />
+                    </div>
                 </div>
-                <div className="w-full h-1.5 bg-oxblood-950 rounded-full overflow-hidden border border-white/15">
-                    <div
-                        className="h-full bg-gradient-to-r from-white/90 to-amber-300 transition-all duration-300"
-                        style={{ width: `${passportSummary.percent}%` }}
-                    />
+                <div className="space-y-1">
+                    <div className="text-[10px] text-oxblood-100 flex items-center justify-between font-mono">
+                        <span>Liberal Arts</span>
+                        <span className="text-amber-300 font-bold">{liberalArtsSummary.completedUnits}/{liberalArtsSummary.totalUnits}</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-oxblood-950 rounded-full overflow-hidden border border-white/15">
+                        <div
+                            className="h-full bg-gradient-to-r from-white/90 to-amber-300 transition-all duration-300"
+                            style={{ width: `${liberalArtsSummary.percent}%` }}
+                        />
+                    </div>
                 </div>
-                <p className="text-[10px] text-oxblood-300">
-                    {passportSummary.completedSections} / {passportSummary.totalSections} Passport sections complete.
-                </p>
             </div>
         </div>
     );
@@ -543,7 +615,11 @@ export default function MentorInterface({
                             Threads
                         </button>
 
-                        {isEditingTitle ? (
+                        {lessonInfo ? (
+                            <span className="truncate text-sm font-bold text-white text-left">
+                                {thread?.title || `${lessonInfo.artTitle} · ${lessonInfo.stageNumber}. ${lessonInfo.stageTitle}`}
+                            </span>
+                        ) : isEditingTitle ? (
                             <form
                                 onSubmit={(e) => { e.preventDefault(); handleSaveTitle(); }}
                                 className="flex items-center gap-2 flex-1 max-w-md"
@@ -589,6 +665,39 @@ export default function MentorInterface({
                         </button>
                     </div>
                 </div>
+
+                {/* Compact Liberal Arts Lesson Banner */}
+                {lessonInfo && (
+                    <div className="px-4 py-2 border-b border-oxblood-700/60 bg-oxblood-950/75 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                        <div className="text-[11px] text-oxblood-100 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                            <span className="font-bold text-amber-300 uppercase tracking-wider text-[10px]">
+                                Seven Liberal Arts
+                            </span>
+                            <span className="text-neutral-500">·</span>
+                            <span className="font-semibold text-white">
+                                {lessonInfo.artTitle} — Stage {lessonInfo.stageNumber}: {lessonInfo.stageTitle}
+                            </span>
+                            <span className="text-neutral-500">·</span>
+                            <span className="text-oxblood-200 italic">{lessonInfo.persona}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                                lessonInfo.completed
+                                    ? 'bg-emerald-950/70 border-emerald-400/50 text-emerald-200'
+                                    : 'bg-neutral-950/70 border-amber-400/40 text-amber-200'
+                            }`}>
+                                {lessonInfo.completed ? '✓ Completed' : 'In Progress'}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={onOpenAchievements}
+                                className="text-[10px] font-bold uppercase tracking-wider text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                            >
+                                Achievements
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {/* Messages Area */}
                 <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-5 bg-neutral-950">

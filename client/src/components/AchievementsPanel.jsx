@@ -6,6 +6,12 @@ import {
     PASSPORT_TOTAL_ITEMS,
     computePassportSectionsSummary
 } from '../data/masonicPassport';
+import {
+    LIBERAL_ARTS,
+    LIBERAL_ARTS_TOTAL_UNITS,
+    getLiberalArtsLessonKey,
+    computeLiberalArtsSummary
+} from '../data/liberalArtsCourse';
 
 function getTodayIsoNz() {
     try {
@@ -39,25 +45,43 @@ function formatDisplayDate(isoDate) {
 
 export default function AchievementsPanel({
     profile = {},
-    onSummaryChange = null
+    onSummaryChange = null,
+    onOpenLessonThread = null
 }) {
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState('');
+    const [activeTrack, setActiveTrack] = useState('passport'); // 'passport' | 'liberal_arts'
 
-    // Per-item progress & achievements
+    // Masonic Passport state
     const [progressMap, setProgressMap] = useState({});
     const [achievements, setAchievements] = useState([]);
     const [savingItemKey, setSavingItemKey] = useState(null);
     const [bannerAchievement, setBannerAchievement] = useState(null);
-
-    // Filter & collapsible sections
     const [activeSectionFilter, setActiveSectionFilter] = useState('all');
     const [collapsedSections, setCollapsedSections] = useState({});
 
-    const { sections: sectionSummaries, summary } = useMemo(
+    // Seven Liberal Arts course state
+    const [laProgressMap, setLaProgressMap] = useState({});
+    const [laOpenThreads, setLaOpenThreads] = useState({});
+    const [laAchievements, setLaAchievements] = useState([]);
+    const [laFilter, setLaFilter] = useState('all'); // 'all' | 'Trivium' | 'Quadrivium' | artKey
+    const [laCollapsedArts, setLaCollapsedArts] = useState({});
+    const [openingLessonKey, setOpeningLessonKey] = useState(null);
+
+    const { sections: sectionSummaries, summary: passportSummary } = useMemo(
         () => computePassportSectionsSummary(progressMap),
         [progressMap]
     );
+
+    const { arts: liberalArtsCards, summary: liberalArtsSummary } = useMemo(
+        () => computeLiberalArtsSummary(laProgressMap),
+        [laProgressMap]
+    );
+
+    const overallSummary = useMemo(() => ({
+        earnedAchievements: passportSummary.completedSections + liberalArtsSummary.completedArts,
+        totalAchievements: passportSummary.totalSections + liberalArtsSummary.totalArts
+    }), [passportSummary, liberalArtsSummary]);
 
     const summaryByKey = useMemo(
         () => Object.fromEntries(sectionSummaries.map(s => [s.key, s])),
@@ -68,6 +92,25 @@ export default function AchievementsPanel({
         () => Object.fromEntries(achievements.map(a => [a.section_key, a])),
         [achievements]
     );
+
+    const laAchievementByArtKey = useMemo(
+        () => Object.fromEntries(laAchievements.map(a => [a.section_key, a])),
+        [laAchievements]
+    );
+
+    const emitSummaries = (nextPassportSummary, nextLaSummary) => {
+        if (!onSummaryChange) return;
+        const pSum = nextPassportSummary || passportSummary;
+        const lSum = nextLaSummary || liberalArtsSummary;
+        onSummaryChange({
+            passportSummary: pSum,
+            liberalArtsSummary: lSum,
+            overallSummary: {
+                earnedAchievements: (pSum?.completedSections || 0) + (lSum?.completedArts || 0),
+                totalAchievements: (pSum?.totalSections || 4) + (lSum?.totalArts || 7)
+            }
+        });
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -80,14 +123,27 @@ export default function AchievementsPanel({
                 if (res?.success) {
                     setProgressMap(res.progress || {});
                     setAchievements(Array.isArray(res.achievements) ? res.achievements : []);
-                    if (res.summary && onSummaryChange) {
-                        onSummaryChange(res.summary);
+                    const la = res.liberalArts || {};
+                    setLaProgressMap(la.progress || {});
+                    setLaOpenThreads(la.openThreadsByLessonKey || {});
+                    setLaAchievements(Array.isArray(la.achievements) ? la.achievements : []);
+                    if (onSummaryChange) {
+                        const pSum = res.summary || passportSummary;
+                        const lSum = la.summary || liberalArtsSummary;
+                        onSummaryChange({
+                            passportSummary: pSum,
+                            liberalArtsSummary: lSum,
+                            overallSummary: res.overallSummary || {
+                                earnedAchievements: (pSum?.completedSections || 0) + (lSum?.completedArts || 0),
+                                totalAchievements: (pSum?.totalSections || 4) + (lSum?.totalArts || 7)
+                            }
+                        });
                     }
                 }
             })
             .catch(err => {
                 if (!cancelled) {
-                    setErrorMsg(err.message || 'Failed to load Achievements and Masonic Passport.');
+                    setErrorMsg(err.message || 'Failed to load Achievements.');
                 }
             })
             .finally(() => {
@@ -105,7 +161,7 @@ export default function AchievementsPanel({
             notes: ''
         };
         const prevProgress = progressMap;
-        const prevSummary = summary;
+        const prevPassportSummary = passportSummary;
 
         const hasCompleted = Object.prototype.hasOwnProperty.call(updates, 'completed');
         const hasDate = Object.prototype.hasOwnProperty.call(updates, 'completedDate');
@@ -139,8 +195,8 @@ export default function AchievementsPanel({
             if (res?.success) {
                 setProgressMap(res.progress || optimisticProgress);
                 setAchievements(Array.isArray(res.achievements) ? res.achievements : []);
-                if (res.summary && onSummaryChange) {
-                    onSummaryChange(res.summary);
+                if (res.summary) {
+                    emitSummaries(res.summary, liberalArtsSummary);
                 }
                 if (res.newlyUnlockedAchievement) {
                     setBannerAchievement(res.newlyUnlockedAchievement);
@@ -148,10 +204,30 @@ export default function AchievementsPanel({
             }
         } catch (err) {
             setProgressMap(prevProgress);
-            if (onSummaryChange) onSummaryChange(prevSummary);
+            emitSummaries(prevPassportSummary, liberalArtsSummary);
             setErrorMsg(err.message || 'Could not update activity. Please try again.');
         } finally {
             setSavingItemKey(null);
+        }
+    };
+
+    const handleOpenLesson = async (artKey, stageKey) => {
+        const lessonKey = getLiberalArtsLessonKey(artKey, stageKey);
+        if (openingLessonKey) return;
+        setOpeningLessonKey(lessonKey);
+        setErrorMsg('');
+        try {
+            const res = await api.openLiberalArtsLesson({ artKey, stageKey });
+            if (res?.success && res.thread) {
+                setLaOpenThreads(prev => ({ ...prev, [lessonKey]: res.thread.id }));
+                if (onOpenLessonThread) {
+                    onOpenLessonThread(res.thread);
+                }
+            }
+        } catch (err) {
+            setErrorMsg(err.message || 'Failed to open lesson conversation.');
+        } finally {
+            setOpeningLessonKey(null);
         }
     };
 
@@ -164,58 +240,135 @@ export default function AchievementsPanel({
         setCollapsedSections(prev => ({ ...prev, [sectionKey]: !prev[sectionKey] }));
     };
 
+    const handleToggleLaFilter = (value) => {
+        setLaFilter(prev => (prev === value ? 'all' : value));
+        if (LIBERAL_ARTS.some(a => a.key === value)) {
+            setLaCollapsedArts(prev => ({ ...prev, [value]: false }));
+        }
+    };
+
+    const handleToggleLaCollapse = (artKey) => {
+        setLaCollapsedArts(prev => ({ ...prev, [artKey]: !prev[artKey] }));
+    };
+
     const visibleSections = activeSectionFilter === 'all'
         ? PASSPORT_SECTIONS
         : PASSPORT_SECTIONS.filter(sec => sec.key === activeSectionFilter);
+
+    const visibleLiberalArts = laFilter === 'all'
+        ? liberalArtsCards
+        : laFilter === 'Trivium' || laFilter === 'Quadrivium'
+        ? liberalArtsCards.filter(art => art.group === laFilter)
+        : liberalArtsCards.filter(art => art.key === laFilter);
 
     const todayIso = getTodayIsoNz();
 
     if (loading) {
         return (
             <div className="p-8 h-full flex items-center justify-center text-neutral-400 text-xs uppercase tracking-widest">
-                Loading Masonic Passport...
+                Loading Achievements...
             </div>
         );
     }
 
     return (
         <div className="p-4 md:p-8 h-full overflow-y-auto space-y-6 fade-in">
-            {/* Header & Overall Progress */}
+            {/* Header & Combined Progress */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2.5">
                         <h3 className="text-lg md:text-2xl font-bold text-white">Achievements</h3>
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-oxblood-900 text-amber-200 border border-oxblood-600/80">
-                            Official GLNZ Masonic Passport
+                            {overallSummary.earnedAchievements} / {overallSummary.totalAchievements} Achievements
                         </span>
                     </div>
                     <p className="text-xs text-neutral-400">
-                        Track your personal Masonic development. Tick off activities as you complete them and record the date.
+                        Track your GLNZ Masonic Passport and complete interactive mastery-tutoring lessons on the Seven Liberal Arts.
                     </p>
                 </div>
 
-                <div className="bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 min-w-[240px] space-y-2 shrink-0">
-                    <div className="flex items-center justify-between gap-4 text-xs">
-                        <span className="font-bold text-white">
-                            {summary.completedItems} / {summary.totalItems || PASSPORT_TOTAL_ITEMS} Activities
-                        </span>
-                        <span className="font-mono font-bold text-amber-300">
-                            {summary.percent}%
-                        </span>
-                    </div>
-                    <div className="w-full h-2 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
-                        <div
-                            className="h-full bg-gradient-to-r from-oxblood-600 to-amber-400 transition-all duration-300"
-                            style={{ width: `${summary.percent}%` }}
-                        />
-                    </div>
-                    <div className="text-[11px] text-neutral-400 flex items-center justify-between gap-2">
-                        <span>Sections Complete</span>
-                        <span className="font-mono text-neutral-200 font-semibold">
-                            {summary.completedSections} / {summary.totalSections}
-                        </span>
-                    </div>
+                {/* Track Progress Summary */}
+                <div className="bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 min-w-[260px] space-y-2 shrink-0">
+                    {activeTrack === 'passport' ? (
+                        <>
+                            <div className="flex items-center justify-between gap-4 text-xs">
+                                <span className="font-bold text-white">
+                                    {passportSummary.completedItems} / {passportSummary.totalItems || PASSPORT_TOTAL_ITEMS} Passport Activities
+                                </span>
+                                <span className="font-mono font-bold text-amber-300">
+                                    {passportSummary.percent}%
+                                </span>
+                            </div>
+                            <div className="w-full h-2 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+                                <div
+                                    className="h-full bg-gradient-to-r from-oxblood-600 to-amber-400 transition-all duration-300"
+                                    style={{ width: `${passportSummary.percent}%` }}
+                                />
+                            </div>
+                            <div className="text-[11px] text-neutral-400 flex items-center justify-between gap-2">
+                                <span>Sections Complete</span>
+                                <span className="font-mono text-neutral-200 font-semibold">
+                                    {passportSummary.completedSections} / {passportSummary.totalSections}
+                                </span>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <div className="flex items-center justify-between gap-4 text-xs">
+                                <span className="font-bold text-white">
+                                    {liberalArtsSummary.completedUnits} / {liberalArtsSummary.totalUnits || LIBERAL_ARTS_TOTAL_UNITS} Lessons Complete
+                                </span>
+                                <span className="font-mono font-bold text-amber-300">
+                                    {liberalArtsSummary.percent}%
+                                </span>
+                            </div>
+                            <div className="w-full h-2 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+                                <div
+                                    className="h-full bg-gradient-to-r from-oxblood-600 to-amber-400 transition-all duration-300"
+                                    style={{ width: `${liberalArtsSummary.percent}%` }}
+                                />
+                            </div>
+                            <div className="text-[11px] text-neutral-400 flex items-center justify-between gap-2">
+                                <span>Liberal Arts Mastered</span>
+                                <span className="font-mono text-neutral-200 font-semibold">
+                                    {liberalArtsSummary.completedArts} / {liberalArtsSummary.totalArts}
+                                </span>
+                            </div>
+                        </>
+                    )}
                 </div>
+            </div>
+
+            {/* Track Switcher */}
+            <div className="inline-flex flex-wrap gap-2 p-1 bg-neutral-950 border border-neutral-800 rounded-xl">
+                <button
+                    type="button"
+                    onClick={() => setActiveTrack('passport')}
+                    className={`px-4 py-2 rounded-lg text-xs inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                        activeTrack === 'passport'
+                            ? 'bg-white text-oxblood-900 font-bold shadow-sm'
+                            : 'text-neutral-300 hover:text-white hover:bg-neutral-900 font-semibold'
+                    }`}
+                >
+                    <span>Masonic Passport</span>
+                    <span className={`text-[10px] font-mono ${activeTrack === 'passport' ? 'text-oxblood-700' : 'text-amber-300'}`}>
+                        {passportSummary.completedItems}/{passportSummary.totalItems || PASSPORT_TOTAL_ITEMS}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setActiveTrack('liberal_arts')}
+                    className={`px-4 py-2 rounded-lg text-xs inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                        activeTrack === 'liberal_arts'
+                            ? 'bg-white text-oxblood-900 font-bold shadow-sm'
+                            : 'text-neutral-300 hover:text-white hover:bg-neutral-900 font-semibold'
+                    }`}
+                >
+                    <span>Seven Liberal Arts</span>
+                    <span className={`text-[10px] font-mono ${activeTrack === 'liberal_arts' ? 'text-oxblood-700' : 'text-amber-300'}`}>
+                        {liberalArtsSummary.completedUnits}/{liberalArtsSummary.totalUnits || LIBERAL_ARTS_TOTAL_UNITS}
+                    </span>
+                </button>
             </div>
 
             {errorMsg && (
@@ -239,7 +392,7 @@ export default function AchievementsPanel({
                         </div>
                         <div className="min-w-0">
                             <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                                Section Achievement Unlocked
+                                Achievement Unlocked
                             </div>
                             <div className="text-sm font-bold text-white truncate">
                                 {bannerAchievement.title}
@@ -259,295 +412,580 @@ export default function AchievementsPanel({
                 </div>
             )}
 
-            {/* Official GLNZ Aim Callout */}
-            <div className="bg-neutral-950/80 border border-neutral-800 border-l-2 border-l-oxblood-600 rounded-xl px-4 py-3 space-y-1">
-                <div className="text-xs font-bold text-white">{PASSPORT_META_INFO.subtitle}</div>
-                <p className="text-xs text-neutral-400 leading-relaxed">
-                    <span className="text-amber-300 font-semibold">Aim:</span> {PASSPORT_META_INFO.aim}
-                </p>
-            </div>
+            {activeTrack === 'passport' ? (
+                <>
+                    {/* Official GLNZ Aim Callout */}
+                    <div className="bg-neutral-950/80 border border-neutral-800 border-l-2 border-l-oxblood-600 rounded-xl px-4 py-3 space-y-1">
+                        <div className="text-xs font-bold text-white">{PASSPORT_META_INFO.subtitle}</div>
+                        <p className="text-xs text-neutral-400 leading-relaxed">
+                            <span className="text-amber-300 font-semibold">Aim:</span> {PASSPORT_META_INFO.aim}
+                        </p>
+                    </div>
 
-            {/* 4 Section Achievement Summary Cards */}
-            <div className="space-y-2">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    {sectionSummaries.map(sec => {
-                        const isSelected = activeSectionFilter === sec.key;
-                        const earnedRecord = achievementBySectionKey[sec.key];
-                        const statusText = sec.isComplete
-                            ? '★ Achievement Unlocked'
-                            : sec.completedCount > 0
-                            ? 'In Progress'
-                            : 'Not Started';
+                    {/* 4 Section Achievement Summary Cards */}
+                    <div className="space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            {sectionSummaries.map(sec => {
+                                const isSelected = activeSectionFilter === sec.key;
+                                const earnedRecord = achievementBySectionKey[sec.key];
+                                const statusText = sec.isComplete
+                                    ? '★ Achievement Unlocked'
+                                    : sec.completedCount > 0
+                                    ? 'In Progress'
+                                    : 'Not Started';
 
-                        return (
+                                return (
+                                    <button
+                                        key={sec.key}
+                                        type="button"
+                                        onClick={() => handleToggleSectionFilter(sec.key)}
+                                        className={`text-left rounded-2xl p-4 border transition-all cursor-pointer space-y-2.5 ${
+                                            sec.isComplete
+                                                ? isSelected
+                                                    ? 'bg-amber-950/35 border-amber-300 shadow-md'
+                                                    : 'bg-amber-950/20 border-amber-400/55 hover:border-amber-300'
+                                                : isSelected
+                                                ? 'bg-oxblood-900/45 border-oxblood-500 shadow-md'
+                                                : 'bg-neutral-950 border-neutral-800 hover:border-neutral-600'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="text-xs font-bold text-white leading-snug">
+                                                {sec.title}
+                                            </div>
+                                            <span className={`text-[10px] font-mono font-bold shrink-0 px-2 py-0.5 rounded-full border ${
+                                                sec.isComplete
+                                                    ? 'bg-amber-950/80 border-amber-400/60 text-amber-200'
+                                                    : 'bg-neutral-900 border-neutral-700 text-neutral-300'
+                                            }`}>
+                                                {sec.completedCount}/{sec.totalCount}
+                                            </span>
+                                        </div>
+
+                                        <div className="w-full h-1.5 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+                                            <div
+                                                className={`h-full transition-all duration-300 ${
+                                                    sec.isComplete ? 'bg-amber-400' : 'bg-oxblood-600'
+                                                }`}
+                                                style={{ width: `${sec.percent}%` }}
+                                            />
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                                            <span className={sec.isComplete ? 'text-amber-300' : sec.completedCount > 0 ? 'text-neutral-300' : 'text-neutral-500'}>
+                                                {statusText}
+                                            </span>
+                                            {earnedRecord?.earned_at && (
+                                                <span className="text-amber-200/70 font-mono normal-case">
+                                                    {new Date(earnedRecord.earned_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <p className="text-[11px] text-neutral-500">
+                            Complete every activity in a section to earn its Achievement.
+                        </p>
+                    </div>
+
+                    {/* Section Filter Pills */}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setActiveSectionFilter('all')}
+                            className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
+                                activeSectionFilter === 'all'
+                                    ? 'bg-white text-oxblood-900 border-white font-bold'
+                                    : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white font-semibold'
+                            }`}
+                        >
+                            All Sections
+                        </button>
+                        {PASSPORT_SECTIONS.map(sec => (
                             <button
                                 key={sec.key}
                                 type="button"
-                                onClick={() => handleToggleSectionFilter(sec.key)}
-                                className={`text-left rounded-2xl p-4 border transition-all cursor-pointer space-y-2.5 ${
-                                    sec.isComplete
-                                        ? isSelected
-                                            ? 'bg-amber-950/35 border-amber-300 shadow-md'
-                                            : 'bg-amber-950/20 border-amber-400/55 hover:border-amber-300'
-                                        : isSelected
-                                        ? 'bg-oxblood-900/45 border-oxblood-500 shadow-md'
-                                        : 'bg-neutral-950 border-neutral-800 hover:border-neutral-600'
+                                onClick={() => setActiveSectionFilter(sec.key)}
+                                className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
+                                    activeSectionFilter === sec.key
+                                        ? 'bg-white text-oxblood-900 border-white font-bold'
+                                        : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white font-semibold'
                                 }`}
                             >
-                                <div className="flex items-start justify-between gap-2">
-                                    <div className="text-xs font-bold text-white leading-snug">
-                                        {sec.title}
-                                    </div>
-                                    <span className={`text-[10px] font-mono font-bold shrink-0 px-2 py-0.5 rounded-full border ${
-                                        sec.isComplete
-                                            ? 'bg-amber-950/80 border-amber-400/60 text-amber-200'
-                                            : 'bg-neutral-900 border-neutral-700 text-neutral-300'
-                                    }`}>
-                                        {sec.completedCount}/{sec.totalCount}
-                                    </span>
-                                </div>
-
-                                <div className="w-full h-1.5 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
-                                    <div
-                                        className={`h-full transition-all duration-300 ${
-                                            sec.isComplete ? 'bg-amber-400' : 'bg-oxblood-600'
-                                        }`}
-                                        style={{ width: `${sec.percent}%` }}
-                                    />
-                                </div>
-
-                                <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
-                                    <span className={sec.isComplete ? 'text-amber-300' : sec.completedCount > 0 ? 'text-neutral-300' : 'text-neutral-500'}>
-                                        {statusText}
-                                    </span>
-                                    {earnedRecord?.earned_at && (
-                                        <span className="text-amber-200/70 font-mono normal-case">
-                                            {new Date(earnedRecord.earned_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}
-                                        </span>
-                                    )}
-                                </div>
+                                {sec.title}
                             </button>
-                        );
-                    })}
-                </div>
-                <p className="text-[11px] text-neutral-500">
-                    Complete every activity in a section to earn its Achievement. Expanded Achievement displays and recognition details will be added next.
-                </p>
-            </div>
+                        ))}
+                    </div>
 
-            {/* Section Filter Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-                <button
-                    type="button"
-                    onClick={() => setActiveSectionFilter('all')}
-                    className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
-                        activeSectionFilter === 'all'
-                            ? 'bg-white text-oxblood-900 border-white font-bold'
-                            : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white font-semibold'
-                    }`}
-                >
-                    All Sections
-                </button>
-                {PASSPORT_SECTIONS.map(sec => (
-                    <button
-                        key={sec.key}
-                        type="button"
-                        onClick={() => setActiveSectionFilter(sec.key)}
-                        className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
-                            activeSectionFilter === sec.key
-                                ? 'bg-white text-oxblood-900 border-white font-bold'
-                                : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white font-semibold'
-                        }`}
-                    >
-                        {sec.title}
-                    </button>
-                ))}
-            </div>
+                    {/* Collapsible Passport Section Cards */}
+                    <div className="space-y-4 pb-6">
+                        {visibleSections.map(section => {
+                            const secSummary = summaryByKey[section.key];
+                            const isCollapsed = Boolean(collapsedSections[section.key]);
+                            const degreeDateValue = section.degreeDateField ? (profile?.[section.degreeDateField] || '') : '';
+                            const earnedRecord = achievementBySectionKey[section.key];
 
-            {/* Collapsible Passport Section Cards */}
-            <div className="space-y-4 pb-6">
-                {visibleSections.map(section => {
-                    const secSummary = summaryByKey[section.key];
-                    const isCollapsed = Boolean(collapsedSections[section.key]);
-                    const degreeDateValue = section.degreeDateField ? (profile?.[section.degreeDateField] || '') : '';
-                    const earnedRecord = achievementBySectionKey[section.key];
-
-                    return (
-                        <div
-                            key={section.key}
-                            className={`rounded-2xl border overflow-hidden transition-colors ${
-                                secSummary?.isComplete
-                                    ? 'bg-neutral-950 border-amber-500/45'
-                                    : 'bg-neutral-950 border-neutral-800'
-                            }`}
-                        >
-                            {/* Section Header */}
-                            <button
-                                type="button"
-                                onClick={() => handleToggleCollapse(section.key)}
-                                className={`w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                                    secSummary?.isComplete
-                                        ? 'bg-amber-950/20 hover:bg-amber-950/30 border-b border-amber-500/25'
-                                        : 'bg-neutral-900/75 hover:bg-neutral-900 border-b border-neutral-800'
-                                }`}
-                            >
-                                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                                    <svg
-                                        className={`w-4 h-4 text-neutral-400 transition-transform shrink-0 ${isCollapsed ? '-rotate-90' : ''}`}
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                    >
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                                    </svg>
-                                    <div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <h4 className="text-sm sm:text-base font-bold text-white">
-                                                {section.title}
-                                            </h4>
-                                            {section.degreeDateLabel && degreeDateValue && (
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-neutral-950 border border-neutral-700 text-neutral-200">
-                                                    {section.degreeDateLabel}: {formatDisplayDate(degreeDateValue)}
-                                                </span>
-                                            )}
-                                            {secSummary?.isComplete && (
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-950/80 border border-amber-400/60 text-amber-200">
-                                                    ★ Achievement Unlocked
-                                                </span>
-                                            )}
-                                        </div>
-                                        <p className="text-[11px] text-neutral-400 mt-0.5">
-                                            {section.subtitle}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-center gap-2.5 shrink-0">
-                                    <div className="hidden sm:block w-24 h-1.5 bg-neutral-950 rounded-full overflow-hidden border border-neutral-800">
-                                        <div
-                                            className={`h-full transition-all duration-300 ${secSummary?.isComplete ? 'bg-amber-400' : 'bg-oxblood-600'}`}
-                                            style={{ width: `${secSummary?.percent || 0}%` }}
-                                        />
-                                    </div>
-                                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
+                            return (
+                                <div
+                                    key={section.key}
+                                    className={`rounded-2xl border overflow-hidden transition-colors ${
                                         secSummary?.isComplete
-                                            ? 'bg-amber-950/80 border-amber-400/50 text-amber-200'
-                                            : 'bg-neutral-950 border-neutral-700 text-neutral-200'
-                                    }`}>
-                                        {secSummary?.completedCount || 0} / {section.items.length}
-                                    </span>
-                                </div>
-                            </button>
-
-                            {/* Activity Rows */}
-                            {!isCollapsed && (
-                                <div className="divide-y divide-neutral-800/80">
-                                    {section.items.map(item => {
-                                        const entry = progressMap[item.key] || {};
-                                        const isDone = Boolean(entry.completed);
-                                        const dateVal = entry.completed_date || '';
-                                        const isSaving = savingItemKey === item.key;
-
-                                        return (
-                                            <div
-                                                key={item.key}
-                                                className={`px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                                                    isDone ? 'bg-emerald-950/10' : 'hover:bg-neutral-900/40'
-                                                }`}
+                                            ? 'bg-neutral-950 border-amber-500/45'
+                                            : 'bg-neutral-950 border-neutral-800'
+                                    }`}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => handleToggleCollapse(section.key)}
+                                        className={`w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                                            secSummary?.isComplete
+                                                ? 'bg-amber-950/20 hover:bg-amber-950/30 border-b border-amber-500/25'
+                                                : 'bg-neutral-900/75 hover:bg-neutral-900 border-b border-neutral-800'
+                                        }`}
+                                    >
+                                        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                                            <svg
+                                                className={`w-4 h-4 text-neutral-400 transition-transform shrink-0 ${isCollapsed ? '-rotate-90' : ''}`}
+                                                fill="none"
+                                                stroke="currentColor"
+                                                viewBox="0 0 24 24"
                                             >
-                                                <div className="flex items-start gap-3 flex-1 min-w-0">
-                                                    <button
-                                                        type="button"
-                                                        role="checkbox"
-                                                        aria-checked={isDone}
-                                                        aria-label={`Mark "${item.label}" as ${isDone ? 'incomplete' : 'complete'}`}
-                                                        disabled={isSaving}
-                                                        onClick={() => applyItemUpdate(item.key, { completed: !isDone })}
-                                                        className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-60 ${
-                                                            isDone
-                                                                ? 'bg-oxblood-600 border-oxblood-500 text-white'
-                                                                : 'bg-neutral-900 border-neutral-600 hover:border-amber-400/70 text-transparent'
-                                                        }`}
-                                                    >
-                                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-                                                        </svg>
-                                                    </button>
-
-                                                    <div
-                                                        onClick={() => !isSaving && applyItemUpdate(item.key, { completed: !isDone })}
-                                                        className="min-w-0 cursor-pointer select-none"
-                                                    >
-                                                        <div className={`text-xs sm:text-sm leading-snug ${isDone ? 'text-white font-medium' : 'text-neutral-200'}`}>
-                                                            {item.label}
-                                                        </div>
-                                                        {item.detail && (
-                                                            <div className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
-                                                                {item.detail}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-
-                                                {/* Date Controls */}
-                                                <div className="flex items-center gap-2 pl-8 sm:pl-0 shrink-0">
-                                                    <input
-                                                        type="date"
-                                                        aria-label={`Completion date for ${item.label}`}
-                                                        value={dateVal}
-                                                        disabled={isSaving}
-                                                        onChange={(e) => applyItemUpdate(item.key, { completedDate: e.target.value })}
-                                                        className="bg-neutral-900 border border-neutral-700 focus:border-oxblood-500 rounded-lg px-2.5 py-1.5 text-[11px] text-neutral-100 outline-none [color-scheme:dark] disabled:opacity-60"
-                                                    />
-                                                    {!dateVal ? (
-                                                        <button
-                                                            type="button"
-                                                            disabled={isSaving}
-                                                            onClick={() => applyItemUpdate(item.key, { completed: true, completedDate: todayIso })}
-                                                            className="px-2 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 hover:border-oxblood-500 text-[10px] font-bold uppercase tracking-wider text-neutral-300 hover:text-white cursor-pointer transition-colors disabled:opacity-60"
-                                                            title="Stamp today's date (NZ)"
-                                                        >
-                                                            Today
-                                                        </button>
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            disabled={isSaving}
-                                                            onClick={() => applyItemUpdate(item.key, { completedDate: '' })}
-                                                            aria-label="Clear completion date"
-                                                            title="Clear date"
-                                                            className="w-7 h-7 rounded-lg bg-neutral-900 hover:bg-rose-950/70 border border-neutral-700 hover:border-rose-500/60 text-neutral-400 hover:text-rose-200 flex items-center justify-center text-sm leading-none cursor-pointer transition-colors disabled:opacity-60"
-                                                        >
-                                                            ×
-                                                        </button>
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                            </svg>
+                                            <div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h4 className="text-sm sm:text-base font-bold text-white">
+                                                        {section.title}
+                                                    </h4>
+                                                    {section.degreeDateLabel && degreeDateValue && (
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-neutral-950 border border-neutral-700 text-neutral-200">
+                                                            {section.degreeDateLabel}: {formatDisplayDate(degreeDateValue)}
+                                                        </span>
+                                                    )}
+                                                    {secSummary?.isComplete && (
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-950/80 border border-amber-400/60 text-amber-200">
+                                                            ★ Achievement Unlocked
+                                                        </span>
                                                     )}
                                                 </div>
+                                                <p className="text-[11px] text-neutral-400 mt-0.5">
+                                                    {section.subtitle}
+                                                </p>
                                             </div>
-                                        );
-                                    })}
+                                        </div>
 
-                                    {/* Completion Banner */}
-                                    {secSummary?.isComplete && (
-                                        <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-oxblood-900/50 via-amber-950/35 to-oxblood-900/50 border-t border-amber-400/35 flex flex-wrap items-center justify-between gap-2">
-                                            <div className="flex items-center gap-2.5 text-xs">
-                                                <span className="text-amber-300 text-base">★</span>
-                                                <span className="text-amber-100 font-semibold">
-                                                    {section.achievementTitle} unlocked — all {section.items.length} activities completed!
-                                                </span>
+                                        <div className="flex items-center gap-2.5 shrink-0">
+                                            <div className="hidden sm:block w-24 h-1.5 bg-neutral-950 rounded-full overflow-hidden border border-neutral-800">
+                                                <div
+                                                    className={`h-full transition-all duration-300 ${secSummary?.isComplete ? 'bg-amber-400' : 'bg-oxblood-600'}`}
+                                                    style={{ width: `${secSummary?.percent || 0}%` }}
+                                                />
                                             </div>
-                                            {earnedRecord?.earned_at && (
-                                                <span className="text-[11px] font-mono text-amber-200/80">
-                                                    Earned {new Date(earnedRecord.earned_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                                </span>
+                                            <span className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
+                                                secSummary?.isComplete
+                                                    ? 'bg-amber-950/80 border-amber-400/50 text-amber-200'
+                                                    : 'bg-neutral-950 border-neutral-700 text-neutral-200'
+                                            }`}>
+                                                {secSummary?.completedCount || 0} / {section.items.length}
+                                            </span>
+                                        </div>
+                                    </button>
+
+                                    {!isCollapsed && (
+                                        <div className="divide-y divide-neutral-800/80">
+                                            {section.items.map(item => {
+                                                const entry = progressMap[item.key] || {};
+                                                const isDone = Boolean(entry.completed);
+                                                const dateVal = entry.completed_date || '';
+                                                const isSaving = savingItemKey === item.key;
+
+                                                return (
+                                                    <div
+                                                        key={item.key}
+                                                        className={`px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                                                            isDone ? 'bg-emerald-950/10' : 'hover:bg-neutral-900/40'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-start gap-3 flex-1 min-w-0">
+                                                            <button
+                                                                type="button"
+                                                                role="checkbox"
+                                                                aria-checked={isDone}
+                                                                aria-label={`Mark "${item.label}" as ${isDone ? 'incomplete' : 'complete'}`}
+                                                                disabled={isSaving}
+                                                                onClick={() => applyItemUpdate(item.key, { completed: !isDone })}
+                                                                className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-60 ${
+                                                                    isDone
+                                                                        ? 'bg-oxblood-600 border-oxblood-500 text-white'
+                                                                        : 'bg-neutral-900 border-neutral-600 hover:border-amber-400/70 text-transparent'
+                                                                }`}
+                                                            >
+                                                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                                                                </svg>
+                                                            </button>
+
+                                                            <div
+                                                                onClick={() => !isSaving && applyItemUpdate(item.key, { completed: !isDone })}
+                                                                className="min-w-0 cursor-pointer select-none"
+                                                            >
+                                                                <div className={`text-xs sm:text-sm leading-snug ${isDone ? 'text-white font-medium' : 'text-neutral-200'}`}>
+                                                                    {item.label}
+                                                                </div>
+                                                                {item.detail && (
+                                                                    <div className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
+                                                                        {item.detail}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-2 pl-8 sm:pl-0 shrink-0">
+                                                            <input
+                                                                type="date"
+                                                                aria-label={`Completion date for ${item.label}`}
+                                                                value={dateVal}
+                                                                disabled={isSaving}
+                                                                onChange={(e) => applyItemUpdate(item.key, { completedDate: e.target.value })}
+                                                                className="bg-neutral-900 border border-neutral-700 focus:border-oxblood-500 rounded-lg px-2.5 py-1.5 text-[11px] text-neutral-100 outline-none [color-scheme:dark] disabled:opacity-60"
+                                                            />
+                                                            {!dateVal ? (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isSaving}
+                                                                    onClick={() => applyItemUpdate(item.key, { completed: true, completedDate: todayIso })}
+                                                                    className="px-2 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 hover:border-oxblood-500 text-[10px] font-bold uppercase tracking-wider text-neutral-300 hover:text-white cursor-pointer transition-colors disabled:opacity-60"
+                                                                    title="Stamp today's date (NZ)"
+                                                                >
+                                                                    Today
+                                                                </button>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isSaving}
+                                                                    onClick={() => applyItemUpdate(item.key, { completedDate: '' })}
+                                                                    aria-label="Clear completion date"
+                                                                    title="Clear date"
+                                                                    className="w-7 h-7 rounded-lg bg-neutral-900 hover:bg-rose-950/70 border border-neutral-700 hover:border-rose-500/60 text-neutral-400 hover:text-rose-200 flex items-center justify-center text-sm leading-none cursor-pointer transition-colors disabled:opacity-60"
+                                                                >
+                                                                    ×
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+
+                                            {secSummary?.isComplete && (
+                                                <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-oxblood-900/50 via-amber-950/35 to-oxblood-900/50 border-t border-amber-400/35 flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2.5 text-xs">
+                                                        <span className="text-amber-300 text-base">★</span>
+                                                        <span className="text-amber-100 font-semibold">
+                                                            {section.achievementTitle} unlocked — all {section.items.length} activities completed!
+                                                        </span>
+                                                    </div>
+                                                    {earnedRecord?.earned_at && (
+                                                        <span className="text-[11px] font-mono text-amber-200/80">
+                                                            Earned {new Date(earnedRecord.earned_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             )}
                                         </div>
                                     )}
                                 </div>
-                            )}
+                            );
+                        })}
+                    </div>
+                </>
+            ) : (
+                <>
+                    {/* Seven Liberal Arts Course Overview */}
+                    <div className="bg-neutral-950/80 border border-neutral-800 border-l-2 border-l-oxblood-600 rounded-xl px-4 py-3 space-y-1">
+                        <div className="text-xs font-bold text-white">Seven Liberal Arts &amp; Sciences — Mastery Course</div>
+                        <p className="text-xs text-neutral-400 leading-relaxed">
+                            Each Art comprises five dialogue-based tutoring units: <span className="text-neutral-200 font-semibold">1. Origins</span>, <span className="text-neutral-200 font-semibold">2. Principles</span>, <span className="text-neutral-200 font-semibold">3. Practice</span>, <span className="text-neutral-200 font-semibold">4. Allegory</span>, and <span className="text-neutral-200 font-semibold">5. Mastery</span>. Your Mentor awards completion automatically once you master each unit, and every lesson thread stays open for review without counting against your regular conversation limit.
+                        </p>
+                    </div>
+
+                    {/* 7 Liberal Art Summary Cards */}
+                    <div className="space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            {liberalArtsCards.map(art => {
+                                const isSelected = laFilter === art.key;
+                                const earnedRecord = laAchievementByArtKey[art.key];
+                                const statusText = art.isComplete
+                                    ? '★ Achievement Unlocked'
+                                    : art.completedCount > 0
+                                    ? 'In Progress'
+                                    : 'Not Started';
+
+                                return (
+                                    <button
+                                        key={art.key}
+                                        type="button"
+                                        onClick={() => handleToggleLaFilter(art.key)}
+                                        className={`text-left rounded-2xl p-4 border transition-all cursor-pointer space-y-2.5 ${
+                                            art.isComplete
+                                                ? isSelected
+                                                    ? 'bg-amber-950/35 border-amber-300 shadow-md'
+                                                    : 'bg-amber-950/20 border-amber-400/55 hover:border-amber-300'
+                                                : isSelected
+                                                ? 'bg-oxblood-900/45 border-oxblood-500 shadow-md'
+                                                : 'bg-neutral-950 border-neutral-800 hover:border-neutral-600'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div>
+                                                <div className="text-[9px] font-bold uppercase tracking-wider text-neutral-500">
+                                                    {art.group}
+                                                </div>
+                                                <div className="text-sm font-bold text-white leading-snug mt-0.5">
+                                                    {art.title}
+                                                </div>
+                                            </div>
+                                            <span className={`text-[10px] font-mono font-bold shrink-0 px-2 py-0.5 rounded-full border ${
+                                                art.isComplete
+                                                    ? 'bg-amber-950/80 border-amber-400/60 text-amber-200'
+                                                    : 'bg-neutral-900 border-neutral-700 text-neutral-300'
+                                            }`}>
+                                                {art.completedCount}/{art.totalCount}
+                                            </span>
+                                        </div>
+
+                                        <div className="w-full h-1.5 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+                                            <div
+                                                className={`h-full transition-all duration-300 ${art.isComplete ? 'bg-amber-400' : 'bg-oxblood-600'}`}
+                                                style={{ width: `${art.percent}%` }}
+                                            />
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                                            <span className={art.isComplete ? 'text-amber-300' : art.completedCount > 0 ? 'text-neutral-300' : 'text-neutral-500'}>
+                                                {statusText}
+                                            </span>
+                                            {earnedRecord?.earned_at && (
+                                                <span className="text-amber-200/70 font-mono normal-case">
+                                                    {new Date(earnedRecord.earned_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </button>
+                                );
+                            })}
                         </div>
-                    );
-                })}
-            </div>
+                        <p className="text-[11px] text-neutral-500">
+                            Complete all 5 units in a Liberal Art to unlock its Achievement.
+                        </p>
+                    </div>
+
+                    {/* Filter Pills */}
+                    <div className="flex flex-wrap items-center gap-2">
+                        {['all', 'Trivium', 'Quadrivium'].map(val => (
+                            <button
+                                key={val}
+                                type="button"
+                                onClick={() => setLaFilter(val)}
+                                className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
+                                    laFilter === val
+                                        ? 'bg-white text-oxblood-900 border-white font-bold'
+                                        : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white font-semibold'
+                                }`}
+                            >
+                                {val === 'all' ? 'All Arts' : val}
+                            </button>
+                        ))}
+                        {liberalArtsCards.map(art => (
+                            <button
+                                key={art.key}
+                                type="button"
+                                onClick={() => setLaFilter(art.key)}
+                                className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
+                                    laFilter === art.key
+                                        ? 'bg-white text-oxblood-900 border-white font-bold'
+                                        : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white font-semibold'
+                                }`}
+                            >
+                                {art.title}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Collapsible Art Unit Cards */}
+                    <div className="space-y-4 pb-6">
+                        {visibleLiberalArts.map(art => {
+                            const isCollapsed = Boolean(laCollapsedArts[art.key]);
+                            const earnedRecord = laAchievementByArtKey[art.key];
+
+                            return (
+                                <div
+                                    key={art.key}
+                                    className={`rounded-2xl border overflow-hidden transition-colors ${
+                                        art.isComplete
+                                            ? 'bg-neutral-950 border-amber-500/45'
+                                            : 'bg-neutral-950 border-neutral-800'
+                                    }`}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => handleToggleLaCollapse(art.key)}
+                                        className={`w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                                            art.isComplete
+                                                ? 'bg-amber-950/20 hover:bg-amber-950/30 border-b border-amber-500/25'
+                                                : 'bg-neutral-900/75 hover:bg-neutral-900 border-b border-neutral-800'
+                                        }`}
+                                    >
+                                        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                                            <svg
+                                                className={`w-4 h-4 text-neutral-400 transition-transform shrink-0 ${isCollapsed ? '-rotate-90' : ''}`}
+                                                fill="none"
+                                                stroke="currentColor"
+                                                viewBox="0 0 24 24"
+                                            >
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                            </svg>
+                                            <div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h4 className="text-sm sm:text-base font-bold text-white">
+                                                        {art.title}
+                                                    </h4>
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-950 border border-neutral-700 text-neutral-300">
+                                                        {art.group}
+                                                    </span>
+                                                    {art.isComplete && (
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-950/80 border border-amber-400/60 text-amber-200">
+                                                            ★ Achievement Unlocked
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-[11px] text-neutral-400 mt-0.5">
+                                                    {art.shortSummary}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-2.5 shrink-0">
+                                            <div className="hidden sm:block w-24 h-1.5 bg-neutral-950 rounded-full overflow-hidden border border-neutral-800">
+                                                <div
+                                                    className={`h-full transition-all duration-300 ${art.isComplete ? 'bg-amber-400' : 'bg-oxblood-600'}`}
+                                                    style={{ width: `${art.percent}%` }}
+                                                />
+                                            </div>
+                                            <span className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
+                                                art.isComplete
+                                                    ? 'bg-amber-950/80 border-amber-400/50 text-amber-200'
+                                                    : 'bg-neutral-950 border-neutral-700 text-neutral-200'
+                                            }`}>
+                                                {art.completedCount} / {art.totalCount}
+                                            </span>
+                                        </div>
+                                    </button>
+
+                                    {!isCollapsed && (
+                                        <div className="divide-y divide-neutral-800/80">
+                                            {art.stages.map(stage => {
+                                                const lessonKey = stage.lessonKey;
+                                                const isDone = Boolean(stage.completed);
+                                                const hasOpenThread = Boolean(laOpenThreads[lessonKey]);
+                                                const isOpening = openingLessonKey === lessonKey;
+                                                const buttonLabel = isOpening
+                                                    ? 'Opening...'
+                                                    : isDone
+                                                    ? 'Review Thread ➔'
+                                                    : hasOpenThread
+                                                    ? 'Continue Lesson ➔'
+                                                    : 'Start Lesson ➔';
+
+                                                return (
+                                                    <div
+                                                        key={lessonKey}
+                                                        className={`px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                                                            isDone ? 'bg-emerald-950/10' : 'hover:bg-neutral-900/40'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-start gap-3 flex-1 min-w-0">
+                                                            <div
+                                                                className={`mt-0.5 w-6 h-6 rounded-full border flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                                                                    isDone
+                                                                        ? 'bg-oxblood-600 border-oxblood-500 text-white'
+                                                                        : 'bg-neutral-900 border-neutral-700 text-neutral-300'
+                                                                }`}
+                                                                title={isDone ? 'Awarded by Mentor upon mastery' : 'Complete lesson with Mentor to earn tick'}
+                                                            >
+                                                                {isDone ? (
+                                                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                                                                    </svg>
+                                                                ) : (
+                                                                    stage.stageNumber
+                                                                )}
+                                                            </div>
+
+                                                            <div className="min-w-0">
+                                                                <div className="flex flex-wrap items-center gap-2">
+                                                                    <span className={`text-xs sm:text-sm font-semibold ${isDone ? 'text-white' : 'text-neutral-200'}`}>
+                                                                        {stage.stageNumber}. {stage.title}
+                                                                    </span>
+                                                                    <span className="text-[10px] text-neutral-500">
+                                                                        {stage.persona}
+                                                                    </span>
+                                                                    {isDone && stage.completed_at && (
+                                                                        <span className="text-[10px] font-mono text-emerald-300">
+                                                                            Completed {new Date(stage.completed_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <div className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
+                                                                    {stage.shortSummary}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="pl-9 sm:pl-0 shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                disabled={Boolean(openingLessonKey)}
+                                                                onClick={() => handleOpenLesson(art.key, stage.key)}
+                                                                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                                                    isDone
+                                                                        ? 'bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 hover:text-white'
+                                                                        : hasOpenThread
+                                                                        ? 'bg-oxblood-900 hover:bg-oxblood-800 border border-oxblood-600 text-white'
+                                                                        : 'bg-white hover:bg-neutral-200 text-oxblood-900 shadow-sm'
+                                                                }`}
+                                                            >
+                                                                {buttonLabel}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+
+                                            {art.isComplete && (
+                                                <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-oxblood-900/50 via-amber-950/35 to-oxblood-900/50 border-t border-amber-400/35 flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2.5 text-xs">
+                                                        <span className="text-amber-300 text-base">★</span>
+                                                        <span className="text-amber-100 font-semibold">
+                                                            {art.achievementTitle} unlocked — all 5 mastery units completed!
+                                                        </span>
+                                                    </div>
+                                                    {earnedRecord?.earned_at && (
+                                                        <span className="text-[11px] font-mono text-amber-200/80">
+                                                            Earned {new Date(earnedRecord.earned_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </>
+            )}
         </div>
     );
 }

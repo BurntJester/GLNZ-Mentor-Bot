@@ -17,6 +17,7 @@ import { renderTermsHtml, renderPrivacyHtml } from './legal_pages.js';
 import {
   mentorResponseSchema,
   mentorReasoningSchema,
+  lessonMentorReasoningSchema,
   globalProfileUpdateSchema
 } from './schema.js';
 import { generateMentorDirectives, normalizeMentorSliders } from './mentor_sliders.js';
@@ -26,6 +27,11 @@ import {
   applyMilestoneChoice
 } from './milestones.js';
 import { PASSPORT_SECTIONS } from './client/src/data/masonicPassport.js';
+import {
+  LIBERAL_ARTS,
+  LIBERAL_ARTS_GLOBAL_RULES,
+  getLiberalArtsLessonDescriptor
+} from './client/src/data/liberalArtsCourse.js';
 import {
   getGlobalProfile,
   getFullGlobalProfile,
@@ -39,6 +45,9 @@ import {
   getUserPassportState,
   upsertUserPassportMeta,
   upsertUserPassportItem,
+  getUserLiberalArtsState,
+  openOrCreateLiberalArtsLessonThread,
+  markLiberalArtsLessonComplete,
   createThreadWithLimit,
   getThread,
   getUserThreads,
@@ -1524,16 +1533,72 @@ app.put('/api/settings', requireAuth, async (c) => {
 // ACHIEVEMENTS & GLNZ MASONIC PASSPORT
 // =========================================================================
 
+function buildOverallAchievementsSummary(passportState, liberalArtsState) {
+  const earnedAchievements =
+    (passportState?.summary?.completedSections || 0) +
+    (liberalArtsState?.summary?.completedArts || 0);
+  const totalAchievements =
+    (passportState?.summary?.totalSections || 4) +
+    (liberalArtsState?.summary?.totalArts || 7);
+  return { earnedAchievements, totalAchievements };
+}
+
+function buildLessonInfoForThread(thread, liberalArtsState) {
+  const desc = getLiberalArtsLessonDescriptor(thread?.lesson_course, thread?.lesson_art, thread?.lesson_stage);
+  if (!desc) return null;
+  const entry = liberalArtsState?.progress?.[desc.lessonKey] || null;
+  return {
+    course: desc.course,
+    lessonKey: desc.lessonKey,
+    artKey: desc.art.key,
+    artTitle: desc.art.title,
+    artGroup: desc.art.group,
+    stageKey: desc.stage.key,
+    stageNumber: desc.stage.stageNumber,
+    stageTitle: desc.stage.title,
+    persona: desc.stage.persona,
+    completed: Boolean(entry?.completed),
+    completedAt: entry?.completed_at || null
+  };
+}
+
 app.get('/api/achievements', requireAuth, async (c) => {
   try {
-    const state = await getUserPassportState(c.get('userId'));
+    const userId = c.get('userId');
+    const [passportState, liberalArtsState] = await Promise.all([
+      getUserPassportState(userId),
+      getUserLiberalArtsState(userId)
+    ]);
     return c.json({
       success: true,
-      ...state
+      ...passportState,
+      liberalArts: liberalArtsState,
+      overallSummary: buildOverallAchievementsSummary(passportState, liberalArtsState)
     });
   } catch (error) {
     console.error('Failed to fetch achievements:', error);
     return c.json({ error: 'Failed to fetch Achievements and Masonic Passport.' }, 500);
+  }
+});
+
+app.post('/api/achievements/liberal-arts/open-lesson', requireAuth, async (c) => {
+  try {
+    const body = await c.req.json();
+    const result = await openOrCreateLiberalArtsLessonThread(
+      c.get('userId'),
+      body?.artKey,
+      body?.stageKey
+    );
+    return c.json({
+      success: true,
+      created: result.created,
+      thread: result.thread
+    });
+  } catch (error) {
+    const msg = error?.message || 'Failed to open Liberal Arts lesson.';
+    const isValidation = /Unknown Liberal Art|required/i.test(msg);
+    if (!isValidation) console.error('Failed to open Liberal Arts lesson:', error);
+    return c.json({ error: msg }, isValidation ? 400 : 500);
   }
 });
 
@@ -1702,11 +1767,13 @@ app.get('/api/calendar', requireAuth, async (c) => {
 app.get('/api/threads', requireAuth, async (c) => {
   try {
     const userId = c.get('userId');
-    const [threads, settings, passportState] = await Promise.all([
+    const [threads, settings, passportState, liberalArtsState] = await Promise.all([
       getUserThreads(userId),
       getUserSettings(userId),
-      getUserPassportState(userId)
+      getUserPassportState(userId),
+      getUserLiberalArtsState(userId)
     ]);
+    const overallAchievementsSummary = buildOverallAchievementsSummary(passportState, liberalArtsState);
     return c.json({
       success: true,
       threads,
@@ -1714,8 +1781,10 @@ app.get('/api/threads', requireAuth, async (c) => {
       masonicStages: MASONIC_STAGES,
       grandLodgeRoles: GRAND_LODGE_ROLES,
       passportSummary: passportState.summary,
+      liberalArtsSummary: liberalArtsState.summary,
+      overallAchievementsSummary,
       achievements: passportState.achievements,
-      awardsCount: passportState.achievements.length,
+      awardsCount: overallAchievementsSummary.earnedAchievements,
       pendingMilestone: null,
       role: c.get('userRole'),
       limits: c.get('userLimits'),
@@ -1757,21 +1826,27 @@ app.get('/api/threads/:threadId/load', requireAuth, async (c) => {
 
     const userId = c.get('userId');
     const userLimits = c.get('userLimits');
-    const [history, threads, settings, passportState] = await Promise.all([
+    const [history, threads, settings, passportState, liberalArtsState] = await Promise.all([
       getMessages(thread.id),
       getUserThreads(userId),
       getUserSettings(userId),
-      getUserPassportState(userId)
+      getUserPassportState(userId),
+      getUserLiberalArtsState(userId)
     ]);
     const { rateLimit } = buildUserRateLimitsResponse(userId, userLimits);
+    const overallAchievementsSummary = buildOverallAchievementsSummary(passportState, liberalArtsState);
+    const lessonInfo = buildLessonInfoForThread(thread, liberalArtsState);
 
     return c.json({
       success: true,
       thread,
+      lessonInfo,
       history,
       threads,
       settings,
       passportSummary: passportState.summary,
+      liberalArtsSummary: liberalArtsState.summary,
+      overallAchievementsSummary,
       achievements: passportState.achievements,
       pendingMilestone: null,
       role: c.get('userRole'),
@@ -1934,7 +2009,8 @@ app.post('/api/chat', requireAuth, async (c) => {
     }
 
     const currentRateLimit = quotaCommit.rateLimit;
-    const needsTitle = !thread.title || thread.title.trim().toLowerCase() === 'new conversation';
+    const activeLesson = getLiberalArtsLessonDescriptor(thread.lesson_course, thread.lesson_art, thread.lesson_stage);
+    const needsTitle = !activeLesson && (!thread.title || thread.title.trim().toLowerCase() === 'new conversation');
 
     const sseResponse = streamSSE(c, async (stream) => {
       try {
@@ -1969,6 +2045,7 @@ app.post('/api/chat', requireAuth, async (c) => {
           globalProfileSummary,
           fullGlobalProfile,
           passportState,
+          liberalArtsState,
           currentThreadMatches,
           otherThreadMatches,
           otherThreadSnippets,
@@ -1977,6 +2054,7 @@ app.post('/api/chat', requireAuth, async (c) => {
           getGlobalProfile(userId),
           getFullGlobalProfile(userId),
           getUserPassportState(userId),
+          activeLesson ? getUserLiberalArtsState(userId) : Promise.resolve(null),
           retrievalQueries.ftsKeywords.length > 0 && oldestRecentMessageId
             ? searchUserMessagesFTS(userId, retrievalQueries.ftsKeywords, {
                 limit: 5,
@@ -2059,6 +2137,29 @@ app.post('/api/chat', requireAuth, async (c) => {
         const reasoningMemberProfileBlock = formatMemberProfileBlock(userSettings, { includeDegreeDates: true });
         const outputMemberProfileBlock = formatMemberProfileBlock(userSettings, { includeDegreeDates: false });
 
+        const activeLessonEntry = activeLesson ? (liberalArtsState?.progress?.[activeLesson.lessonKey] || null) : null;
+        const lessonAlreadyCompleted = Boolean(activeLessonEntry?.completed);
+        const otherArtsList = activeLesson
+          ? LIBERAL_ARTS.filter(a => a.key !== activeLesson.art.key).map(a => `${a.title} (${a.group})`).join(', ')
+          : '';
+        const lessonArtStagesStatus = activeLesson
+          ? (liberalArtsState?.arts?.find(a => a.key === activeLesson.art.key)?.stages || [])
+              .map(s => `${s.stageNumber}. ${s.title}${s.completed ? ' [Completed]' : ''}`)
+              .join(', ')
+          : '';
+        const lessonReasoningBlock = activeLesson
+          ? `\n\nLIBERAL ARTS COURSE LESSON DIRECTIVES (CRITICAL — OVERRIDES LENGTH/PROSE SLIDERS):\n` +
+            `- Focus Liberal Art: ${activeLesson.art.title} (${activeLesson.art.group}) — ${activeLesson.art.shortSummary}\n` +
+            `- Other 6 Liberal Arts: ${otherArtsList}\n` +
+            `- Current Unit: Stage ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title} (${activeLesson.stage.persona})\n` +
+            `- Progress across ${activeLesson.art.title}: ${lessonArtStagesStatus}\n` +
+            `- Unit Status: ${lessonAlreadyCompleted ? 'ALREADY COMPLETED (posterity/review mode — set lesson_assessment.lesson_complete = false)' : 'IN PROGRESS (assess completion strictly on every turn)'}\n` +
+            `- Stage Instructions: ${activeLesson.stage.directive}\n` +
+            `- Completion Criteria: ${activeLesson.stage.completionCriteria}\n` +
+            `- Global Lesson Rules: ${LIBERAL_ARTS_GLOBAL_RULES}\n` +
+            `- Populate 'lesson_assessment' carefully: track exact progress (e.g., which exercise/concept/check question is next), and set 'lesson_complete = true' ONLY once the Brother has genuinely met ALL criteria above (never prematurely, and never if ALREADY COMPLETED). Keep 'substantive_answer_notes' tight (2-3 crisp bullets max for a single concept or single question).`
+          : '';
+
         // =================================================================
         // STEP 1 — PRIVATE REASONING & GROUNDING (gemini-3.8-flash, thinkingLevel: MEDIUM)
         // =================================================================
@@ -2111,7 +2212,7 @@ ${numberedCalendarBlock}
 BROTHER'S GLNZ MASONIC PASSPORT PROGRESS:
 ${passportProgressBlock}
 
-${reasoningSliderBlock}`;
+${reasoningSliderBlock}${lessonReasoningBlock}`;
 
         const reasoningContents = [
           ...recentHistory.map(m => ({
@@ -2130,7 +2231,7 @@ ${reasoningSliderBlock}`;
             config: {
               systemInstruction: reasoningSystemInstruction,
               responseMimeType: 'application/json',
-              responseSchema: mentorReasoningSchema,
+              responseSchema: activeLesson ? lessonMentorReasoningSchema : mentorReasoningSchema,
               safetySettings: GEMINI_SAFETY_SETTINGS,
               temperature: 0.3,
               maxOutputTokens: 4096,
@@ -2176,6 +2277,44 @@ ${reasoningSliderBlock}`;
         const selectedKnowledgeHits = selectByOneBasedIndices(knowledgeHits, reasoningBrief.selected_excerpt_indices);
         const selectedCalendarHits = selectByOneBasedIndices(calendarHits, reasoningBrief.selected_calendar_indices);
 
+        let lessonCompletionResult = null;
+        if (
+          activeLesson &&
+          !lessonAlreadyCompleted &&
+          reasoningBrief?.lesson_assessment?.lesson_complete === true
+        ) {
+          try {
+            lessonCompletionResult = await markLiberalArtsLessonComplete(
+              userId,
+              activeLesson.art.key,
+              activeLesson.stage.key,
+              {
+                threadId: thread.id,
+                completionNote: reasoningBrief.lesson_assessment.completion_reason || ''
+              }
+            );
+          } catch (lessonErr) {
+            console.error('[LIBERAL ARTS COMPLETION ERROR]:', lessonErr);
+          }
+        }
+        const lessonCompletedThisTurn = Boolean(lessonCompletionResult && !lessonCompletionResult.alreadyCompleted);
+
+        const lessonOutputBlock = activeLesson
+          ? `\n\nACTIVE LIBERAL ARTS LESSON MODE (STRICT — OVERRIDES VERBOSE STYLE SLIDERS):\n` +
+            `- Art: ${activeLesson.art.title} (${activeLesson.art.group}) | Stage ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title} (${activeLesson.stage.persona})\n` +
+            `- Stage Focus: ${activeLesson.stage.directive}\n` +
+            `- Global Rules: ${LIBERAL_ARTS_GLOBAL_RULES}\n` +
+            (lessonCompletedThisTurn
+              ? `- JUST COMPLETED THIS TURN: Warmly congratulate the Brother on completing **${activeLesson.art.title} — Stage ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title}**` +
+                (lessonCompletionResult.newlyUnlockedAchievement
+                  ? ` AND on unlocking the **${lessonCompletionResult.newlyUnlockedAchievement.title}** Achievement!`
+                  : '.') +
+                ` Note briefly that this conversation stays open for posterity and review. Keep the message concise.`
+              : lessonAlreadyCompleted
+              ? `- REVIEW MODE: This lesson is already completed. Answer concisely in character without lecturing.`
+              : `- Stay strictly concise: ONE concept or ONE question per message. Never lecture for multiple paragraphs.`)
+          : '';
+
         const selectedKnowledgeSection = selectedKnowledgeHits.length > 0
           ? `\n\nSELECTED GLNZ REFERENCE LIBRARY EXCERPTS (FILTERED FOR STAGE: ${userSettings.masonic_stage}):\n${formatKnowledgeExcerpts(selectedKnowledgeHits)}`
           : '';
@@ -2210,7 +2349,7 @@ GLOBAL USER PROFILE (SUMMARY ONE-LINERS ACROSS ALL THREADS):
 ${globalProfileSummary}
 
 INTERNAL MENTORING BRIEF (DO NOT REVEAL TO USER):
-${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${selectedCalendarSection}${styleDirectives}`;
+${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${selectedCalendarSection}${styleDirectives}${lessonOutputBlock}`;
 
         const outputContents = [
           ...recentHistory.slice(-OUTPUT_HISTORY_WINDOW).map(m => ({
@@ -2268,6 +2407,15 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
         ]);
         const newTotalTurns = await incrementThreadAndUserTurns(thread.id, userId);
 
+        let lessonMilestoneText = '';
+        if (lessonCompletedThisTurn) {
+          lessonMilestoneText = `Lesson Completed — ${activeLesson.art.title}: ${activeLesson.stage.stageNumber}. ${activeLesson.stage.title}`;
+          if (lessonCompletionResult.newlyUnlockedAchievement) {
+            lessonMilestoneText += ` • ★ Achievement Unlocked: ${lessonCompletionResult.newlyUnlockedAchievement.title}`;
+          }
+          await saveMessage(thread.id, userId, 'milestone', [{ text: lessonMilestoneText }]);
+        }
+
         await stream.writeSSE({
           data: JSON.stringify({
             phase: 'reply',
@@ -2278,6 +2426,24 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
             rateLimit: currentRateLimit
           })
         });
+
+        if (lessonCompletedThisTurn) {
+          const updatedLaState = lessonCompletionResult.liberalArtsState;
+          await stream.writeSSE({
+            data: JSON.stringify({
+              phase: 'lesson_completed',
+              artKey: activeLesson.art.key,
+              stageKey: activeLesson.stage.key,
+              artTitle: activeLesson.art.title,
+              stageNumber: activeLesson.stage.stageNumber,
+              stageTitle: activeLesson.stage.title,
+              milestoneText: lessonMilestoneText,
+              newlyUnlockedAchievement: lessonCompletionResult.newlyUnlockedAchievement || null,
+              liberalArtsSummary: updatedLaState.summary,
+              overallAchievementsSummary: buildOverallAchievementsSummary(passportState, updatedLaState)
+            })
+          });
+        }
 
         await stream.writeSSE({ data: JSON.stringify({ phase: 'complete' }) });
 

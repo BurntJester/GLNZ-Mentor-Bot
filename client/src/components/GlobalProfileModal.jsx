@@ -137,6 +137,7 @@ export default function GlobalProfileModal({
     const [isDeleting, setIsDeleting] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
     const [threadsOpen, setThreadsOpen] = useState(true);
+    const [lessonsOpen, setLessonsOpen] = useState(true);
     const [mobileDetailOpen, setMobileDetailOpen] = useState(
         () => Boolean(initialTab && initialTab !== 'profile')
     );
@@ -173,13 +174,24 @@ export default function GlobalProfileModal({
     const [savingSliders, setSavingSliders] = useState(false);
     const [sliderSavedMsg, setSliderSavedMsg] = useState('');
 
-    // Achievements / Masonic Passport summary state
+    // Achievements summary state (Masonic Passport + Seven Liberal Arts)
     const [passportSummary, setPassportSummary] = useState({
         completedItems: 0,
         totalItems: 35,
         completedSections: 0,
         totalSections: 4,
         percent: 0
+    });
+    const [liberalArtsSummary, setLiberalArtsSummary] = useState({
+        completedUnits: 0,
+        totalUnits: 35,
+        completedArts: 0,
+        totalArts: 7,
+        percent: 0
+    });
+    const [overallAchievementsSummary, setOverallAchievementsSummary] = useState({
+        earnedAchievements: 0,
+        totalAchievements: 11
     });
 
     const handleSelectTab = (tab) => {
@@ -207,6 +219,8 @@ export default function GlobalProfileModal({
                 if (threadsRes.limits) setUserLimits(threadsRes.limits);
                 if (threadsRes.role) setUserRole(threadsRes.role);
                 if (threadsRes.passportSummary) setPassportSummary(threadsRes.passportSummary);
+                if (threadsRes.liberalArtsSummary) setLiberalArtsSummary(threadsRes.liberalArtsSummary);
+                if (threadsRes.overallAchievementsSummary) setOverallAchievementsSummary(threadsRes.overallAchievementsSummary);
                 if (threadsRes.settings) {
                     setSliders({
                         slider_length: Number(threadsRes.settings.slider_length) || 0,
@@ -517,8 +531,10 @@ export default function GlobalProfileModal({
         URL.revokeObjectURL(url);
     };
 
+    const regularThreads = threads.filter(t => !t.lesson_course);
+    const lessonThreads = threads.filter(t => Boolean(t.lesson_course));
     const maxThreads = userLimits?.maxThreads ?? null;
-    const isAtThreadLimit = Boolean(typeof maxThreads === 'number' && threads.length >= maxThreads);
+    const isAtThreadLimit = Boolean(typeof maxThreads === 'number' && regularThreads.length >= maxThreads);
 
     const renderThreadDetails = () => {
         if (!selectedThreadDetails) {
@@ -1216,7 +1232,7 @@ export default function GlobalProfileModal({
                         >
                             <span>Achievements</span>
                             <span className={`text-[10px] font-mono ${selectedTab === 'achievements' ? 'text-oxblood-700' : 'text-amber-300'}`}>
-                                {passportSummary.completedItems}/{passportSummary.totalItems}
+                                {overallAchievementsSummary.earnedAchievements}/{overallAchievementsSummary.totalAchievements}
                             </span>
                         </button>
 
@@ -1255,7 +1271,7 @@ export default function GlobalProfileModal({
                                     {isCreating
                                         ? 'Starting...'
                                         : isAtThreadLimit
-                                        ? `${threads.length} / ${maxThreads} Threads (Limit)`
+                                        ? `${regularThreads.length} / ${maxThreads} Threads (Limit)`
                                         : '+ New Conversation'}
                                 </span>
                             </button>
@@ -1278,7 +1294,7 @@ export default function GlobalProfileModal({
                                 onClick={() => setThreadsOpen(prev => !prev)}
                                 className="w-full pt-3 pb-1 px-2 flex items-center justify-between text-[10px] font-bold text-neutral-500 hover:text-neutral-300 uppercase tracking-wider cursor-pointer"
                             >
-                                <span>Conversations {maxThreads ? `(${threads.length}/${maxThreads})` : `(${threads.length})`}</span>
+                                <span>Conversations {maxThreads ? `(${regularThreads.length}/${maxThreads})` : `(${regularThreads.length})`}</span>
                                 <svg className={`w-3.5 h-3.5 transition-transform ${threadsOpen ? '' : '-rotate-90'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
                                 </svg>
@@ -1289,8 +1305,8 @@ export default function GlobalProfileModal({
                                     <div className="px-3 py-2 text-xs text-rose-200 bg-rose-950/50 border border-rose-500/50 rounded-lg">{errorMessage}</div>
                                 ) : isLoading ? (
                                     <div className="px-3 text-xs text-neutral-500 italic">Loading threads...</div>
-                                ) : threads.length > 0 ? (
-                                    threads.map(th => (
+                                ) : regularThreads.length > 0 ? (
+                                    regularThreads.map(th => (
                                         <button
                                             key={th.id}
                                             onClick={() => handleSelectTab(th.id)}
@@ -1307,6 +1323,35 @@ export default function GlobalProfileModal({
                                 ) : (
                                     <div className="px-3 text-xs text-neutral-500 italic">No conversations yet. Click + New Conversation to begin.</div>
                                 )
+                            )}
+
+                            {lessonThreads.length > 0 && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setLessonsOpen(prev => !prev)}
+                                        className="w-full pt-4 pb-1 px-2 flex items-center justify-between text-[10px] font-bold text-amber-300/80 hover:text-amber-200 uppercase tracking-wider cursor-pointer"
+                                    >
+                                        <span>Liberal Arts Lessons ({lessonThreads.length})</span>
+                                        <svg className={`w-3.5 h-3.5 transition-transform ${lessonsOpen ? '' : '-rotate-90'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                        </svg>
+                                    </button>
+                                    {lessonsOpen && lessonThreads.map(th => (
+                                        <button
+                                            key={th.id}
+                                            onClick={() => handleSelectTab(th.id)}
+                                            className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                                                selectedTab === th.id
+                                                    ? 'bg-oxblood-900 text-white border border-oxblood-600/80 font-bold'
+                                                    : 'text-amber-100/80 hover:bg-neutral-900 hover:text-white border border-transparent'
+                                            }`}
+                                        >
+                                            <span className="truncate flex-1">{th.title}</span>
+                                            <span className={`text-[10px] font-mono shrink-0 ${selectedTab === th.id ? 'text-oxblood-200' : 'text-neutral-600'}`}>{th.turn_count || 0}</span>
+                                        </button>
+                                    ))}
+                                </>
                             )}
                         </div>
 
@@ -1369,8 +1414,16 @@ export default function GlobalProfileModal({
                                             passed_date: passedDate,
                                             raised_date: raisedDate
                                         }}
-                                        onSummaryChange={(nextSummary) => {
-                                            if (nextSummary) setPassportSummary(nextSummary);
+                                        onSummaryChange={(nextSummaries) => {
+                                            if (!nextSummaries) return;
+                                            if (nextSummaries.passportSummary) setPassportSummary(nextSummaries.passportSummary);
+                                            if (nextSummaries.liberalArtsSummary) setLiberalArtsSummary(nextSummaries.liberalArtsSummary);
+                                            if (nextSummaries.overallSummary) setOverallAchievementsSummary(nextSummaries.overallSummary);
+                                        }}
+                                        onOpenLessonThread={(thread) => {
+                                            if (!thread?.id) return;
+                                            setThreads(prev => (prev.some(t => Number(t.id) === Number(thread.id)) ? prev : [thread, ...prev]));
+                                            if (onSelectThread) onSelectThread(thread.id);
                                         }}
                                     />
                                 ) : selectedTab === 'subscription' ? (

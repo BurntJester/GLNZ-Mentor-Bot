@@ -204,6 +204,15 @@ export const api = {
         return handleResponse(res, 'Failed to save Masonic Passport details');
     },
 
+    async openLiberalArtsLesson({ artKey, stageKey }) {
+        const res = await authFetch(`${API_BASE}/achievements/liberal-arts/open-lesson`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ artKey, stageKey })
+        });
+        return handleResponse(res, 'Failed to open Liberal Arts lesson');
+    },
+
     async getAwards() {
         const res = await authFetch(`${API_BASE}/awards`);
         return handleResponse(res, 'Failed to load awards and milestones');

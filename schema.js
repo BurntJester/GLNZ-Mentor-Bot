@@ -216,3 +216,33 @@ export const mentorReasoningSchema = {
     'suggested_topic_angles'
   ]
 };
+
+export const lessonMentorReasoningSchema = {
+  type: Type.OBJECT,
+  properties: {
+    ...mentorReasoningSchema.properties,
+    lesson_assessment: {
+      type: Type.OBJECT,
+      description: 'Required mastery-tutoring assessment for the active Liberal Arts unit lesson. Follow the stage completion criteria strictly.',
+      properties: {
+        stage_progress_note: {
+          type: Type.STRING,
+          description: 'Brief 1-sentence internal note on where the Brother currently stands in this lesson (e.g., "Completed 2 of 3 practice exercises; next is Exercise 3.").'
+        },
+        lesson_complete: {
+          type: Type.BOOLEAN,
+          description: 'True ONLY when the Brother has fully met the exact completion criteria for THIS stage during this conversation (including their latest message). Must be false if the lesson is already completed or if criteria are only partially met.'
+        },
+        completion_reason: {
+          type: Type.STRING,
+          description: 'If lesson_complete is true, 1 concise sentence explaining how the Brother satisfied the criteria. Otherwise empty string "".'
+        }
+      },
+      required: ['stage_progress_note', 'lesson_complete', 'completion_reason']
+    }
+  },
+  required: [
+    ...mentorReasoningSchema.required,
+    'lesson_assessment'
+  ]
+};
