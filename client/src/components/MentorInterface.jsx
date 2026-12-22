@@ -453,89 +453,71 @@ export default function MentorInterface({
             </div>
 
             {/* Brother Profile Summary */}
-            <div className="bg-neutral-900/75 border border-neutral-800 rounded-xl p-3 space-y-1.5">
+            <div className="bg-oxblood-900 border border-oxblood-700/70 rounded-xl p-3 space-y-1.5">
                 <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Brother Profile</span>
-                    <button
-                        onClick={onOpenProfile || onOpenDashboard}
-                        className="text-[10px] font-bold uppercase text-amber-300 hover:text-amber-200 cursor-pointer underline"
-                    >
-                        Edit
-                    </button>
                 </div>
                 {settings?.display_name && (
-                    <div className="text-[10px] text-neutral-400 truncate">
+                    <div className="text-[10px] text-oxblood-300 truncate">
                         Name: <span className="text-white font-semibold">{settings.display_name}</span>
                     </div>
                 )}
-                <div className="text-[10px] text-neutral-400">
+                <div className="text-[10px] text-oxblood-300">
                     Stage: <span className="text-amber-200 font-semibold">{STAGE_LABELS[settings?.masonic_stage] || 'Prospective / General'}</span>
                 </div>
                 {formatGrandLodgeRank(settings) && (
-                    <div className="text-[10px] text-neutral-400 truncate">
+                    <div className="text-[10px] text-oxblood-300 truncate">
                         Rank: <span className="text-white font-semibold">{formatGrandLodgeRank(settings)}</span>
                     </div>
                 )}
                 {settings?.affiliate_lodges?.length > 0 && (
-                    <div className="text-[10px] text-neutral-400 truncate">
-                        Lodge: <span className="text-neutral-200">{settings.affiliate_lodges[0]}</span>
+                    <div className="text-[10px] text-oxblood-300 truncate">
+                        Lodge: <span className="text-oxblood-100">{settings.affiliate_lodges[0]}</span>
                         {settings.affiliate_lodges.length > 1 && (
-                            <span className="text-neutral-500 ml-1">+{settings.affiliate_lodges.length - 1} more</span>
+                            <span className="text-oxblood-300 ml-1">+{settings.affiliate_lodges.length - 1} more</span>
                         )}
                     </div>
                 )}
                 {settings?.royal_arch_chapters?.length > 0 && (
-                    <div className="text-[10px] text-neutral-400 truncate">
-                        Chapter: <span className="text-neutral-200">{settings.royal_arch_chapters[0]}</span>
+                    <div className="text-[10px] text-oxblood-300 truncate">
+                        Chapter: <span className="text-oxblood-100">{settings.royal_arch_chapters[0]}</span>
                         {settings.royal_arch_chapters.length > 1 && (
-                            <span className="text-neutral-500 ml-1">+{settings.royal_arch_chapters.length - 1} more</span>
+                            <span className="text-oxblood-300 ml-1">+{settings.royal_arch_chapters.length - 1} more</span>
                         )}
                     </div>
                 )}
             </div>
 
             {/* Central Mentor Style Summary */}
-            <div className="bg-neutral-900/75 border border-neutral-800 rounded-xl p-3 space-y-2">
+            <div className="bg-oxblood-900 border border-oxblood-700/70 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-200">Central Mentor Style</span>
-                    <button
-                        onClick={onOpenStyle}
-                        className="text-[10px] font-bold uppercase text-neutral-300 hover:text-white cursor-pointer underline"
-                    >
-                        Edit
-                    </button>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-white">Central Mentor Style</span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 text-[10px] text-neutral-400 font-mono">
+                <div className="grid grid-cols-2 gap-1.5 text-[10px] text-oxblood-200 font-mono">
                     <div>Length: <span className="text-white">{settings?.slider_length ?? 0}</span></div>
                     <div>Prose: <span className="text-white">{settings?.slider_prose ?? 0}</span></div>
                     <div>Depth: <span className="text-white">{settings?.slider_depth ?? 0}</span></div>
                     <div>Style: <span className="text-white">{settings?.slider_tone ?? 0}</span></div>
                 </div>
-                <p className="text-[10px] text-neutral-500">Applies globally across all threads.</p>
+                <p className="text-[10px] text-oxblood-300">Applies globally across all threads.</p>
             </div>
 
             {/* Masonic Passport / Achievements Summary */}
-            <div className="bg-neutral-900/75 border border-neutral-800 rounded-xl p-3 space-y-2">
+            <div className="bg-oxblood-900 border border-oxblood-700/70 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Achievements</span>
-                    <button
-                        onClick={onOpenAchievements}
-                        className="text-[10px] font-bold uppercase text-amber-300 hover:text-amber-200 cursor-pointer underline"
-                    >
-                        Open
-                    </button>
                 </div>
-                <div className="text-[11px] text-neutral-300 flex items-center justify-between font-mono">
+                <div className="text-[11px] text-oxblood-100 flex items-center justify-between font-mono">
                     <span>{passportSummary.completedItems} / {passportSummary.totalItems} Activities</span>
                     <span className="text-amber-300 font-bold">{passportSummary.percent}%</span>
                 </div>
-                <div className="w-full h-1.5 bg-neutral-950 rounded-full overflow-hidden border border-neutral-800">
+                <div className="w-full h-1.5 bg-oxblood-950 rounded-full overflow-hidden border border-white/15">
                     <div
-                        className="h-full bg-gradient-to-r from-oxblood-600 to-amber-400 transition-all duration-300"
+                        className="h-full bg-gradient-to-r from-white/90 to-amber-300 transition-all duration-300"
                         style={{ width: `${passportSummary.percent}%` }}
                     />
                 </div>
-                <p className="text-[10px] text-neutral-500">
+                <p className="text-[10px] text-oxblood-300">
                     {passportSummary.completedSections} / {passportSummary.totalSections} Passport sections complete.
                 </p>
             </div>
@@ -686,7 +668,7 @@ export default function MentorInterface({
                                         key={idx}
                                         type="button"
                                         onClick={() => handleSend(topic)}
-                                        className="text-left px-3.5 py-2.5 rounded-xl bg-neutral-900 hover:bg-oxblood-900/75 border border-neutral-800 hover:border-oxblood-600 text-xs text-neutral-200 hover:text-white transition-all cursor-pointer"
+                                        className="text-left px-3.5 py-2.5 rounded-xl bg-oxblood-900 hover:bg-oxblood-800 border border-oxblood-600/75 hover:border-oxblood-500 text-xs text-oxblood-100 hover:text-white shadow-sm transition-all cursor-pointer"
                                     >
                                         {topic}
                                     </button>
