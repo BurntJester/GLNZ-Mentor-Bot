@@ -12,7 +12,7 @@ import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
 import { createClerkClient } from '@clerk/backend';
 import { streamSSE } from 'hono/streaming';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { renderTermsHtml, renderPrivacyHtml } from './legal_pages.js';
 import {
   mentorResponseSchema,
@@ -238,8 +238,8 @@ const MAX_NOTES_CHARS = 25000;
 const MAX_STUDY_NOTES_CONTEXT_CHARS = 3500;
 const RECENT_HISTORY_WINDOW = 16;
 const OUTPUT_HISTORY_WINDOW = 6;
-const REASONING_MODEL = 'gemini-2.5-pro';
-const OUTPUT_MODEL = 'gemini-2.5-pro';
+const REASONING_MODEL = 'gemini-3.8-flash';
+const OUTPUT_MODEL = 'gemini-3.8-flash';
 
 // --- Webhook IP rate limiter ---
 const WEBHOOK_RATE_WINDOW_MS = 60_000;
@@ -2060,7 +2060,7 @@ app.post('/api/chat', requireAuth, async (c) => {
         const outputMemberProfileBlock = formatMemberProfileBlock(userSettings, { includeDegreeDates: false });
 
         // =================================================================
-        // STEP 1 — PRIVATE REASONING & GROUNDING (gemini-2.5-pro)
+        // STEP 1 — PRIVATE REASONING & GROUNDING (gemini-3.8-flash, thinkingLevel: MEDIUM)
         // =================================================================
         const reasoningSystemInstruction = `You are the private internal analytical and mentoring planner for the **GLNZ Freemason Mentor**. Your JSON Reasoning Brief is NEVER shown to the user—it guides the separate Output step so the final reply is accurate, respectful, stage-appropriate, and prompt.
 
@@ -2133,9 +2133,9 @@ ${reasoningSliderBlock}`;
               responseSchema: mentorReasoningSchema,
               safetySettings: GEMINI_SAFETY_SETTINGS,
               temperature: 0.3,
-              maxOutputTokens: 3072,
+              maxOutputTokens: 4096,
               thinkingConfig: {
-                thinkingBudget: 1024,
+                thinkingLevel: ThinkingLevel.MEDIUM,
                 includeThoughts: false
               }
             }
@@ -2145,6 +2145,13 @@ ${reasoningSliderBlock}`;
             throw new Error('Incomplete reasoning JSON structure.');
           }
         } catch (reasoningErr) {
+          const isConfigOrModelError =
+            reasoningErr?.status === 404 ||
+            reasoningErr?.status === 400 ||
+            /\b(NOT_FOUND|INVALID_ARGUMENT)\b/i.test(String(reasoningErr?.message || ''));
+          if (isConfigOrModelError) {
+            throw reasoningErr;
+          }
           console.warn('[MENTOR REASONING FALLBACK]:', reasoningErr.message);
           reasoningBrief = {
             user_intent: userInput.slice(0, 220),
@@ -2177,7 +2184,7 @@ ${reasoningSliderBlock}`;
           : '';
 
         // =================================================================
-        // STEP 2 — OUTPUT & VOICE (gemini-2.5-pro, thinkingBudget: 256)
+        // STEP 2 — OUTPUT & VOICE (gemini-3.8-flash, thinkingLevel: LOW)
         // =================================================================
         const outputSystemInstruction = `You are the **GLNZ Freemason Mentor**, a knowledgeable, grounded, and approachable Masonic mentor for members of the Grand Lodge of New Zealand (GLNZ) and those exploring Freemasonry.
 
@@ -2223,7 +2230,7 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
             responseSchema: mentorResponseSchema,
             safetySettings: GEMINI_SAFETY_SETTINGS,
             temperature: 0.65,
-            thinkingConfig: { thinkingBudget: 256, includeThoughts: false }
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW, includeThoughts: false }
           }
         });
         const outputMs = Date.now() - outputStartedAt;
