@@ -80,6 +80,9 @@ import {
   getDeduplicatedCalendarEvents,
   GRAND_LODGE_ROLES,
   formatGrandLodgeRoleDisplay,
+  PREFERRED_LANGUAGES,
+  normalizePreferredLanguage,
+  isValidPreferredLanguage,
   resolveOfficialLodge,
   resolveOfficialChapter,
   findInvalidDirectoryEntries
@@ -816,6 +819,7 @@ function formatMemberProfileBlock(userSettings, { includeDegreeDates = false } =
   const grandLodgeRoleDisplay = formatGrandLodgeRoleDisplay(userSettings);
   const lines = [
     `- Name: ${userSettings.display_name || 'Not specified'}`,
+    `- Preferred Response Language: ${normalizePreferredLanguage(userSettings.preferred_language)}`,
     `- Masonic Stage: ${activeStageLabel} (${userSettings.masonic_stage})`,
     `- Grand Lodge Rank / Office: ${grandLodgeRoleDisplay || 'None listed'}`,
     `- Affiliate Lodges: ${userSettings.affiliate_lodges?.length ? userSettings.affiliate_lodges.join(', ') : 'None listed'}`,
@@ -1440,6 +1444,7 @@ app.post('/api/admin/library/sync', requireAuth, requireAdmin, async (c) => {
 function extractProfileFromSettings(settings = {}) {
   return {
     display_name: settings.display_name || '',
+    preferred_language: normalizePreferredLanguage(settings.preferred_language),
     masonic_stage: settings.masonic_stage || 'public',
     affiliate_lodges: Array.isArray(settings.affiliate_lodges) ? settings.affiliate_lodges : [],
     royal_arch_chapters: Array.isArray(settings.royal_arch_chapters) ? settings.royal_arch_chapters : [],
@@ -1465,7 +1470,8 @@ app.get('/api/profile', requireAuth, async (c) => {
       profile: extractProfileFromSettings(settings),
       settings,
       masonicStages: MASONIC_STAGES,
-      grandLodgeRoles: GRAND_LODGE_ROLES
+      grandLodgeRoles: GRAND_LODGE_ROLES,
+      preferredLanguages: PREFERRED_LANGUAGES
     });
   } catch (error) {
     console.error('Failed to fetch profile:', error);
@@ -1476,6 +1482,14 @@ app.get('/api/profile', requireAuth, async (c) => {
 app.put('/api/profile', requireAuth, async (c) => {
   try {
     const body = await c.req.json();
+    if (
+      body &&
+      Object.prototype.hasOwnProperty.call(body, 'preferred_language') &&
+      String(body.preferred_language ?? '').trim() !== '' &&
+      !isValidPreferredLanguage(body.preferred_language)
+    ) {
+      return c.json({ error: 'Please select a valid preferred language from the list.' }, 400);
+    }
     if (body && Object.prototype.hasOwnProperty.call(body, 'affiliate_lodges') && Array.isArray(body.affiliate_lodges)) {
       const invalidLodges = findInvalidDirectoryEntries(body.affiliate_lodges, resolveOfficialLodge);
       if (invalidLodges.length > 0) {
@@ -1494,7 +1508,8 @@ app.put('/api/profile', requireAuth, async (c) => {
       profile: extractProfileFromSettings(settings),
       settings,
       masonicStages: MASONIC_STAGES,
-      grandLodgeRoles: GRAND_LODGE_ROLES
+      grandLodgeRoles: GRAND_LODGE_ROLES,
+      preferredLanguages: PREFERRED_LANGUAGES
     });
   } catch (error) {
     const msg = error?.message || 'Failed to save Brother profile.';
@@ -1507,7 +1522,13 @@ app.put('/api/profile', requireAuth, async (c) => {
 app.get('/api/settings', requireAuth, async (c) => {
   try {
     const settings = await getUserSettings(c.get('userId'));
-    return c.json({ success: true, settings, masonicStages: MASONIC_STAGES, grandLodgeRoles: GRAND_LODGE_ROLES });
+    return c.json({
+      success: true,
+      settings,
+      masonicStages: MASONIC_STAGES,
+      grandLodgeRoles: GRAND_LODGE_ROLES,
+      preferredLanguages: PREFERRED_LANGUAGES
+    });
   } catch (error) {
     console.error('Failed to fetch settings:', error);
     return c.json({ error: 'Failed to fetch Mentor style settings.' }, 500);
@@ -1522,7 +1543,13 @@ app.put('/api/settings', requireAuth, async (c) => {
       ? { ...normalized, masonic_stage: normalizeMasonicStage(body.masonic_stage) }
       : normalized;
     const settings = await updateUserSettings(c.get('userId'), payload);
-    return c.json({ success: true, settings, masonicStages: MASONIC_STAGES, grandLodgeRoles: GRAND_LODGE_ROLES });
+    return c.json({
+      success: true,
+      settings,
+      masonicStages: MASONIC_STAGES,
+      grandLodgeRoles: GRAND_LODGE_ROLES,
+      preferredLanguages: PREFERRED_LANGUAGES
+    });
   } catch (error) {
     console.error('Failed to update settings:', error);
     return c.json({ error: 'Failed to save Mentor style settings.' }, 500);
@@ -1780,6 +1807,7 @@ app.get('/api/threads', requireAuth, async (c) => {
       settings,
       masonicStages: MASONIC_STAGES,
       grandLodgeRoles: GRAND_LODGE_ROLES,
+      preferredLanguages: PREFERRED_LANGUAGES,
       passportSummary: passportState.summary,
       liberalArtsSummary: liberalArtsState.summary,
       overallAchievementsSummary,
@@ -2134,6 +2162,14 @@ app.post('/api/chat', requireAuth, async (c) => {
             : [])
         ].join('\n');
 
+        const preferredLanguage = normalizePreferredLanguage(userSettings.preferred_language);
+        const preferredLanguageNuance =
+          preferredLanguage === 'Cantonese'
+            ? ' (natural Cantonese using Traditional Chinese characters)'
+            : preferredLanguage === 'Mandarin'
+            ? ' (natural Mandarin Chinese)'
+            : '';
+
         const reasoningMemberProfileBlock = formatMemberProfileBlock(userSettings, { includeDegreeDates: true });
         const outputMemberProfileBlock = formatMemberProfileBlock(userSettings, { includeDegreeDates: false });
 
@@ -2183,6 +2219,7 @@ ANALYTICAL & MENTORING DUTIES:
 - Personalisation: Pull ONLY specific facts from the member profile, detailed Global User Profile bullets, prior threads, study notes, or Passport progress that naturally help THIS specific reply. Return [] if none add value.
 - Calendar Confirmation: Set 'needs_calendar_disclaimer' to true only when referencing upcoming calendar events.
 - Substantive Answer Notes (CRITICAL): Write 3-6 concrete, substantive points in 'substantive_answer_notes' that actually answer the question—real facts, historical/symbolic specifics, clear distinctions, practical Lodge takeaways, concrete examples, or crisp Socratic questions (when tone > 0). NEVER write vague meta-instructions like "Acknowledge their curiosity", "Explore the symbolism", or "Connect to Lodge life". Calibrate depth and length to the 4 style slider settings.
+- Response Language (IMPORTANT): The Brother's preferred response language is **${preferredLanguage}**${preferredLanguageNuance}. Plan 'substantive_answer_notes' and 'suggested_topic_angles' so the Output step responds naturally and idiomatically in ${preferredLanguage}. Keep official GLNZ proper nouns, Lodge/Chapter names, and Book of Constitution rule numbers accurate so they can be explained naturally in ${preferredLanguage}.
 - Suggest EXACTLY 2 brief follow-up angles in 'suggested_topic_angles'.
 
 BROTHER'S MEMBER PROFILE (SELF-DECLARED, WITH RECORDED DEGREE DATES):
@@ -2341,6 +2378,7 @@ VOICE & QUALITY RULES:
 - Format your 'reply' cleanly in Markdown (short paragraphs, occasional bolding, headings or bullet points when helpful).
 - Provide EXACTLY 2 concise, thoughtful follow-up prompts/topics in 'suggested_topics' (do NOT repeat them inside 'reply').
 - ${needsTitle ? 'The current thread title is "New Conversation". Provide a crisp 3-6 word title in "thread_title" capturing what this conversation is about.' : 'Leave "thread_title" as an empty string "".'}
+- Response Language (STRICT): Write your entire 'reply', 'suggested_topics', and (when requested) 'thread_title' naturally and idiomatically in **${preferredLanguage}**${preferredLanguageNuance}. Keep official GLNZ proper nouns (such as Lodge/Chapter names, Grand Lodge of New Zealand titles, and verified rule numbers) accurate while writing and explaining naturally in ${preferredLanguage}.
 
 BROTHER'S MEMBER PROFILE (COMPACT):
 ${outputMemberProfileBlock}

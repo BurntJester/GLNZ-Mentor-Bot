@@ -48,6 +48,19 @@ const DEFAULT_MASONIC_STAGES = [
     { key: 'royal_arch', label: 'Royal Arch Mason', rank: 6 }
 ];
 
+const DEFAULT_PREFERRED_LANGUAGES = [
+    'Afrikaans',
+    'Arabic',
+    'Cantonese',
+    'English',
+    'French',
+    'German',
+    'Mandarin',
+    'Russian',
+    'Spanish',
+    'Tagalog'
+];
+
 const PRESET_SIDE_ORDERS = [
     'Cryptic Council',
     'Knights Templar & Malta',
@@ -144,6 +157,8 @@ export default function GlobalProfileModal({
 
     // Brother Profile state
     const [displayName, setDisplayName] = useState('');
+    const [preferredLanguage, setPreferredLanguage] = useState('English');
+    const [preferredLanguages, setPreferredLanguages] = useState(DEFAULT_PREFERRED_LANGUAGES);
     const [masonicStage, setMasonicStage] = useState('public');
     const [masonicStages, setMasonicStages] = useState(DEFAULT_MASONIC_STAGES);
     const [initiatedDate, setInitiatedDate] = useState('');
@@ -244,6 +259,7 @@ export default function GlobalProfileModal({
                     } else {
                         setDisplayName(savedName);
                     }
+                    setPreferredLanguage(threadsRes.settings.preferred_language || 'English');
                     const loadedLodges = Array.isArray(threadsRes.settings.affiliate_lodges)
                         ? threadsRes.settings.affiliate_lodges
                         : [];
@@ -264,6 +280,9 @@ export default function GlobalProfileModal({
                 }
                 if (Array.isArray(threadsRes.grandLodgeRoles) && threadsRes.grandLodgeRoles.length > 0) {
                     setGrandLodgeRoles(threadsRes.grandLodgeRoles);
+                }
+                if (Array.isArray(threadsRes.preferredLanguages) && threadsRes.preferredLanguages.length > 0) {
+                    setPreferredLanguages(threadsRes.preferredLanguages);
                 }
             }
         } catch (err) {
@@ -432,6 +451,7 @@ export default function GlobalProfileModal({
         try {
             const res = await api.updateProfile({
                 display_name: displayName,
+                preferred_language: preferredLanguage,
                 masonic_stage: masonicStage,
                 affiliate_lodges: affiliateLodges,
                 royal_arch_chapters: royalArchChapters,
@@ -451,6 +471,7 @@ export default function GlobalProfileModal({
             if (res?.success) {
                 const saved = res.profile || res.settings || {};
                 setDisplayName(saved.display_name || '');
+                setPreferredLanguage(saved.preferred_language || 'English');
                 setMasonicStage(saved.masonic_stage || 'public');
                 setInitiatedDate(saved.initiated_date || '');
                 setPassedDate(saved.passed_date || '');
@@ -630,25 +651,52 @@ export default function GlobalProfileModal({
                     </div>
                 </div>
 
-                {/* Name */}
-                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-2.5">
-                    <div>
-                        <label htmlFor="profile-display-name" className="text-xs font-bold uppercase tracking-wider text-white block">
-                            Name
-                        </label>
-                        <p className="text-[11px] text-neutral-500 mt-0.5">
-                            How you would like your Mentor to address you.
-                        </p>
+                {/* Name & Preferred Language */}
+                <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                        <div className="space-y-2.5 min-w-0">
+                            <div>
+                                <label htmlFor="profile-display-name" className="text-xs font-bold uppercase tracking-wider text-white block">
+                                    Name
+                                </label>
+                                <p className="text-[11px] text-neutral-500 mt-0.5">
+                                    How you would like your Mentor to address you.
+                                </p>
+                            </div>
+                            <input
+                                id="profile-display-name"
+                                type="text"
+                                maxLength={120}
+                                value={displayName}
+                                onChange={(e) => setDisplayName(e.target.value)}
+                                placeholder="e.g., Bro. John Smith"
+                                className="w-full bg-neutral-900 border border-neutral-700 focus:border-oxblood-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none"
+                            />
+                        </div>
+
+                        <div className="space-y-2.5 min-w-0">
+                            <div>
+                                <label htmlFor="profile-preferred-language" className="text-xs font-bold uppercase tracking-wider text-white block">
+                                    Preferred Language
+                                </label>
+                                <p className="text-[11px] text-neutral-500 mt-0.5">
+                                    Language your Mentor will reply in (app interface stays in English).
+                                </p>
+                            </div>
+                            <select
+                                id="profile-preferred-language"
+                                value={preferredLanguage}
+                                onChange={(e) => setPreferredLanguage(e.target.value)}
+                                className="w-full bg-neutral-900 border border-neutral-700 focus:border-oxblood-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 outline-none cursor-pointer"
+                            >
+                                {preferredLanguages.map(lang => (
+                                    <option key={lang} value={lang}>
+                                        {lang}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     </div>
-                    <input
-                        id="profile-display-name"
-                        type="text"
-                        maxLength={120}
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="e.g., Bro. John Smith"
-                        className="w-full sm:max-w-md bg-neutral-900 border border-neutral-700 focus:border-oxblood-500 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none"
-                    />
                 </div>
 
                 {/* Masonic Stage (moved from Mentor Style) */}
