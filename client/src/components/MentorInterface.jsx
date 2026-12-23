@@ -389,16 +389,16 @@ export default function MentorInterface({
                 >
                     + New Thread
                 </button>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="flex items-center gap-1.5">
                     <button
                         onClick={onOpenStyle}
-                        className="py-1.5 px-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 hover:text-white text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
+                        className="flex-auto whitespace-nowrap py-1.5 px-3 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 hover:text-white text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
                     >
                         Style
                     </button>
                     <button
                         onClick={onOpenAchievements}
-                        className="py-1.5 px-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-amber-300 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
+                        className="flex-auto whitespace-nowrap py-1.5 px-3 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-amber-300 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
                     >
                         Achievements
                     </button>
@@ -466,10 +466,6 @@ export default function MentorInterface({
                         ))}
                     </>
                 )}
-            </div>
-
-            <div className="p-3 border-t border-neutral-800 bg-neutral-900/50 text-[10px] text-neutral-500 leading-snug">
-                One unified Mentor remembers your profile, style, and study notes across all threads.
             </div>
         </div>
     );
@@ -799,7 +795,7 @@ export default function MentorInterface({
                                 }
                             }}
                             disabled={isSending}
-                            placeholder="Ask your Mentor a question... (Enter to send, Shift+Enter for new line)"
+                            placeholder="Type your message here."
                             className="flex-1 bg-neutral-900 border border-neutral-800 focus:border-oxblood-500 rounded-xl px-4 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 resize-none outline-none disabled:opacity-60"
                         />
                         <button
