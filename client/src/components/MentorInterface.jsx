@@ -677,8 +677,6 @@ export default function MentorInterface({
                             <span className="font-semibold text-white">
                                 {lessonInfo.artTitle} — Stage {lessonInfo.stageNumber}: {lessonInfo.stageTitle}
                             </span>
-                            <span className="text-neutral-500">·</span>
-                            <span className="text-oxblood-200 italic">{lessonInfo.persona}</span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${

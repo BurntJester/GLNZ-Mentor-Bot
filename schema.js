@@ -223,19 +223,19 @@ export const lessonMentorReasoningSchema = {
     ...mentorReasoningSchema.properties,
     lesson_assessment: {
       type: Type.OBJECT,
-      description: 'Required mastery-tutoring assessment for the active Liberal Arts unit lesson. Follow the stage completion criteria strictly.',
+      description: 'Required understanding assessment for the active Liberal Arts lesson. Base completion strictly on genuine conceptual understanding, not mechanical check-passing.',
       properties: {
         stage_progress_note: {
           type: Type.STRING,
-          description: 'Brief 1-sentence internal note on where the Brother currently stands in this lesson (e.g., "Completed 2 of 3 practice exercises; next is Exercise 3.").'
+          description: 'Brief 1-sentence internal note on what the Brother has grasped so far and what concept or gap to probe next.'
         },
         lesson_complete: {
           type: Type.BOOLEAN,
-          description: 'True ONLY when the Brother has fully met the exact completion criteria for THIS stage during this conversation (including their latest message). Must be false if the lesson is already completed or if criteria are only partially met.'
+          description: 'True ONLY when you are genuinely confident the Brother understands the core concepts of THIS stage—demonstrated through clear reasoning in their own words rather than echoing phrasing, guessing, or merely ticking off questions. Must be false if already completed or if understanding is still shallow or incomplete.'
         },
         completion_reason: {
           type: Type.STRING,
-          description: 'If lesson_complete is true, 1 concise sentence explaining how the Brother satisfied the criteria. Otherwise empty string "".'
+          description: 'If lesson_complete is true, 1 concise sentence describing what demonstrated the Brother\'s genuine understanding. Otherwise empty string "".'
         }
       },
       required: ['stage_progress_note', 'lesson_complete', 'completion_reason']

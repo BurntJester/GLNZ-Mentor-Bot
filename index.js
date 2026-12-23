@@ -1583,7 +1583,6 @@ function buildLessonInfoForThread(thread, liberalArtsState) {
     stageKey: desc.stage.key,
     stageNumber: desc.stage.stageNumber,
     stageTitle: desc.stage.title,
-    persona: desc.stage.persona,
     completed: Boolean(entry?.completed),
     completedAt: entry?.completed_at || null
   };
@@ -2187,13 +2186,13 @@ app.post('/api/chat', requireAuth, async (c) => {
           ? `\n\nLIBERAL ARTS COURSE LESSON DIRECTIVES (CRITICAL — OVERRIDES LENGTH/PROSE SLIDERS):\n` +
             `- Focus Liberal Art: ${activeLesson.art.title} (${activeLesson.art.group}) — ${activeLesson.art.shortSummary}\n` +
             `- Other 6 Liberal Arts: ${otherArtsList}\n` +
-            `- Current Unit: Stage ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title} (${activeLesson.stage.persona})\n` +
+            `- Current Unit: Stage ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title}\n` +
             `- Progress across ${activeLesson.art.title}: ${lessonArtStagesStatus}\n` +
-            `- Unit Status: ${lessonAlreadyCompleted ? 'ALREADY COMPLETED (posterity/review mode — set lesson_assessment.lesson_complete = false)' : 'IN PROGRESS (assess completion strictly on every turn)'}\n` +
+            `- Unit Status: ${lessonAlreadyCompleted ? 'ALREADY COMPLETED (posterity/review mode — set lesson_assessment.lesson_complete = false)' : 'IN PROGRESS (evaluate genuine understanding on every turn)'}\n` +
             `- Stage Instructions: ${activeLesson.stage.directive}\n` +
-            `- Completion Criteria: ${activeLesson.stage.completionCriteria}\n` +
+            `- Understanding Standard for Completion: ${activeLesson.stage.completionCriteria}\n` +
             `- Global Lesson Rules: ${LIBERAL_ARTS_GLOBAL_RULES}\n` +
-            `- Populate 'lesson_assessment' carefully: track exact progress (e.g., which exercise/concept/check question is next), and set 'lesson_complete = true' ONLY once the Brother has genuinely met ALL criteria above (never prematurely, and never if ALREADY COMPLETED). Keep 'substantive_answer_notes' tight (2-3 crisp bullets max for a single concept or single question).`
+            `- Populate 'lesson_assessment' carefully: note what the Brother has genuinely understood and what gap or idea to probe next. Evaluate genuine conceptual understanding—NOT merely passing checks or counting questions. If an answer is shallow, guessed, or repeats your phrasing back, probe further rather than completing. Set 'lesson_complete = true' ONLY once you are genuinely confident the Brother understands the concepts of this stage (and never if ALREADY COMPLETED). Keep 'substantive_answer_notes' tight (2-3 crisp bullets max for a single concept or single question).`
           : '';
 
         // =================================================================
@@ -2338,7 +2337,7 @@ ${reasoningSliderBlock}${lessonReasoningBlock}`;
 
         const lessonOutputBlock = activeLesson
           ? `\n\nACTIVE LIBERAL ARTS LESSON MODE (STRICT — OVERRIDES VERBOSE STYLE SLIDERS):\n` +
-            `- Art: ${activeLesson.art.title} (${activeLesson.art.group}) | Stage ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title} (${activeLesson.stage.persona})\n` +
+            `- Art: ${activeLesson.art.title} (${activeLesson.art.group}) | Stage ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title}\n` +
             `- Stage Focus: ${activeLesson.stage.directive}\n` +
             `- Global Rules: ${LIBERAL_ARTS_GLOBAL_RULES}\n` +
             (lessonCompletedThisTurn
@@ -2348,7 +2347,7 @@ ${reasoningSliderBlock}${lessonReasoningBlock}`;
                   : '.') +
                 ` Note briefly that this conversation stays open for posterity and review. Keep the message concise.`
               : lessonAlreadyCompleted
-              ? `- REVIEW MODE: This lesson is already completed. Answer concisely in character without lecturing.`
+              ? `- REVIEW MODE: This lesson is already completed. Answer concisely without lecturing.`
               : `- Stay strictly concise: ONE concept or ONE question per message. Never lecture for multiple paragraphs.`)
           : '';
 

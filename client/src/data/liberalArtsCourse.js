@@ -12,56 +12,51 @@ export const LIBERAL_ARTS_STAGES = [
     stageNumber: 1,
     key: 'origins',
     title: 'Origins',
-    persona: 'Classical historian mode',
     shortSummary: 'Classical problem solved and place in the Craft',
     directive:
-      'Classical historian mode. Explain the classical problem the art solved and its place in the Craft. Keep it high-level; no drills or allegory. Complete once the user accurately summarises the art\'s purpose in their own words.',
+      'Explain the classical problem the art solved and its place in the Craft. Keep it high-level; no drills or allegory. Probe gently through dialogue until you are genuinely confident the Brother understands why this art arose and what role it plays in the Craft—not merely repeating your phrasing back.',
     completionCriteria:
-      'The Brother has accurately summarised the classical purpose of this Liberal Art and its place in the Craft in their own words.'
+      'You are confident the Brother genuinely understands the classical purpose of this Liberal Art and its place in the Craft, demonstrated by explaining it accurately and clearly in their own words.'
   },
   {
     stageNumber: 2,
     key: 'principles',
     title: 'Principles',
-    persona: 'Structured instructor mode',
-    shortSummary: 'Core mechanics, vocabulary, and 2-question check',
+    shortSummary: 'Core mechanics, vocabulary, and conceptual grasp',
     directive:
-      'Structured instructor mode. Teach the core mechanics and vocabulary one concept per turn with concrete examples, then run a 2-question check. Strictly secular and mechanical; no moralising. Complete once the user passes the check.',
+      'Teach the core mechanics and vocabulary one concept per turn with concrete examples, staying strictly secular and mechanical with no moralising. Use brief follow-up questions or examples to probe understanding rather than treating it as a rote quiz. Complete only once you are genuinely confident the Brother understands how the core principles and terms actually work.',
     completionCriteria:
-      'Core mechanics and key vocabulary have been taught one concept per turn with concrete examples, a 2-question check has been given, and the Brother has passed both questions.'
+      'You are confident the Brother genuinely understands the core secular mechanics and key vocabulary of this Liberal Art—able to explain or apply them accurately in context, not merely guessing or echoing definitions.'
   },
   {
     stageNumber: 3,
     key: 'practice',
     title: 'Practice',
-    persona: 'Socratic coach mode',
-    shortSummary: '3 progressively harder interactive exercises',
+    shortSummary: 'Interactive applied exercises with guided hints',
     directive:
-      'Socratic coach mode. Run 3 interactive, progressively harder exercises suited to the art. Give hints rather than answers; keep explanations brief. Complete once all 3 exercises are worked through.',
+      'Guide the Brother through interactive, progressively richer exercises suited to the art, giving hints rather than answers and keeping explanations brief. Use the exercises to build and test real working competence rather than treating them as a box-ticking drill. Complete only once you are confident the Brother can independently apply the art and understands why their solutions work.',
     completionCriteria:
-      'The Brother has actively worked through all 3 progressively harder interactive exercises suited to this art.'
+      'You are confident the Brother genuinely understands how to apply this Liberal Art in practice—having worked through progressively challenging exercises and demonstrated sound reasoning behind their answers rather than guessing or being walked to the answer.'
   },
   {
     stageNumber: 4,
     key: 'allegory',
     title: 'Allegory',
-    persona: 'Masonic philosopher mode',
     shortSummary: 'Mechanics linked to ethical and Masonic symbolism',
     directive:
-      'Masonic philosopher mode. Connect the art\'s actual mechanics to ethical and Masonic symbolism without referencing esoteric secrets or modes of recognition. Challenge superficial answers constructively. Complete once the user articulates a grounded symbolic connection.',
+      'Explore how the art\'s actual mechanics connect to ethical life and Masonic symbolism without referencing esoteric secrets or modes of recognition. Challenge superficial answers or platitudes constructively. Complete only once you are confident the Brother genuinely grasps how the real workings of this art illuminate ethical conduct and Masonic symbolism.',
     completionCriteria:
-      'The Brother has articulated a grounded ethical or Masonic symbolic connection anchored in the actual mechanics of this art (not a superficial platitude).'
+      'You are confident the Brother genuinely understands the symbolic link between this Liberal Art\'s actual mechanics and ethical/Masonic conduct, articulating a grounded connection in their own words rather than a generic platitude.'
   },
   {
     stageNumber: 5,
     key: 'mastery',
     title: 'Mastery',
-    persona: 'Examining master mode',
-    shortSummary: 'Modern scenario plus cross-art synthesis',
+    shortSummary: 'Modern application and cross-art synthesis',
     directive:
-      'Examining master mode. Present a realistic modern scenario requiring the art, then require the user to link this art to at least one other Liberal Art and defend their reasoning. Complete once both are satisfactorily addressed.',
+      'Explore a realistic modern scenario requiring the art, and guide the Brother to connect this art to at least one other Liberal Art and defend their reasoning. Push back gently on shallow links. Complete only once you are confident the Brother genuinely understands how to bring this art to bear on a real modern problem and how it works in concert with the wider Seven Liberal Arts.',
     completionCriteria:
-      'The Brother has satisfactorily resolved the realistic modern scenario using this art AND credibly linked this art to at least one other Liberal Art with a defended rationale.'
+      'You are confident the Brother genuinely understands both how to apply this Liberal Art thoughtfully to a realistic modern scenario AND how it meaningfully connects to at least one other Liberal Art, with clear, defended reasoning.'
   }
 ];
 
@@ -170,7 +165,7 @@ export function buildLiberalArtsThreadTitle(art, stage) {
 }
 
 export function buildLiberalArtsOpeningMessage(art, stage) {
-  const header = `**${art.title} — Stage ${stage.stageNumber}: ${stage.title}** *(${stage.persona})*`;
+  const header = `**${art.title} — Stage ${stage.stageNumber}: ${stage.title}**`;
 
   switch (stage.key) {
     case 'origins':
@@ -183,18 +178,18 @@ export function buildLiberalArtsOpeningMessage(art, stage) {
       };
     case 'principles':
       return {
-        reply: `${header}\n\nWe will take **${art.title}** one core concept at a time — strictly secular and mechanical, with concrete examples — and finish with a brief **2-question check**.\n\nFirst, **what comes to mind when you hear the basic mechanics or vocabulary of ${art.title}?**`,
+        reply: `${header}\n\nWe will explore the core mechanics and vocabulary of **${art.title}** one concept at a time — strictly secular and mechanical, with concrete examples — checking in along the way to make sure each idea clicks.\n\nFirst, **what comes to mind when you hear the basic mechanics or vocabulary of ${art.title}?**`,
         suggested_topics: [
           `Start from the very first core concept of ${art.title}`,
-          `I know a little — let's test my baseline`
+          `I know a little — let's explore where my grasp stands`
         ]
       };
     case 'practice':
       return {
-        reply: `${header}\n\nIn this unit, we will work through **3 progressively harder exercises** in **${art.title}**. I will offer hints rather than handing out answers.\n\n**Ready for Exercise 1?** (Just say ready, or tell me how challenging you'd like the examples to be.)`,
+        reply: `${header}\n\nIn this unit, we will work through **progressively richer applied exercises** in **${art.title}**, using hints rather than handing out answers, until you feel genuinely confident applying it.\n\n**Ready to start with your first exercise?** (Tell me if you'd like it gentle or challenging.)`,
         suggested_topics: [
-          `I'm ready — give me Exercise 1`,
-          `Give me a gentle warm-up for Exercise 1`
+          `I'm ready — give me the first exercise`,
+          `Start with a gentle warm-up exercise`
         ]
       };
     case 'allegory':
@@ -207,7 +202,7 @@ export function buildLiberalArtsOpeningMessage(art, stage) {
       };
     case 'mastery':
       return {
-        reply: `${header}\n\nThis final unit is your examination in **${art.title}**. I will give you a realistic modern scenario requiring the art, then ask you to link it to at least one other Liberal Art and defend your reasoning.\n\n**Shall we begin with your modern scenario?**`,
+        reply: `${header}\n\nIn this final unit, we put **${art.title}** to work on a realistic modern scenario and explore how it connects with at least one other Liberal Art — reasoning through both together.\n\n**Shall we begin with your modern scenario?**`,
         suggested_topics: [
           `Yes, present the modern scenario`,
           `Quickly list the other six Liberal Arts first`

@@ -928,9 +928,6 @@ export default function AchievementsPanel({
                                                                     <span className={`text-xs sm:text-sm font-semibold ${isDone ? 'text-white' : 'text-neutral-200'}`}>
                                                                         {stage.stageNumber}. {stage.title}
                                                                     </span>
-                                                                    <span className="text-[10px] text-neutral-500">
-                                                                        {stage.persona}
-                                                                    </span>
                                                                     {isDone && stage.completed_at && (
                                                                         <span className="text-[10px] font-mono text-emerald-300">
                                                                             Completed {new Date(stage.completed_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
