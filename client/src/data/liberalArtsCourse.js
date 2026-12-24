@@ -2,6 +2,28 @@
 // (database.js, index.js) and client (AchievementsPanel.jsx, MentorInterface.jsx).
 // Pure ES module with no DOM or Node dependencies.
 
+import {
+  LIBERAL_ARTS_ART_CODES,
+  LIBERAL_ARTS_CURRICULUM,
+  CURRICULUM_ARTS_BY_CODE,
+  CURRICULUM_UNITS_BY_CODE,
+  CURRICULUM_SECTIONS_BY_CODE,
+  CURRICULUM_TOTAL_SECTIONS,
+  CURRICULUM_TOTAL_UNITS,
+  getUnitCurriculum
+} from './liberalArtsCurriculum.js';
+
+export {
+  LIBERAL_ARTS_ART_CODES,
+  LIBERAL_ARTS_CURRICULUM,
+  CURRICULUM_ARTS_BY_CODE,
+  CURRICULUM_UNITS_BY_CODE,
+  CURRICULUM_SECTIONS_BY_CODE,
+  CURRICULUM_TOTAL_SECTIONS,
+  CURRICULUM_TOTAL_UNITS,
+  getUnitCurriculum
+};
+
 export const LIBERAL_ARTS_COURSE_KEY = 'liberal_arts';
 
 export const LIBERAL_ARTS_GLOBAL_RULES =
@@ -16,7 +38,7 @@ export const LIBERAL_ARTS_STAGES = [
     directive:
       'Explain the classical problem the art solved and its place in the Craft. Keep it high-level; no drills or allegory. Probe gently through dialogue until you are genuinely confident the Brother understands why this art arose and what role it plays in the Craft—not merely repeating your phrasing back.',
     completionCriteria:
-      'You are confident the Brother genuinely understands the classical purpose of this Liberal Art and its place in the Craft, demonstrated by explaining it accurately and clearly in their own words.'
+      'You are confident the Brother genuinely matches the unit Graduate Outcome for Origins—understanding the classical purpose of this Liberal Art and its place in the Craft, demonstrated clearly in their own words.'
   },
   {
     stageNumber: 2,
@@ -26,7 +48,7 @@ export const LIBERAL_ARTS_STAGES = [
     directive:
       'Teach the core mechanics and vocabulary one concept per turn with concrete examples, staying strictly secular and mechanical with no moralising. Use brief follow-up questions or examples to probe understanding rather than treating it as a rote quiz. Complete only once you are genuinely confident the Brother understands how the core principles and terms actually work.',
     completionCriteria:
-      'You are confident the Brother genuinely understands the core secular mechanics and key vocabulary of this Liberal Art—able to explain or apply them accurately in context, not merely guessing or echoing definitions.'
+      'You are confident the Brother genuinely matches the unit Graduate Outcome for Principles—able to explain or apply the core secular mechanics and key vocabulary accurately in context, not merely guessing or echoing definitions.'
   },
   {
     stageNumber: 3,
@@ -36,7 +58,7 @@ export const LIBERAL_ARTS_STAGES = [
     directive:
       'Guide the Brother through interactive, progressively richer exercises suited to the art, giving hints rather than answers and keeping explanations brief. Use the exercises to build and test real working competence rather than treating them as a box-ticking drill. Complete only once you are confident the Brother can independently apply the art and understands why their solutions work.',
     completionCriteria:
-      'You are confident the Brother genuinely understands how to apply this Liberal Art in practice—having worked through progressively challenging exercises and demonstrated sound reasoning behind their answers rather than guessing or being walked to the answer.'
+      'You are confident the Brother genuinely matches the unit Graduate Outcome for Practice—having worked through applied exercises and demonstrated sound reasoning behind their answers rather than guessing or being walked to the answer.'
   },
   {
     stageNumber: 4,
@@ -46,7 +68,7 @@ export const LIBERAL_ARTS_STAGES = [
     directive:
       'Explore how the art\'s actual mechanics connect to ethical life and Masonic symbolism without referencing esoteric secrets or modes of recognition. Challenge superficial answers or platitudes constructively. Complete only once you are confident the Brother genuinely grasps how the real workings of this art illuminate ethical conduct and Masonic symbolism.',
     completionCriteria:
-      'You are confident the Brother genuinely understands the symbolic link between this Liberal Art\'s actual mechanics and ethical/Masonic conduct, articulating a grounded connection in their own words rather than a generic platitude.'
+      'You are confident the Brother genuinely matches the unit Graduate Outcome for Allegory—articulating a grounded symbolic link between this Liberal Art\'s actual mechanics and ethical/Masonic conduct in their own words rather than a generic platitude.'
   },
   {
     stageNumber: 5,
@@ -56,13 +78,14 @@ export const LIBERAL_ARTS_STAGES = [
     directive:
       'Explore a realistic modern scenario requiring the art, and guide the Brother to connect this art to at least one other Liberal Art and defend their reasoning. Push back gently on shallow links. Complete only once you are confident the Brother genuinely understands how to bring this art to bear on a real modern problem and how it works in concert with the wider Seven Liberal Arts.',
     completionCriteria:
-      'You are confident the Brother genuinely understands both how to apply this Liberal Art thoughtfully to a realistic modern scenario AND how it meaningfully connects to at least one other Liberal Art, with clear, defended reasoning.'
+      'You are confident the Brother genuinely matches the unit Graduate Outcome for Mastery—applying this Liberal Art thoughtfully to a realistic modern scenario AND connecting it meaningfully to other Liberal Arts with clear, defended reasoning.'
   }
 ];
 
 export const LIBERAL_ARTS = [
   {
     key: 'grammar',
+    code: LIBERAL_ARTS_ART_CODES.grammar,
     title: 'Grammar',
     group: 'Trivium',
     shortSummary: 'The structure of language, clarity of meaning, and disciplined expression.',
@@ -73,6 +96,7 @@ export const LIBERAL_ARTS = [
   },
   {
     key: 'rhetoric',
+    code: LIBERAL_ARTS_ART_CODES.rhetoric,
     title: 'Rhetoric',
     group: 'Trivium',
     shortSummary: 'Persuasion, audience awareness, and moving reason with clarity and restraint.',
@@ -83,6 +107,7 @@ export const LIBERAL_ARTS = [
   },
   {
     key: 'logic',
+    code: LIBERAL_ARTS_ART_CODES.logic,
     title: 'Logic',
     group: 'Trivium',
     shortSummary: 'Valid reasoning, sound evidence, and distinguishing truth from persuasive fallacy.',
@@ -93,6 +118,7 @@ export const LIBERAL_ARTS = [
   },
   {
     key: 'arithmetic',
+    code: LIBERAL_ARTS_ART_CODES.arithmetic,
     title: 'Arithmetic',
     group: 'Quadrivium',
     shortSummary: 'Number, proportion, counting, and the abstract discipline of quantity.',
@@ -103,6 +129,7 @@ export const LIBERAL_ARTS = [
   },
   {
     key: 'geometry',
+    code: LIBERAL_ARTS_ART_CODES.geometry,
     title: 'Geometry',
     group: 'Quadrivium',
     shortSummary: 'Space, form, magnitude, and the foundational art of operative and speculative Masonry.',
@@ -113,6 +140,7 @@ export const LIBERAL_ARTS = [
   },
   {
     key: 'music',
+    code: LIBERAL_ARTS_ART_CODES.music,
     title: 'Music',
     group: 'Quadrivium',
     shortSummary: 'Harmony, ratio in time, cadence, and ordered resonance.',
@@ -123,6 +151,7 @@ export const LIBERAL_ARTS = [
   },
   {
     key: 'astronomy',
+    code: LIBERAL_ARTS_ART_CODES.astronomy,
     title: 'Astronomy',
     group: 'Quadrivium',
     shortSummary: 'Number in space and time: celestial order, calendars, and navigation.',
@@ -152,11 +181,62 @@ export function getLiberalArtsLessonDescriptor(course, artKey, stageKey) {
   const art = LIBERAL_ARTS_BY_KEY[artKey];
   const stage = LIBERAL_ARTS_STAGES_BY_KEY[stageKey];
   if (!art || !stage) return null;
+  const unitCurriculum = getUnitCurriculum(art.key, stage.key);
   return {
     course: LIBERAL_ARTS_COURSE_KEY,
     lessonKey: getLiberalArtsLessonKey(art.key, stage.key),
+    artCode: art.code,
+    unitCode: unitCurriculum?.unitCode || `${art.code}-U${stage.stageNumber}`,
+    sections: unitCurriculum?.sections || [],
+    graduateOutcome: unitCurriculum?.graduateOutcome || '',
     art,
     stage
+  };
+}
+
+/**
+ * Strictly scopes the Graduate Profile for a unit lesson context window:
+ * - ID codes of sections completed ONLY in THIS unit
+ * - Other completed units ONLY in THIS same Art
+ * - Other completed ENTIRE Arts (never individual units or sections of other Arts)
+ */
+export function buildLessonGraduateContext(graduateProfile, artKey, stageKey) {
+  const unitCurriculum = getUnitCurriculum(artKey, stageKey);
+  const completedSectionsMap = graduateProfile?.completed_sections || {};
+  const completedUnitsMap = graduateProfile?.completed_units || {};
+  const completedArtsMap = graduateProfile?.completed_arts || {};
+
+  const completedSectionCodesInUnit = (unitCurriculum?.sections || [])
+    .map(sec => sec.code)
+    .filter(code => Boolean(completedSectionsMap[code]));
+
+  const otherCompletedUnitsInSameArt = LIBERAL_ARTS_STAGES
+    .filter(stage => stage.key !== stageKey)
+    .map(stage => {
+      const otherCurr = getUnitCurriculum(artKey, stage.key);
+      if (!otherCurr || !completedUnitsMap[otherCurr.unitCode]) return null;
+      return {
+        code: otherCurr.unitCode,
+        stageKey: stage.key,
+        stageNumber: stage.stageNumber,
+        title: stage.title
+      };
+    })
+    .filter(Boolean);
+
+  const otherCompletedEntireArts = LIBERAL_ARTS
+    .filter(art => art.key !== artKey && Boolean(completedArtsMap[art.code]))
+    .map(art => ({
+      code: art.code,
+      artKey: art.key,
+      title: art.title
+    }));
+
+  return {
+    unitCode: unitCurriculum?.unitCode || '',
+    completedSectionCodesInUnit,
+    otherCompletedUnitsInSameArt,
+    otherCompletedEntireArts
   };
 }
 
@@ -216,18 +296,36 @@ export function buildLiberalArtsOpeningMessage(art, stage) {
   }
 }
 
-export function computeLiberalArtsSummary(progressMap = {}) {
+export function computeLiberalArtsSummary(progressMap = {}, graduateProfile = null) {
   let completedUnits = 0;
   let completedArts = 0;
+  const completedSectionsMap = graduateProfile?.completed_sections || {};
 
   const arts = LIBERAL_ARTS.map(art => {
     const stages = LIBERAL_ARTS_STAGES.map(stage => {
       const lessonKey = getLiberalArtsLessonKey(art.key, stage.key);
       const entry = progressMap[lessonKey] || null;
       const completed = Boolean(entry?.completed);
+      const unitCurriculum = getUnitCurriculum(art.key, stage.key);
+      const sections = unitCurriculum?.sections || [];
+      const completedSectionCodes = sections
+        .map(s => s.code)
+        .filter(code => Boolean(completedSectionsMap[code]));
+
       return {
         ...stage,
         lessonKey,
+        unitCode: unitCurriculum?.unitCode || `${art.code}-U${stage.stageNumber}`,
+        sections: sections.map(s => ({
+          code: s.code,
+          sectionNumber: s.sectionNumber,
+          text: s.text,
+          completed: Boolean(completedSectionsMap[s.code])
+        })),
+        totalSectionCount: sections.length,
+        completedSectionCount: completedSectionCodes.length,
+        completedSectionCodes,
+        graduateOutcome: unitCurriculum?.graduateOutcome || '',
         completed,
         completed_at: entry?.completed_at || null,
         thread_id: entry?.thread_id || null,

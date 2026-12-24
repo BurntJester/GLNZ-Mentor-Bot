@@ -30,6 +30,9 @@ import {
   LIBERAL_ARTS_BY_KEY,
   LIBERAL_ARTS_STAGES,
   LIBERAL_ARTS_STAGES_BY_KEY,
+  LIBERAL_ARTS_ART_CODES,
+  CURRICULUM_SECTIONS_BY_CODE,
+  getUnitCurriculum,
   getLiberalArtsLessonKey,
   buildLiberalArtsThreadTitle,
   buildLiberalArtsOpeningMessage,
@@ -461,6 +464,12 @@ export function getDb() {
       profile_text TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS graduate_profiles (
+      user_id TEXT PRIMARY KEY,
+      profile_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS user_settings (
       user_id TEXT PRIMARY KEY,
       slider_length INTEGER DEFAULT 0,
@@ -873,6 +882,64 @@ export function getDb() {
   dbInstance.exec(
     `CREATE INDEX IF NOT EXISTS idx_threads_user_lesson ON threads(user_id, lesson_course, lesson_art, lesson_stage, is_deleted)`
   );
+
+  // Backfill graduate_profiles from any pre-existing completed Liberal Arts units
+  runInImmediateTransaction(dbInstance, (db) => {
+    const laUsers = db.prepare(
+      `SELECT DISTINCT user_id FROM user_liberal_arts_progress
+       WHERE user_id IS NOT NULL AND user_id != '' AND completed = 1`
+    ).all();
+    for (const row of laUsers) {
+      const uid = String(row.user_id);
+      const completedRows = db.prepare(
+        `SELECT art_key, stage_key, completed_at, thread_id, completion_note
+         FROM user_liberal_arts_progress
+         WHERE user_id = ? AND completed = 1`
+      ).all(uid);
+      if (completedRows.length === 0) continue;
+
+      const grad = getGraduateProfileSync(db, uid);
+      let changed = false;
+      const stagesByArt = new Map();
+
+      for (const r of completedRows) {
+        const unitCurr = getUnitCurriculum(r.art_key, r.stage_key);
+        if (!unitCurr) continue;
+        if (!stagesByArt.has(r.art_key)) stagesByArt.set(r.art_key, new Set());
+        stagesByArt.get(r.art_key).add(r.stage_key);
+
+        if (!grad.completed_units[unitCurr.unitCode]) {
+          grad.completed_units[unitCurr.unitCode] = {
+            code: unitCurr.unitCode,
+            art_key: r.art_key,
+            stage_key: r.stage_key,
+            completed_at: r.completed_at || new Date().toISOString(),
+            thread_id: r.thread_id || null,
+            note: r.completion_note || ''
+          };
+          changed = true;
+        }
+      }
+
+      for (const [artKey, stageSet] of stagesByArt.entries()) {
+        if (stageSet.size === LIBERAL_ARTS_STAGES.length) {
+          const artCode = LIBERAL_ARTS_ART_CODES[artKey];
+          if (artCode && !grad.completed_arts[artCode]) {
+            grad.completed_arts[artCode] = {
+              code: artCode,
+              art_key: artKey,
+              completed_at: new Date().toISOString()
+            };
+            changed = true;
+          }
+        }
+      }
+
+      if (changed) {
+        saveGraduateProfileSync(db, uid, grad);
+      }
+    }
+  });
 
   // Backfill searchable RAG index for any pre-existing degree dates, Passport items, & Liberal Arts progress
   runInImmediateTransaction(dbInstance, (db) => {
@@ -1865,7 +1932,8 @@ export async function searchUserMessagesFTS(
     excludeRecentInCurrentThread = 16,
     beforeMessageId = null,
     includeMasonicRecords = true,
-    recordLimit = null
+    recordLimit = null,
+    excludeRecordTypes = []
   } = {}
 ) {
   const db = getDb();
@@ -2014,15 +2082,21 @@ export async function searchUserMessagesFTS(
     }));
 
     if (normalizedScope !== 'current' && includeMasonicRecords) {
+      const excludedTypes = Array.isArray(excludeRecordTypes)
+        ? excludeRecordTypes.map(t => String(t || '').trim()).filter(Boolean)
+        : [];
+      const excludeSql = excludedTypes.length > 0
+        ? ` AND r.record_type NOT IN (${excludedTypes.map(() => '?').join(', ')})`
+        : '';
       const recordRows = db.prepare(
         `SELECT r.id, r.record_key, r.record_type, r.title, r.display_text, r.updated_at
          FROM user_rag_records_fts fts
          JOIN user_rag_records r ON fts.rowid = r.id
-         WHERE fts.user_id = ?
+         WHERE fts.user_id = ?${excludeSql}
            AND user_rag_records_fts MATCH ?
          ORDER BY bm25(user_rag_records_fts) ASC, r.id ASC
          LIMIT ?`
-      ).all(String(userId), ftsMatchQuery, safeRecordLimit);
+      ).all(String(userId), ...excludedTypes, ftsMatchQuery, safeRecordLimit);
 
       const recordMatches = recordRows.map(r => ({
         id: r.id,
@@ -2988,8 +3062,49 @@ export async function upsertUserPassportItem(userId, payload = {}) {
 }
 
 // =========================================================================
-// SEVEN LIBERAL ARTS MASTERY COURSE
+// GRADUATE PROFILE & SEVEN LIBERAL ARTS MASTERY COURSE
 // =========================================================================
+
+function normalizeGraduateProfile(rawJson) {
+  let parsed = null;
+  if (rawJson && typeof rawJson === 'string' && rawJson.trim() !== '') {
+    try { parsed = JSON.parse(rawJson); } catch { parsed = null; }
+  } else if (rawJson && typeof rawJson === 'object') {
+    parsed = rawJson;
+  }
+  const safeMap = (obj) => (obj && typeof obj === 'object' && !Array.isArray(obj) ? { ...obj } : {});
+  return {
+    completed_sections: safeMap(parsed?.completed_sections),
+    completed_units: safeMap(parsed?.completed_units),
+    completed_arts: safeMap(parsed?.completed_arts)
+  };
+}
+
+function getGraduateProfileSync(db, userId) {
+  const uid = String(userId || '');
+  if (!uid) return normalizeGraduateProfile(null);
+  const row = db.prepare(`SELECT profile_json FROM graduate_profiles WHERE user_id = ?`).get(uid);
+  return normalizeGraduateProfile(row?.profile_json || '{}');
+}
+
+function saveGraduateProfileSync(db, userId, profileObj) {
+  const uid = String(userId || '');
+  const nowIso = new Date().toISOString();
+  const normalized = normalizeGraduateProfile(profileObj);
+  db.prepare(
+    `INSERT INTO graduate_profiles (user_id, profile_json, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       profile_json = excluded.profile_json,
+       updated_at = excluded.updated_at`
+  ).run(uid, JSON.stringify(normalized), nowIso);
+  return normalized;
+}
+
+export async function getGraduateProfile(userId) {
+  const db = getDb();
+  return getGraduateProfileSync(db, userId);
+}
 
 function buildUserLiberalArtsStateSync(db, userId) {
   const uid = String(userId || '');
@@ -3044,14 +3159,16 @@ function buildUserLiberalArtsStateSync(db, userId) {
       ).all(uid)
     : [];
 
-  const { arts, summary } = computeLiberalArtsSummary(progress);
+  const graduateProfile = getGraduateProfileSync(db, uid);
+  const { arts, summary } = computeLiberalArtsSummary(progress, graduateProfile);
 
   return {
     arts,
     progress,
     openThreadsByLessonKey,
     summary,
-    achievements
+    achievements,
+    graduateProfile
   };
 }
 
@@ -3105,8 +3222,18 @@ export async function openOrCreateLiberalArtsLessonThread(userId, artKey, stageK
   });
 }
 
-export async function markLiberalArtsLessonComplete(userId, artKey, stageKey, { threadId = null, completionNote = '' } = {}) {
-  if (!userId) throw new Error('userId is required to complete a Liberal Arts lesson.');
+export async function recordLiberalArtsTurnProgress(
+  userId,
+  artKey,
+  stageKey,
+  {
+    newlyCompletedSectionCodes = [],
+    unitComplete = false,
+    threadId = null,
+    completionNote = ''
+  } = {}
+) {
+  if (!userId) throw new Error('userId is required to record Liberal Arts progress.');
   const uid = String(userId);
   const cleanArt = String(artKey || '').trim().toLowerCase();
   const cleanStage = String(stageKey || '').trim().toLowerCase();
@@ -3115,70 +3242,141 @@ export async function markLiberalArtsLessonComplete(userId, artKey, stageKey, { 
   if (!art) throw new Error('Unknown Liberal Art.');
   if (!stage) throw new Error('Unknown Liberal Arts lesson stage.');
 
+  const unitCurr = getUnitCurriculum(art.key, stage.key);
+  const validSectionCodes = new Set((unitCurr?.sections || []).map(s => s.code));
   const cleanNote = String(completionNote || '').trim().slice(0, 500);
   const nowIso = new Date().toISOString();
   const db = getDb();
 
   return runInImmediateTransaction(db, () => {
-    const existing = db.prepare(
-      `SELECT completed FROM user_liberal_arts_progress
-       WHERE user_id = ? AND art_key = ? AND stage_key = ?`
-    ).get(uid, art.key, stage.key);
+    const grad = getGraduateProfileSync(db, uid);
+    let gradChanged = false;
+    const newlyRecordedSectionCodes = [];
 
-    if (existing && existing.completed) {
-      return {
-        alreadyCompleted: true,
-        newlyUnlockedAchievement: null,
-        liberalArtsState: buildUserLiberalArtsStateSync(db, uid)
-      };
-    }
-
-    db.prepare(
-      `INSERT INTO user_liberal_arts_progress (
-         user_id, art_key, stage_key, completed, completed_at, thread_id, completion_note, updated_at
-       )
-       VALUES (?, ?, ?, 1, ?, ?, ?, ?)
-       ON CONFLICT(user_id, art_key, stage_key) DO UPDATE SET
-         completed = 1,
-         completed_at = COALESCE(user_liberal_arts_progress.completed_at, excluded.completed_at),
-         thread_id = COALESCE(excluded.thread_id, user_liberal_arts_progress.thread_id),
-         completion_note = CASE WHEN excluded.completion_note != '' THEN excluded.completion_note ELSE user_liberal_arts_progress.completion_note END,
-         updated_at = excluded.updated_at`
-    ).run(uid, art.key, stage.key, nowIso, threadId ? Number(threadId) : null, cleanNote, nowIso);
-
-    const countRow = db.prepare(
-      `SELECT COUNT(*) AS cnt FROM user_liberal_arts_progress
-       WHERE user_id = ? AND art_key = ? AND completed = 1`
-    ).get(uid, art.key);
-    const completedCount = Number(countRow?.cnt || 0);
-
-    let newlyUnlockedAchievement = null;
-    if (completedCount === LIBERAL_ARTS_STAGES.length) {
-      const existingAch = db.prepare(
-        `SELECT id FROM user_achievements WHERE user_id = ? AND achievement_key = ?`
-      ).get(uid, art.achievementKey);
-      if (!existingAch) {
-        const ins = db.prepare(
-          `INSERT INTO user_achievements (user_id, achievement_key, section_key, title, description, earned_at)
-           VALUES (?, ?, ?, ?, ?, ?)`
-        ).run(uid, art.achievementKey, art.key, art.achievementTitle, art.achievementDescription, nowIso);
-        newlyUnlockedAchievement = {
-          id: Number(ins.lastInsertRowid),
-          achievement_key: art.achievementKey,
-          section_key: art.key,
-          title: art.achievementTitle,
-          description: art.achievementDescription,
-          earned_at: nowIso
+    // Record newly mastered section IDs belonging strictly to THIS unit
+    if (Array.isArray(newlyCompletedSectionCodes)) {
+      for (const rawCode of newlyCompletedSectionCodes) {
+        const code = String(rawCode || '').trim().toUpperCase();
+        if (!validSectionCodes.has(code)) continue;
+        if (grad.completed_sections[code]) continue;
+        const secDef = CURRICULUM_SECTIONS_BY_CODE[code];
+        grad.completed_sections[code] = {
+          code,
+          unit_code: unitCurr.unitCode,
+          art_key: art.key,
+          stage_key: stage.key,
+          completed_at: nowIso,
+          thread_id: threadId ? Number(threadId) : null,
+          summary: secDef ? secDef.text.slice(0, 140) : ''
         };
+        newlyRecordedSectionCodes.push(code);
+        gradChanged = true;
       }
     }
 
-    syncUserMasonicRagRecordsSync(db, uid);
+    const existingUnit = db.prepare(
+      `SELECT completed FROM user_liberal_arts_progress
+       WHERE user_id = ? AND art_key = ? AND stage_key = ?`
+    ).get(uid, art.key, stage.key);
+    const wasAlreadyComplete = Boolean(existingUnit && existingUnit.completed);
 
+    let unitCompletedThisTurn = false;
+    let newlyUnlockedAchievement = null;
+
+    if (unitComplete && !wasAlreadyComplete) {
+      db.prepare(
+        `INSERT INTO user_liberal_arts_progress (
+           user_id, art_key, stage_key, completed, completed_at, thread_id, completion_note, updated_at
+         )
+         VALUES (?, ?, ?, 1, ?, ?, ?, ?)
+         ON CONFLICT(user_id, art_key, stage_key) DO UPDATE SET
+           completed = 1,
+           completed_at = COALESCE(user_liberal_arts_progress.completed_at, excluded.completed_at),
+           thread_id = COALESCE(excluded.thread_id, user_liberal_arts_progress.thread_id),
+           completion_note = CASE WHEN excluded.completion_note != '' THEN excluded.completion_note ELSE user_liberal_arts_progress.completion_note END,
+           updated_at = excluded.updated_at`
+      ).run(uid, art.key, stage.key, nowIso, threadId ? Number(threadId) : null, cleanNote, nowIso);
+
+      if (unitCurr && !grad.completed_units[unitCurr.unitCode]) {
+        grad.completed_units[unitCurr.unitCode] = {
+          code: unitCurr.unitCode,
+          art_key: art.key,
+          stage_key: stage.key,
+          completed_at: nowIso,
+          thread_id: threadId ? Number(threadId) : null,
+          note: cleanNote
+        };
+        gradChanged = true;
+      }
+
+      const countRow = db.prepare(
+        `SELECT COUNT(*) AS cnt FROM user_liberal_arts_progress
+         WHERE user_id = ? AND art_key = ? AND completed = 1`
+      ).get(uid, art.key);
+      const completedCount = Number(countRow?.cnt || 0);
+
+      if (completedCount === LIBERAL_ARTS_STAGES.length) {
+        if (!grad.completed_arts[art.code]) {
+          grad.completed_arts[art.code] = {
+            code: art.code,
+            art_key: art.key,
+            completed_at: nowIso
+          };
+          gradChanged = true;
+        }
+
+        const existingAch = db.prepare(
+          `SELECT id FROM user_achievements WHERE user_id = ? AND achievement_key = ?`
+        ).get(uid, art.achievementKey);
+        if (!existingAch) {
+          const ins = db.prepare(
+            `INSERT INTO user_achievements (user_id, achievement_key, section_key, title, description, earned_at)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          ).run(uid, art.achievementKey, art.key, art.achievementTitle, art.achievementDescription, nowIso);
+          newlyUnlockedAchievement = {
+            id: Number(ins.lastInsertRowid),
+            achievement_key: art.achievementKey,
+            section_key: art.key,
+            title: art.achievementTitle,
+            description: art.achievementDescription,
+            earned_at: nowIso
+          };
+        }
+      }
+
+      unitCompletedThisTurn = true;
+    }
+
+    if (gradChanged) {
+      saveGraduateProfileSync(db, uid, grad);
+    }
+
+    if (unitCompletedThisTurn) {
+      syncUserMasonicRagRecordsSync(db, uid);
+    }
+
+    const liberalArtsState = buildUserLiberalArtsStateSync(db, uid);
     return {
-      alreadyCompleted: false,
+      newlyRecordedSectionCodes,
+      unitCompletedThisTurn,
+      alreadyCompleted: wasAlreadyComplete && unitComplete,
       newlyUnlockedAchievement,
-      liberalArtsState: buildUserLiberalArtsStateSync(db, uid)
+      graduateProfile: liberalArtsState.graduateProfile,
+      liberalArtsState
     };
   });
+}
+
+export async function markLiberalArtsLessonComplete(userId, artKey, stageKey, { threadId = null, completionNote = '' } = {}) {
+  const result = await recordLiberalArtsTurnProgress(userId, artKey, stageKey, {
+    newlyCompletedSectionCodes: [],
+    unitComplete: true,
+    threadId,
+    completionNote
+  });
+  return {
+    alreadyCompleted: result.alreadyCompleted,
+    newlyUnlockedAchievement: result.newlyUnlockedAchievement,
+    liberalArtsState: result.liberalArtsState
+  };
 }

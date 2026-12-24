@@ -279,8 +279,22 @@ export default function MentorInterface({
                         setThreads(prev => prev.map(t => t.id === Number(threadId) ? { ...t, title: evt.thread_title, turn_count: (t.turn_count || 0) + 1 } : t));
                     }
                     setStatusNote('');
+                } else if (evt.phase === 'lesson_progress') {
+                    setLessonInfo(prev => prev ? {
+                        ...prev,
+                        completedSectionCodes: evt.completedSectionCodes || prev.completedSectionCodes,
+                        completedSectionCount: typeof evt.completedSectionCount === 'number' ? evt.completedSectionCount : prev.completedSectionCount,
+                        totalSectionCount: typeof evt.totalSectionCount === 'number' ? evt.totalSectionCount : prev.totalSectionCount
+                    } : prev);
                 } else if (evt.phase === 'lesson_completed') {
-                    setLessonInfo(prev => prev ? { ...prev, completed: true, completedAt: new Date().toISOString() } : prev);
+                    setLessonInfo(prev => prev ? {
+                        ...prev,
+                        completed: true,
+                        completedAt: new Date().toISOString(),
+                        completedSectionCodes: evt.completedSectionCodes || prev.completedSectionCodes,
+                        completedSectionCount: typeof evt.completedSectionCount === 'number' ? evt.completedSectionCount : prev.completedSectionCount,
+                        totalSectionCount: typeof evt.totalSectionCount === 'number' ? evt.totalSectionCount : prev.totalSectionCount
+                    } : prev);
                     if (evt.liberalArtsSummary) setLiberalArtsSummary(evt.liberalArtsSummary);
                     if (evt.overallAchievementsSummary) setOverallAchievementsSummary(evt.overallAchievementsSummary);
                     if (evt.milestoneText) {
@@ -671,8 +685,18 @@ export default function MentorInterface({
                             </span>
                             <span className="text-neutral-500">·</span>
                             <span className="font-semibold text-white">
-                                {lessonInfo.artTitle} — Stage {lessonInfo.stageNumber}: {lessonInfo.stageTitle}
+                                {lessonInfo.artTitle} — Unit {lessonInfo.stageNumber}: {lessonInfo.stageTitle}
                             </span>
+                            {lessonInfo.unitCode && (
+                                <span className="text-[9px] font-mono text-oxblood-200 bg-neutral-950/60 border border-white/10 px-1.5 py-0.5 rounded">
+                                    {lessonInfo.unitCode}
+                                </span>
+                            )}
+                            {lessonInfo.totalSectionCount > 0 && (
+                                <span className="text-[10px] font-mono text-amber-200/90">
+                                    {lessonInfo.completedSectionCount || 0}/{lessonInfo.totalSectionCount} sections
+                                </span>
+                            )}
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${

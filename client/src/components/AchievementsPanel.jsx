@@ -62,10 +62,12 @@ export default function AchievementsPanel({
 
     // Seven Liberal Arts course state
     const [laProgressMap, setLaProgressMap] = useState({});
+    const [laGraduateProfile, setLaGraduateProfile] = useState(null);
     const [laOpenThreads, setLaOpenThreads] = useState({});
     const [laAchievements, setLaAchievements] = useState([]);
     const [laFilter, setLaFilter] = useState('all'); // 'all' | 'Trivium' | 'Quadrivium' | artKey
     const [laCollapsedArts, setLaCollapsedArts] = useState({});
+    const [laExpandedPlans, setLaExpandedPlans] = useState({});
     const [openingLessonKey, setOpeningLessonKey] = useState(null);
 
     const { sections: sectionSummaries, summary: passportSummary } = useMemo(
@@ -74,8 +76,8 @@ export default function AchievementsPanel({
     );
 
     const { arts: liberalArtsCards, summary: liberalArtsSummary } = useMemo(
-        () => computeLiberalArtsSummary(laProgressMap),
-        [laProgressMap]
+        () => computeLiberalArtsSummary(laProgressMap, laGraduateProfile),
+        [laProgressMap, laGraduateProfile]
     );
 
     const overallSummary = useMemo(() => ({
@@ -125,6 +127,7 @@ export default function AchievementsPanel({
                     setAchievements(Array.isArray(res.achievements) ? res.achievements : []);
                     const la = res.liberalArts || {};
                     setLaProgressMap(la.progress || {});
+                    setLaGraduateProfile(la.graduateProfile || null);
                     setLaOpenThreads(la.openThreadsByLessonKey || {});
                     setLaAchievements(Array.isArray(la.achievements) ? la.achievements : []);
                     if (onSummaryChange) {
@@ -851,6 +854,9 @@ export default function AchievementsPanel({
                                                     <h4 className="text-sm sm:text-base font-bold text-white">
                                                         {art.title}
                                                     </h4>
+                                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono bg-neutral-950 border border-neutral-800 text-neutral-400">
+                                                        {art.code}
+                                                    </span>
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-950 border border-neutral-700 text-neutral-300">
                                                         {art.group}
                                                     </span>
@@ -898,64 +904,119 @@ export default function AchievementsPanel({
                                                     ? 'Continue Lesson ➔'
                                                     : 'Start Lesson ➔';
 
+                                                const isPlanExpanded = Boolean(laExpandedPlans[lessonKey]);
                                                 return (
                                                     <div
                                                         key={lessonKey}
-                                                        className={`px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                                                        className={`px-4 sm:px-5 py-3.5 space-y-3 transition-colors ${
                                                             isDone ? 'bg-emerald-950/10' : 'hover:bg-neutral-900/40'
                                                         }`}
                                                     >
-                                                        <div className="flex items-start gap-3 flex-1 min-w-0">
-                                                            <div
-                                                                className={`mt-0.5 w-6 h-6 rounded-full border flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                                                                    isDone
-                                                                        ? 'bg-oxblood-600 border-oxblood-500 text-white'
-                                                                        : 'bg-neutral-900 border-neutral-700 text-neutral-300'
-                                                                }`}
-                                                                title={isDone ? 'Awarded by Mentor upon mastery' : 'Complete lesson with Mentor to earn tick'}
-                                                            >
-                                                                {isDone ? (
-                                                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-                                                                    </svg>
-                                                                ) : (
-                                                                    stage.stageNumber
-                                                                )}
-                                                            </div>
-
-                                                            <div className="min-w-0">
-                                                                <div className="flex flex-wrap items-center gap-2">
-                                                                    <span className={`text-xs sm:text-sm font-semibold ${isDone ? 'text-white' : 'text-neutral-200'}`}>
-                                                                        {stage.stageNumber}. {stage.title}
-                                                                    </span>
-                                                                    {isDone && stage.completed_at && (
-                                                                        <span className="text-[10px] font-mono text-emerald-300">
-                                                                            Completed {new Date(stage.completed_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                                                        </span>
+                                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                            <div className="flex items-start gap-3 flex-1 min-w-0">
+                                                                <div
+                                                                    className={`mt-0.5 w-6 h-6 rounded-full border flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                                                                        isDone
+                                                                            ? 'bg-oxblood-600 border-oxblood-500 text-white'
+                                                                            : 'bg-neutral-900 border-neutral-700 text-neutral-300'
+                                                                    }`}
+                                                                    title={isDone ? 'Awarded by Mentor upon mastery' : 'Complete lesson with Mentor to earn tick'}
+                                                                >
+                                                                    {isDone ? (
+                                                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                                                                        </svg>
+                                                                    ) : (
+                                                                        stage.stageNumber
                                                                     )}
                                                                 </div>
-                                                                <div className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
-                                                                    {stage.shortSummary}
+
+                                                                <div className="min-w-0">
+                                                                    <div className="flex flex-wrap items-center gap-2">
+                                                                        <span className={`text-xs sm:text-sm font-semibold ${isDone ? 'text-white' : 'text-neutral-200'}`}>
+                                                                            {stage.stageNumber}. {stage.title}
+                                                                        </span>
+                                                                        <span className="text-[9px] font-mono text-neutral-500 bg-neutral-900 border border-neutral-800 px-1.5 py-0.5 rounded">
+                                                                            {stage.unitCode}
+                                                                        </span>
+                                                                        {stage.totalSectionCount > 0 && (stage.completedSectionCount > 0 || isDone) && (
+                                                                            <span className="text-[10px] font-mono text-amber-300/90">
+                                                                                {stage.completedSectionCount}/{stage.totalSectionCount} sections
+                                                                            </span>
+                                                                        )}
+                                                                        {isDone && stage.completed_at && (
+                                                                            <span className="text-[10px] font-mono text-emerald-300">
+                                                                                Completed {new Date(stage.completed_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                    <div className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
+                                                                        {stage.shortSummary}
+                                                                    </div>
                                                                 </div>
+                                                            </div>
+
+                                                            <div className="pl-9 sm:pl-0 flex items-center gap-2 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setLaExpandedPlans(prev => ({ ...prev, [lessonKey]: !prev[lessonKey] }))}
+                                                                    className="px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white cursor-pointer transition-colors"
+                                                                >
+                                                                    {isPlanExpanded ? 'Hide Plan' : 'Lesson Plan'}
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={Boolean(openingLessonKey)}
+                                                                    onClick={() => handleOpenLesson(art.key, stage.key)}
+                                                                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                                                        isDone
+                                                                            ? 'bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 hover:text-white'
+                                                                            : hasOpenThread
+                                                                            ? 'bg-oxblood-900 hover:bg-oxblood-800 border border-oxblood-600 text-white'
+                                                                            : 'bg-white hover:bg-neutral-200 text-oxblood-900 shadow-sm'
+                                                                    }`}
+                                                                >
+                                                                    {buttonLabel}
+                                                                </button>
                                                             </div>
                                                         </div>
 
-                                                        <div className="pl-9 sm:pl-0 shrink-0">
-                                                            <button
-                                                                type="button"
-                                                                disabled={Boolean(openingLessonKey)}
-                                                                onClick={() => handleOpenLesson(art.key, stage.key)}
-                                                                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                                                                    isDone
-                                                                        ? 'bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 hover:text-white'
-                                                                        : hasOpenThread
-                                                                        ? 'bg-oxblood-900 hover:bg-oxblood-800 border border-oxblood-600 text-white'
-                                                                        : 'bg-white hover:bg-neutral-200 text-oxblood-900 shadow-sm'
-                                                                }`}
-                                                            >
-                                                                {buttonLabel}
-                                                            </button>
-                                                        </div>
+                                                        {isPlanExpanded && (
+                                                            <div className="ml-9 bg-neutral-900/60 border border-neutral-800 rounded-xl p-3.5 space-y-3">
+                                                                <div className="space-y-1.5">
+                                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                                                                        Lesson Plan Sections ({stage.completedSectionCount}/{stage.totalSectionCount})
+                                                                    </div>
+                                                                    <ul className="space-y-1.5">
+                                                                        {(stage.sections || []).map(sec => (
+                                                                            <li key={sec.code} className="flex items-start gap-2 text-[11px] leading-snug">
+                                                                                <span className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center shrink-0 text-[9px] font-bold border ${
+                                                                                    sec.completed
+                                                                                        ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
+                                                                                        : 'bg-neutral-950 border-neutral-700 text-neutral-500'
+                                                                                }`}>
+                                                                                    {sec.completed ? '✓' : sec.sectionNumber}
+                                                                                </span>
+                                                                                <div className="min-w-0">
+                                                                                    <span className="font-mono text-[9px] text-neutral-500 mr-1.5">[{sec.code}]</span>
+                                                                                    <span className={sec.completed ? 'text-white' : 'text-neutral-300'}>{sec.text}</span>
+                                                                                </div>
+                                                                            </li>
+                                                                        ))}
+                                                                    </ul>
+                                                                </div>
+                                                                {stage.graduateOutcome && (
+                                                                    <div className="pt-2.5 border-t border-neutral-800/80 space-y-1">
+                                                                        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                                                                            Graduate Outcome
+                                                                        </div>
+                                                                        <p className="text-[11px] text-neutral-200 leading-relaxed">
+                                                                            {stage.graduateOutcome}
+                                                                        </p>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 );
                                             })}

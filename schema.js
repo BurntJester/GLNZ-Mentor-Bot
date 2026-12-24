@@ -223,22 +223,27 @@ export const lessonMentorReasoningSchema = {
     ...mentorReasoningSchema.properties,
     lesson_assessment: {
       type: Type.OBJECT,
-      description: 'Required understanding assessment for the active Liberal Arts lesson. Base completion strictly on genuine conceptual understanding, not mechanical check-passing.',
+      description: 'Required understanding assessment for the active Liberal Arts lesson. Base section and unit completion strictly on genuine conceptual understanding against the unit lesson plan and Graduate Outcome.',
       properties: {
         stage_progress_note: {
           type: Type.STRING,
-          description: 'Brief 1-sentence internal note on what the Brother has grasped so far and what concept or gap to probe next.'
+          description: 'Brief 1-sentence internal note on what the Brother has grasped so far and which lesson-plan section ID to explore or probe next.'
+        },
+        newly_completed_section_codes: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: 'Exact section ID codes from THIS unit\'s lesson plan ONLY (e.g. "LA-GRM-U1-S1") that the Brother newly demonstrated genuine understanding of in this conversation. Never repeat codes already listed as completed in this unit, and never include codes from other units.'
         },
         lesson_complete: {
           type: Type.BOOLEAN,
-          description: 'True ONLY when you are genuinely confident the Brother understands the core concepts of THIS stage—demonstrated through clear reasoning in their own words rather than echoing phrasing, guessing, or merely ticking off questions. Must be false if already completed or if understanding is still shallow or incomplete.'
+          description: 'True ONLY when you are genuinely confident the Brother matches the full Graduate Outcome for THIS unit—demonstrated through clear reasoning in their own words rather than echoing phrasing, guessing, or merely ticking off questions. Must be false if already completed or if understanding is still shallow or incomplete.'
         },
         completion_reason: {
           type: Type.STRING,
-          description: 'If lesson_complete is true, 1 concise sentence describing what demonstrated the Brother\'s genuine understanding. Otherwise empty string "".'
+          description: 'If lesson_complete is true, 1 concise sentence describing what demonstrated the Brother matches the Graduate Outcome. Otherwise empty string "".'
         }
       },
-      required: ['stage_progress_note', 'lesson_complete', 'completion_reason']
+      required: ['stage_progress_note', 'newly_completed_section_codes', 'lesson_complete', 'completion_reason']
     }
   },
   required: [
