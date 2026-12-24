@@ -252,7 +252,7 @@ export default function MentorInterface({
         setInputText('');
         setErrorMsg('');
         setIsSending(true);
-        setStatusNote('The mentor is thinking.');
+        setStatusNote('The mentor is reading...');
         setSuggestedTopics([]);
 
         const optimisticUser = { role: 'user', parts: [{ text }], timestamp: new Date().toISOString() };
@@ -260,8 +260,12 @@ export default function MentorInterface({
 
         try {
             await api.sendChat(threadId, text, (evt) => {
-                if (evt.phase === 'thinking') {
-                    setStatusNote('The mentor is thinking.');
+                if (evt.phase === 'retrieving') {
+                    setStatusNote('The mentor is checking his notes...');
+                } else if (evt.phase === 'thinking') {
+                    setStatusNote('The mentor is thinking...');
+                } else if (evt.phase === 'writing') {
+                    setStatusNote('The mentor is writing...');
                 } else if (evt.phase === 'reply') {
                     const modelPayload = JSON.stringify({
                         reply: evt.text,

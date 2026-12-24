@@ -2057,7 +2057,7 @@ app.post('/api/chat', requireAuth, async (c) => {
 
     const sseResponse = streamSSE(c, async (stream) => {
       try {
-        await stream.writeSSE({ data: JSON.stringify({ phase: 'thinking' }) });
+        await stream.writeSSE({ data: JSON.stringify({ phase: 'retrieving' }) });
 
         const aucklandNow = formatAucklandDateTime();
         const retrievalQueries = buildContextualRetrievalQueries(userInput, recentHistory);
@@ -2293,6 +2293,7 @@ ${reasoningSliderBlock}${lessonReasoningBlock}`;
           { role: 'user', parts: [{ text: userInput }] }
         ];
 
+        await stream.writeSSE({ data: JSON.stringify({ phase: 'thinking' }) });
         const reasoningStartedAt = Date.now();
         let reasoningBrief = null;
         try {
@@ -2459,6 +2460,7 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
           { role: 'user', parts: [{ text: userInput }] }
         ];
 
+        await stream.writeSSE({ data: JSON.stringify({ phase: 'writing' }) });
         const outputStartedAt = Date.now();
         const response = await ai.models.generateContent({
           model: OUTPUT_MODEL,
@@ -2584,6 +2586,7 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
       }
     });
 
+    sseResponse.headers.set('X-Accel-Buffering', 'no');
     lockHandedOff = true;
     return sseResponse;
   } catch (error) {
