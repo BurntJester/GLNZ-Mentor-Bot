@@ -31,10 +31,30 @@ export const SUBSCRIPTION_TIERS = {
 function getProductEnvMap() {
   return {
     member: {
-      month: (process.env.POLAR_PRODUCT_MEMBER_MONTHLY || process.env.POLAR_PRODUCT_TIER1_MONTHLY || '').trim(),
-      year: (process.env.POLAR_PRODUCT_MEMBER_ANNUAL || process.env.POLAR_PRODUCT_TIER1_ANNUAL || '').trim()
+      month: (process.env.POLAR_PRODUCT_MEMBER_MONTHLY || '').trim(),
+      year: (process.env.POLAR_PRODUCT_MEMBER_ANNUAL || '').trim()
     }
   };
+}
+
+export function getConfiguredMentorProductIds() {
+  const map = getProductEnvMap();
+  return new Set([map.member.month, map.member.year].filter(Boolean));
+}
+
+export function isMentorPolarSubscription(subscription) {
+  if (!subscription) return false;
+  const productId = String(subscription.product_id || subscription.product?.id || '').trim();
+  const configuredIds = getConfiguredMentorProductIds();
+  if (configuredIds.size > 0) {
+    return Boolean(productId && configuredIds.has(productId));
+  }
+  const appTag = String(
+    subscription.metadata?.app ||
+    subscription.product?.metadata?.app ||
+    ''
+  ).trim().toLowerCase();
+  return appTag === 'glnz-mentor';
 }
 
 export function getPolarServerMode() {
@@ -76,30 +96,26 @@ export function getPublicPlansConfig() {
 
 function normalizeTierValue(rawTier) {
   const val = String(rawTier || '').trim().toLowerCase();
-  if (val === 'member' || val === 'paid' || val === 'pro' || val === 'tier1' || val === 'tier_1' || val === '1') {
+  if (val === 'member' || val === 'mentor_member' || val === 'paid' || val === 'pro') {
     return 'member';
   }
   return null;
 }
 
 export function resolveTierFromPolarSubscription(subscription) {
-  if (!subscription) return null;
+  if (!isMentorPolarSubscription(subscription)) return null;
+
+  const productId = String(subscription.product_id || subscription.product?.id || '').trim();
+  const configuredIds = getConfiguredMentorProductIds();
+  if (productId && configuredIds.has(productId)) {
+    return 'member';
+  }
 
   const productMetaTier = normalizeTierValue(subscription.product?.metadata?.tier);
   if (productMetaTier) return productMetaTier;
 
   const subMetaTier = normalizeTierValue(subscription.metadata?.tier);
   if (subMetaTier) return subMetaTier;
-
-  const productId = (subscription.product_id || subscription.product?.id || '').trim();
-  if (productId) {
-    const map = getProductEnvMap();
-    for (const [tierKey, intervals] of Object.entries(map)) {
-      if (intervals.month === productId || intervals.year === productId) {
-        return tierKey;
-      }
-    }
-  }
 
   return null;
 }
@@ -136,6 +152,7 @@ export async function createPolarCheckoutSession({
     products: [productId],
     external_customer_id: String(userId),
     metadata: {
+      app: 'glnz-mentor',
       clerkUserId: String(userId),
       tier: normalizedTier,
       interval: String(interval === 'year' ? 'year' : 'month')
@@ -182,9 +199,10 @@ export async function fetchActivePolarSubscriptionForUser({ userId, polarCustome
     try {
       const res = await polar.subscriptions.list({
         external_customer_id: String(userId),
-        limit: 10
+        limit: 50
       });
-      items = Array.isArray(res?.items) ? res.items : [];
+      const rawItems = Array.isArray(res?.items) ? res.items : [];
+      items = rawItems.filter(isMentorPolarSubscription);
     } catch (err) {
       console.warn('[POLAR SYNC] Lookup by external_customer_id failed:', err.message);
     }
@@ -194,9 +212,10 @@ export async function fetchActivePolarSubscriptionForUser({ userId, polarCustome
     try {
       const res = await polar.subscriptions.list({
         customer_id: String(polarCustomerId),
-        limit: 10
+        limit: 50
       });
-      items = Array.isArray(res?.items) ? res.items : [];
+      const rawItems = Array.isArray(res?.items) ? res.items : [];
+      items = rawItems.filter(isMentorPolarSubscription);
     } catch (err) {
       console.warn('[POLAR SYNC] Lookup by customer_id failed:', err.message);
     }

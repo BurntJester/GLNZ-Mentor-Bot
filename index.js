@@ -501,11 +501,12 @@ const ROLE_ALIASES = {
   tier0: 'free',
   tier_0: 'free',
   member: 'member',
+  mentor_member: 'member',
   paid: 'member',
   pro: 'member',
-  tier1: 'member',
-  tier_1: 'member',
   alpha: 'alpha',
+  alpha_tester: 'alpha',
+  closed_alpha: 'alpha',
   early_supporter: 'alpha',
   admin: 'admin',
   administrator: 'admin'
@@ -518,6 +519,30 @@ function normalizeRoleKey(raw) {
     .trim()
     .replace(/[\s-]+/g, '_');
   return ROLE_ALIASES[cleaned] || cleaned;
+}
+
+const SHARED_STORMFORGE_ROLES = new Set(['admin', 'alpha']);
+
+function resolveSharedStormforgeRole(rawRole) {
+  const normalized = normalizeRoleKey(rawRole);
+  return SHARED_STORMFORGE_ROLES.has(normalized) ? normalized : null;
+}
+
+function resolveMentorRoleFromMetadata(privateMeta, publicMeta) {
+  const sharedPrivate = resolveSharedStormforgeRole(privateMeta?.role);
+  const sharedPublic = resolveSharedStormforgeRole(publicMeta?.role);
+  const mentorPrivateRaw = privateMeta?.mentorRole ? normalizeRoleKey(privateMeta.mentorRole) : null;
+  const mentorPublicRaw = publicMeta?.mentorRole ? normalizeRoleKey(publicMeta.mentorRole) : null;
+  const mentorPrivate = isKnownRole(mentorPrivateRaw) ? mentorPrivateRaw : null;
+  const mentorPublic = isKnownRole(mentorPublicRaw) ? mentorPublicRaw : null;
+
+  if (sharedPrivate === 'admin' || sharedPublic === 'admin' || mentorPrivate === 'admin' || mentorPublic === 'admin') {
+    return 'admin';
+  }
+  if (sharedPrivate === 'alpha' || sharedPublic === 'alpha' || mentorPrivate === 'alpha' || mentorPublic === 'alpha') {
+    return 'alpha';
+  }
+  return mentorPrivate || mentorPublic || null;
 }
 
 function getDefaultUserRole() {
@@ -555,14 +580,22 @@ async function resolveUserContext(userId, jwtPayload, fallbackEmail = null) {
   let resolvedEmail = fallbackEmail || jwtPayload?.email || jwtPayload?.primary_email_address || null;
   const fallbackDefaultRole = getDefaultUserRole();
 
-  const claimRole =
+  const claimSharedRole = resolveSharedStormforgeRole(
     jwtPayload?.public_metadata?.role ||
     jwtPayload?.metadata?.role ||
     jwtPayload?.role ||
-    jwtPayload?.org_role;
-  if (claimRole) {
-    const normalizedClaim = normalizeRoleKey(claimRole);
-    if (isKnownRole(normalizedClaim)) resolvedClaimRole = normalizedClaim;
+    jwtPayload?.org_role
+  );
+  const claimMentorRaw = jwtPayload?.public_metadata?.mentorRole || jwtPayload?.metadata?.mentorRole || null;
+  const claimMentorNormalized = claimMentorRaw ? normalizeRoleKey(claimMentorRaw) : null;
+  const claimMentorRole = isKnownRole(claimMentorNormalized) ? claimMentorNormalized : null;
+
+  if (claimSharedRole === 'admin' || claimMentorRole === 'admin') {
+    resolvedClaimRole = 'admin';
+  } else if (claimSharedRole === 'alpha' || claimMentorRole === 'alpha') {
+    resolvedClaimRole = 'alpha';
+  } else if (claimMentorRole) {
+    resolvedClaimRole = claimMentorRole;
   }
 
   if (clerkClient) {
@@ -574,9 +607,7 @@ async function resolveUserContext(userId, jwtPayload, fallbackEmail = null) {
     }
     try {
       const user = await clerkClient.users.getUser(userId);
-      const explicitMetaRole = user?.privateMetadata?.role || user?.publicMetadata?.role || null;
-      const normalizedMetaRaw = explicitMetaRole ? normalizeRoleKey(explicitMetaRole) : null;
-      const normalizedMetaRole = isKnownRole(normalizedMetaRaw) ? normalizedMetaRaw : null;
+      const normalizedMetaRole = resolveMentorRoleFromMetadata(user?.privateMetadata, user?.publicMetadata);
       const primaryEmailObj = user?.emailAddresses?.find(e => e.id === user.primaryEmailAddressId) || user?.emailAddresses?.[0];
       const primaryEmail = primaryEmailObj?.emailAddress?.toLowerCase() || null;
       userMetadataCache.set(userId, {
@@ -650,7 +681,11 @@ async function syncUserRoleFromPolarSubscription(subscription, fallbackUserId = 
     return null;
   }
 
-  const resolvedTier = resolveTierFromPolarSubscription(subscription) || 'member';
+  const resolvedTier = resolveTierFromPolarSubscription(subscription);
+  if (!resolvedTier) {
+    console.log(`[POLAR SYNC] Ignoring non-Mentor Polar subscription ${polarSubscriptionId || '(no id)'} (product=${polarProductId || 'unknown'})`);
+    return null;
+  }
   const status = String(subscription.status || 'none').toLowerCase();
   const hasActiveAccess = status === 'active' || status === 'trialing';
   const storedTier = hasActiveAccess ? resolvedTier : 'free';
@@ -674,20 +709,19 @@ async function syncUserRoleFromPolarSubscription(subscription, fallbackUserId = 
     try {
       const clerkUser = await clerkClient.users.getUser(userId);
       const existingPublicMeta = clerkUser?.publicMetadata || {};
-      const existingRole = normalizeRoleKey(existingPublicMeta.role);
-      const nextRole = (existingRole === 'admin' || existingRole === 'alpha')
-        ? existingRole
-        : (hasActiveAccess ? resolvedTier : getDefaultUserRole());
+      const nextMentorRole = hasActiveAccess ? resolvedTier : getDefaultUserRole();
 
       await clerkClient.users.updateUserMetadata(userId, {
         publicMetadata: {
           ...existingPublicMeta,
-          role: nextRole,
-          polarCustomerId,
-          polarSubscriptionId,
-          subscriptionStatus: status,
-          currentPeriodEnd,
-          cancelAtPeriodEnd
+          mentorRole: nextMentorRole,
+          mentorSubscription: {
+            polarCustomerId,
+            polarSubscriptionId,
+            status,
+            currentPeriodEnd,
+            cancelAtPeriodEnd
+          }
         }
       });
     } catch (clerkErr) {
@@ -1008,8 +1042,13 @@ app.post('/api/webhooks/polar', async (c) => {
     ]);
 
     if (subscriptionEvents.has(event.type) && event.data) {
-      await syncUserRoleFromPolarSubscription(event.data);
-      console.log(`[POLAR WEBHOOK] Processed ${event.type} for sub ${event.data.id}`);
+      const synced = await syncUserRoleFromPolarSubscription(event.data);
+      console.log(
+        synced
+          ? `[POLAR WEBHOOK] Processed ${event.type} for Mentor sub ${event.data.id}`
+          : `[POLAR WEBHOOK] Ignored non-Mentor ${event.type} for sub ${event.data.id}`
+      );
+      return c.json({ received: true, ignored: !synced });
     }
 
     return c.json({ received: true });
@@ -1342,7 +1381,7 @@ app.get('/api/admin/moderation', requireAuth, requireAdmin, async (c) => {
         || clerkUser?.username
         || '';
 
-      const metaRole = normalizeRoleKey(clerkUser?.publicMetadata?.role || clerkUser?.privateMetadata?.role || '');
+      const metaRole = resolveMentorRoleFromMetadata(clerkUser?.privateMetadata, clerkUser?.publicMetadata);
       let normalizedRole = uid === currentAdminId ? 'admin' : (isKnownRole(metaRole) ? metaRole : defaultRole);
       if (normalizedRole !== 'admin' && normalizedRole !== 'alpha' && subRecord && (subRecord.status === 'active' || subRecord.status === 'trialing') && PAID_SUBSCRIPTION_TIERS.has(subRecord.tier)) {
         normalizedRole = subRecord.tier;
