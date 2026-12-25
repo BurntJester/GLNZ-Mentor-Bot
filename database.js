@@ -38,6 +38,20 @@ import {
   buildLiberalArtsOpeningMessage,
   computeLiberalArtsSummary
 } from './client/src/data/liberalArtsCourse.js';
+import {
+  THREE_DEGREES_COURSE_KEY,
+  THREE_DEGREES,
+  THREE_DEGREES_BY_KEY,
+  THREE_DEGREES_UNITS,
+  THREE_DEGREES_UNITS_BY_KEY,
+  THREE_DEGREES_CODES,
+  THREE_DEGREES_SECTIONS_BY_CODE,
+  getThreeDegreesUnitCurriculum,
+  getThreeDegreesLessonKey,
+  buildThreeDegreesThreadTitle,
+  buildThreeDegreesOpeningMessage,
+  computeThreeDegreesSummary
+} from './client/src/data/threeDegreesCourse.js';
 
 export {
   GLNZ_LODGES,
@@ -398,6 +412,77 @@ function syncUserMasonicRagRecordsSync(db, userId) {
           uid,
           `liberal_art_achievement:${art.key}`,
           'liberal_art_achievement',
+          title,
+          displayText,
+          searchText,
+          nowIso
+        );
+      }
+    }
+  }
+
+  // Completed Three Degrees lessons & achievements
+  const hasThreeDegreesTable = db.prepare(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user_three_degrees_progress'`
+  ).get();
+  if (hasThreeDegreesTable) {
+    const tdRows = db.prepare(
+      `SELECT degree_key, unit_key, completed_at, completion_note, updated_at
+       FROM user_three_degrees_progress
+       WHERE user_id = ? AND completed = 1`
+    ).all(uid);
+
+    const completedUnitsByDegree = new Map();
+    for (const row of tdRows) {
+      const degree = THREE_DEGREES_BY_KEY[row.degree_key];
+      const unit = THREE_DEGREES_UNITS_BY_KEY[row.unit_key];
+      if (!degree || !unit) continue;
+
+      if (!completedUnitsByDegree.has(degree.key)) completedUnitsByDegree.set(degree.key, new Set());
+      completedUnitsByDegree.get(degree.key).add(unit.key);
+
+      const isoDay = row.completed_at ? String(row.completed_at).slice(0, 10) : '';
+      const { longDate, searchTokens } = formatIsoDateForRag(isoDay);
+      const datePart = isoDay
+        ? `Completed on ${longDate ? `${longDate} (${isoDay})` : isoDay}`
+        : 'Completed';
+      const notePart = row.completion_note ? ` — ${row.completion_note}` : '';
+      const title = `The Three Degrees — ${degree.title} (${unit.unitNumber}. ${unit.title})`;
+      const displayText = `${title}: ${datePart}${notePart}.`;
+      const searchText = [
+        title,
+        degree.title,
+        degree.subtitle,
+        unit.title,
+        `Unit ${unit.unitNumber}`,
+        row.completion_note || '',
+        datePart,
+        searchTokens,
+        'The Three Degrees Craft Course Lesson Unit Achievement Completed Mastery'
+      ].filter(Boolean).join(' ');
+
+      insertStmt.run(
+        uid,
+        `three_degrees_lesson:${degree.key}:${unit.key}`,
+        'three_degrees_lesson',
+        title,
+        displayText,
+        searchText,
+        row.updated_at || nowIso
+      );
+    }
+
+    for (const [degreeKey, unitSet] of completedUnitsByDegree.entries()) {
+      if (unitSet.size === THREE_DEGREES_UNITS.length) {
+        const degree = THREE_DEGREES_BY_KEY[degreeKey];
+        if (!degree) continue;
+        const title = `Achievement Unlocked — ${degree.achievementTitle}`;
+        const displayText = degree.achievementDescription;
+        const searchText = `${title} ${degree.title} ${degree.subtitle} ${displayText} The Three Degrees Achievement Earned Complete`;
+        insertStmt.run(
+          uid,
+          `three_degrees_achievement:${degree.key}`,
+          'three_degrees_achievement',
           title,
           displayText,
           searchText,
@@ -776,6 +861,20 @@ export function getDb() {
 
     CREATE INDEX IF NOT EXISTS idx_liberal_arts_progress_user ON user_liberal_arts_progress(user_id);
 
+    CREATE TABLE IF NOT EXISTS user_three_degrees_progress (
+      user_id TEXT NOT NULL,
+      degree_key TEXT NOT NULL,
+      unit_key TEXT NOT NULL,
+      completed INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT DEFAULT NULL,
+      thread_id INTEGER DEFAULT NULL,
+      completion_note TEXT DEFAULT '',
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, degree_key, unit_key)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_three_degrees_progress_user ON user_three_degrees_progress(user_id);
+
     CREATE TABLE IF NOT EXISTS user_rag_records (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id TEXT NOT NULL,
@@ -939,16 +1038,75 @@ export function getDb() {
         saveGraduateProfileSync(db, uid, grad);
       }
     }
+
+    // Backfill graduate_profiles from any pre-existing completed Three Degrees units
+    const tdUsers = db.prepare(
+      `SELECT DISTINCT user_id FROM user_three_degrees_progress
+       WHERE user_id IS NOT NULL AND user_id != '' AND completed = 1`
+    ).all();
+    for (const row of tdUsers) {
+      const uid = String(row.user_id);
+      const completedRows = db.prepare(
+        `SELECT degree_key, unit_key, completed_at, thread_id, completion_note
+         FROM user_three_degrees_progress
+         WHERE user_id = ? AND completed = 1`
+      ).all(uid);
+      if (completedRows.length === 0) continue;
+
+      const grad = getGraduateProfileSync(db, uid);
+      let changed = false;
+      const unitsByDegree = new Map();
+
+      for (const r of completedRows) {
+        const unitCurr = getThreeDegreesUnitCurriculum(r.degree_key, r.unit_key);
+        if (!unitCurr) continue;
+        if (!unitsByDegree.has(r.degree_key)) unitsByDegree.set(r.degree_key, new Set());
+        unitsByDegree.get(r.degree_key).add(r.unit_key);
+
+        if (!grad.completed_units[unitCurr.unitCode]) {
+          grad.completed_units[unitCurr.unitCode] = {
+            code: unitCurr.unitCode,
+            course: THREE_DEGREES_COURSE_KEY,
+            degree_key: r.degree_key,
+            unit_key: r.unit_key,
+            completed_at: r.completed_at || new Date().toISOString(),
+            thread_id: r.thread_id || null,
+            note: r.completion_note || ''
+          };
+          changed = true;
+        }
+      }
+
+      for (const [degreeKey, unitSet] of unitsByDegree.entries()) {
+        if (unitSet.size === THREE_DEGREES_UNITS.length) {
+          const degreeCode = THREE_DEGREES_CODES[degreeKey];
+          if (degreeCode && !grad.completed_degrees[degreeCode]) {
+            grad.completed_degrees[degreeCode] = {
+              code: degreeCode,
+              degree_key: degreeKey,
+              completed_at: new Date().toISOString()
+            };
+            changed = true;
+          }
+        }
+      }
+
+      if (changed) {
+        saveGraduateProfileSync(db, uid, grad);
+      }
+    }
   });
 
-  // Backfill searchable RAG index for any pre-existing degree dates, Passport items, & Liberal Arts progress
+  // Backfill searchable RAG index for any pre-existing degree dates, Passport items, Liberal Arts & Three Degrees progress
   runInImmediateTransaction(dbInstance, (db) => {
     const userRows = db.prepare(
       `SELECT DISTINCT user_id FROM user_settings WHERE user_id IS NOT NULL AND user_id != ''
        UNION
        SELECT DISTINCT user_id FROM user_passport_progress WHERE user_id IS NOT NULL AND user_id != ''
        UNION
-       SELECT DISTINCT user_id FROM user_liberal_arts_progress WHERE user_id IS NOT NULL AND user_id != ''`
+       SELECT DISTINCT user_id FROM user_liberal_arts_progress WHERE user_id IS NOT NULL AND user_id != ''
+       UNION
+       SELECT DISTINCT user_id FROM user_three_degrees_progress WHERE user_id IS NOT NULL AND user_id != ''`
     ).all();
     for (const row of userRows) {
       syncUserMasonicRagRecordsSync(db, row.user_id);
@@ -3076,7 +3234,8 @@ function normalizeGraduateProfile(rawJson) {
   return {
     completed_sections: safeMap(parsed?.completed_sections),
     completed_units: safeMap(parsed?.completed_units),
-    completed_arts: safeMap(parsed?.completed_arts)
+    completed_arts: safeMap(parsed?.completed_arts),
+    completed_degrees: safeMap(parsed?.completed_degrees)
   };
 }
 
@@ -3379,4 +3538,285 @@ export async function markLiberalArtsLessonComplete(userId, artKey, stageKey, { 
     newlyUnlockedAchievement: result.newlyUnlockedAchievement,
     liberalArtsState: result.liberalArtsState
   };
+}
+
+// =========================================================================
+// THE THREE DEGREES MASTERY COURSE
+// =========================================================================
+
+function buildUserThreeDegreesStateSync(db, userId) {
+  const uid = String(userId || '');
+  const progressRows = uid
+    ? db.prepare(
+        `SELECT degree_key, unit_key, completed, completed_at, thread_id, completion_note, updated_at
+         FROM user_three_degrees_progress WHERE user_id = ?`
+      ).all(uid)
+    : [];
+
+  const progress = {};
+  for (const row of progressRows) {
+    if (!THREE_DEGREES_BY_KEY[row.degree_key] || !THREE_DEGREES_UNITS_BY_KEY[row.unit_key]) continue;
+    const key = getThreeDegreesLessonKey(row.degree_key, row.unit_key);
+    progress[key] = {
+      degree_key: row.degree_key,
+      unit_key: row.unit_key,
+      completed: Boolean(row.completed),
+      completed_at: row.completed_at || null,
+      thread_id: row.thread_id || null,
+      completion_note: row.completion_note || '',
+      updated_at: row.updated_at || null
+    };
+  }
+
+  const openThreadRows = uid
+    ? db.prepare(
+        `SELECT id, lesson_art, lesson_stage
+         FROM threads
+         WHERE user_id = ?
+           AND COALESCE(is_deleted, 0) = 0
+           AND lesson_course = ?
+         ORDER BY id DESC`
+      ).all(uid, THREE_DEGREES_COURSE_KEY)
+    : [];
+
+  const openThreadsByLessonKey = {};
+  for (const row of openThreadRows) {
+    if (!THREE_DEGREES_BY_KEY[row.lesson_art] || !THREE_DEGREES_UNITS_BY_KEY[row.lesson_stage]) continue;
+    const key = getThreeDegreesLessonKey(row.lesson_art, row.lesson_stage);
+    if (!Object.prototype.hasOwnProperty.call(openThreadsByLessonKey, key)) {
+      openThreadsByLessonKey[key] = row.id;
+    }
+  }
+
+  const achievements = uid
+    ? db.prepare(
+        `SELECT id, achievement_key, section_key, title, description, earned_at
+         FROM user_achievements
+         WHERE user_id = ? AND achievement_key LIKE 'three_degrees_%'
+         ORDER BY earned_at ASC, id ASC`
+      ).all(uid)
+    : [];
+
+  const graduateProfile = getGraduateProfileSync(db, uid);
+  const { degrees, summary } = computeThreeDegreesSummary(progress, graduateProfile);
+
+  return {
+    degrees,
+    progress,
+    openThreadsByLessonKey,
+    summary,
+    achievements,
+    graduateProfile
+  };
+}
+
+export async function getUserThreeDegreesState(userId) {
+  const db = getDb();
+  return buildUserThreeDegreesStateSync(db, userId);
+}
+
+export async function openOrCreateThreeDegreesLessonThread(userId, degreeKey, unitKey) {
+  if (!userId) throw new Error('userId is required to open a Three Degrees lesson.');
+  const uid = String(userId);
+  const cleanDegree = String(degreeKey || '').trim().toLowerCase();
+  const cleanUnit = String(unitKey || '').trim().toLowerCase();
+  const degree = THREE_DEGREES_BY_KEY[cleanDegree];
+  const unit = THREE_DEGREES_UNITS_BY_KEY[cleanUnit];
+  if (!degree) throw new Error('Unknown Three Degrees degree.');
+  if (!unit) throw new Error('Unknown Three Degrees unit.');
+
+  const db = getDb();
+  return runInImmediateTransaction(db, () => {
+    const settingsRow = db.prepare(
+      `SELECT masonic_stage FROM user_settings WHERE user_id = ?`
+    ).get(uid);
+    const userStage = normalizeMasonicStage(settingsRow?.masonic_stage);
+    if (getMasonicStageRank(userStage) < degree.minStageRank) {
+      const err = new Error(
+        `Your Masonic Stage must be set to at least ${degree.minStageLabel} in My Profile to unlock the ${degree.title} (${degree.subtitle}) course.`
+      );
+      err.code = 'STAGE_REQUIRED';
+      err.status = 403;
+      err.requiredStage = degree.minStage;
+      throw err;
+    }
+
+    const existing = db.prepare(
+      `SELECT * FROM threads
+       WHERE user_id = ?
+         AND COALESCE(is_deleted, 0) = 0
+         AND lesson_course = ?
+         AND lesson_art = ?
+         AND lesson_stage = ?
+       ORDER BY id DESC
+       LIMIT 1`
+    ).get(uid, THREE_DEGREES_COURSE_KEY, degree.key, unit.key);
+
+    if (existing) {
+      return { created: false, thread: existing };
+    }
+
+    const title = buildThreeDegreesThreadTitle(degree, unit);
+    const ins = db.prepare(
+      `INSERT INTO threads (user_id, title, lesson_course, lesson_art, lesson_stage)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(uid, title, THREE_DEGREES_COURSE_KEY, degree.key, unit.key);
+
+    const threadId = Number(ins.lastInsertRowid);
+    const opening = buildThreeDegreesOpeningMessage(degree, unit);
+    db.prepare(
+      `INSERT INTO messages (thread_id, user_id, role, content)
+       VALUES (?, ?, 'model', ?)`
+    ).run(threadId, uid, JSON.stringify([{ text: JSON.stringify(opening) }]));
+
+    const thread = db.prepare(`SELECT * FROM threads WHERE id = ?`).get(threadId);
+    return { created: true, thread };
+  });
+}
+
+export async function recordThreeDegreesTurnProgress(
+  userId,
+  degreeKey,
+  unitKey,
+  {
+    newlyCompletedSectionCodes = [],
+    unitComplete = false,
+    threadId = null,
+    completionNote = ''
+  } = {}
+) {
+  if (!userId) throw new Error('userId is required to record Three Degrees progress.');
+  const uid = String(userId);
+  const cleanDegree = String(degreeKey || '').trim().toLowerCase();
+  const cleanUnit = String(unitKey || '').trim().toLowerCase();
+  const degree = THREE_DEGREES_BY_KEY[cleanDegree];
+  const unit = THREE_DEGREES_UNITS_BY_KEY[cleanUnit];
+  if (!degree) throw new Error('Unknown Three Degrees degree.');
+  if (!unit) throw new Error('Unknown Three Degrees unit.');
+
+  const unitCurr = getThreeDegreesUnitCurriculum(degree.key, unit.key);
+  const validSectionCodes = new Set((unitCurr?.sections || []).map(s => s.code));
+  const cleanNote = String(completionNote || '').trim().slice(0, 500);
+  const nowIso = new Date().toISOString();
+  const db = getDb();
+
+  return runInImmediateTransaction(db, () => {
+    const grad = getGraduateProfileSync(db, uid);
+    let gradChanged = false;
+    const newlyRecordedSectionCodes = [];
+
+    // Record newly mastered section IDs belonging strictly to THIS unit
+    if (Array.isArray(newlyCompletedSectionCodes)) {
+      for (const rawCode of newlyCompletedSectionCodes) {
+        const code = String(rawCode || '').trim().toUpperCase();
+        if (!validSectionCodes.has(code)) continue;
+        if (grad.completed_sections[code]) continue;
+        const secDef = THREE_DEGREES_SECTIONS_BY_CODE[code];
+        grad.completed_sections[code] = {
+          code,
+          course: THREE_DEGREES_COURSE_KEY,
+          unit_code: unitCurr.unitCode,
+          degree_key: degree.key,
+          unit_key: unit.key,
+          completed_at: nowIso,
+          thread_id: threadId ? Number(threadId) : null,
+          summary: secDef ? secDef.text.slice(0, 140) : ''
+        };
+        newlyRecordedSectionCodes.push(code);
+        gradChanged = true;
+      }
+    }
+
+    const existingUnit = db.prepare(
+      `SELECT completed FROM user_three_degrees_progress
+       WHERE user_id = ? AND degree_key = ? AND unit_key = ?`
+    ).get(uid, degree.key, unit.key);
+    const wasAlreadyComplete = Boolean(existingUnit && existingUnit.completed);
+
+    let unitCompletedThisTurn = false;
+    let newlyUnlockedAchievement = null;
+
+    if (unitComplete && !wasAlreadyComplete) {
+      db.prepare(
+        `INSERT INTO user_three_degrees_progress (
+           user_id, degree_key, unit_key, completed, completed_at, thread_id, completion_note, updated_at
+         )
+         VALUES (?, ?, ?, 1, ?, ?, ?, ?)
+         ON CONFLICT(user_id, degree_key, unit_key) DO UPDATE SET
+           completed = 1,
+           completed_at = COALESCE(user_three_degrees_progress.completed_at, excluded.completed_at),
+           thread_id = COALESCE(excluded.thread_id, user_three_degrees_progress.thread_id),
+           completion_note = CASE WHEN excluded.completion_note != '' THEN excluded.completion_note ELSE user_three_degrees_progress.completion_note END,
+           updated_at = excluded.updated_at`
+      ).run(uid, degree.key, unit.key, nowIso, threadId ? Number(threadId) : null, cleanNote, nowIso);
+
+      if (unitCurr && !grad.completed_units[unitCurr.unitCode]) {
+        grad.completed_units[unitCurr.unitCode] = {
+          code: unitCurr.unitCode,
+          course: THREE_DEGREES_COURSE_KEY,
+          degree_key: degree.key,
+          unit_key: unit.key,
+          completed_at: nowIso,
+          thread_id: threadId ? Number(threadId) : null,
+          note: cleanNote
+        };
+        gradChanged = true;
+      }
+
+      const countRow = db.prepare(
+        `SELECT COUNT(*) AS cnt FROM user_three_degrees_progress
+         WHERE user_id = ? AND degree_key = ? AND completed = 1`
+      ).get(uid, degree.key);
+      const completedCount = Number(countRow?.cnt || 0);
+
+      if (completedCount === THREE_DEGREES_UNITS.length) {
+        if (!grad.completed_degrees[degree.code]) {
+          grad.completed_degrees[degree.code] = {
+            code: degree.code,
+            degree_key: degree.key,
+            completed_at: nowIso
+          };
+          gradChanged = true;
+        }
+
+        const existingAch = db.prepare(
+          `SELECT id FROM user_achievements WHERE user_id = ? AND achievement_key = ?`
+        ).get(uid, degree.achievementKey);
+        if (!existingAch) {
+          const ins = db.prepare(
+            `INSERT INTO user_achievements (user_id, achievement_key, section_key, title, description, earned_at)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          ).run(uid, degree.achievementKey, degree.key, degree.achievementTitle, degree.achievementDescription, nowIso);
+          newlyUnlockedAchievement = {
+            id: Number(ins.lastInsertRowid),
+            achievement_key: degree.achievementKey,
+            section_key: degree.key,
+            title: degree.achievementTitle,
+            description: degree.achievementDescription,
+            earned_at: nowIso
+          };
+        }
+      }
+
+      unitCompletedThisTurn = true;
+    }
+
+    if (gradChanged) {
+      saveGraduateProfileSync(db, uid, grad);
+    }
+
+    if (unitCompletedThisTurn) {
+      syncUserMasonicRagRecordsSync(db, uid);
+    }
+
+    const threeDegreesState = buildUserThreeDegreesStateSync(db, uid);
+    return {
+      newlyRecordedSectionCodes,
+      unitCompletedThisTurn,
+      alreadyCompleted: wasAlreadyComplete && unitComplete,
+      newlyUnlockedAchievement,
+      graduateProfile: threeDegreesState.graduateProfile,
+      threeDegreesState
+    };
+  });
 }

@@ -12,6 +12,22 @@ import {
     getLiberalArtsLessonKey,
     computeLiberalArtsSummary
 } from '../data/liberalArtsCourse';
+import {
+    THREE_DEGREES,
+    THREE_DEGREES_TOTAL_UNITS,
+    getThreeDegreesLessonKey,
+    computeThreeDegreesSummary
+} from '../data/threeDegreesCourse';
+
+const STAGE_RANK_MAP = {
+    public: 0,
+    ea: 1,
+    fc: 2,
+    mm: 3,
+    mark: 4,
+    excellent: 5,
+    royal_arch: 6
+};
 
 function getTodayIsoNz() {
     try {
@@ -46,11 +62,12 @@ function formatDisplayDate(isoDate) {
 export default function AchievementsPanel({
     profile = {},
     onSummaryChange = null,
-    onOpenLessonThread = null
+    onOpenLessonThread = null,
+    onOpenProfile = null
 }) {
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState('');
-    const [activeTrack, setActiveTrack] = useState('passport'); // 'passport' | 'liberal_arts'
+    const [activeTrack, setActiveTrack] = useState('passport'); // 'passport' | 'three_degrees' | 'liberal_arts'
 
     // Masonic Passport state
     const [progressMap, setProgressMap] = useState({});
@@ -70,6 +87,17 @@ export default function AchievementsPanel({
     const [laExpandedPlans, setLaExpandedPlans] = useState({});
     const [openingLessonKey, setOpeningLessonKey] = useState(null);
 
+    // The Three Degrees course state
+    const [tdProgressMap, setTdProgressMap] = useState({});
+    const [tdGraduateProfile, setTdGraduateProfile] = useState(null);
+    const [tdOpenThreads, setTdOpenThreads] = useState({});
+    const [tdAchievements, setTdAchievements] = useState([]);
+    const [tdFilter, setTdFilter] = useState('all'); // 'all' | 'ea' | 'fc' | 'mm'
+    const [tdCollapsedDegrees, setTdCollapsedDegrees] = useState({});
+    const [tdExpandedPlans, setTdExpandedPlans] = useState({});
+
+    const userStageRank = STAGE_RANK_MAP[String(profile?.masonic_stage || 'public').toLowerCase()] ?? 0;
+
     const { sections: sectionSummaries, summary: passportSummary } = useMemo(
         () => computePassportSectionsSummary(progressMap),
         [progressMap]
@@ -80,10 +108,21 @@ export default function AchievementsPanel({
         [laProgressMap, laGraduateProfile]
     );
 
+    const { degrees: threeDegreesCards, summary: threeDegreesSummary } = useMemo(
+        () => computeThreeDegreesSummary(tdProgressMap, tdGraduateProfile),
+        [tdProgressMap, tdGraduateProfile]
+    );
+
     const overallSummary = useMemo(() => ({
-        earnedAchievements: passportSummary.completedSections + liberalArtsSummary.completedArts,
-        totalAchievements: passportSummary.totalSections + liberalArtsSummary.totalArts
-    }), [passportSummary, liberalArtsSummary]);
+        earnedAchievements:
+            passportSummary.completedSections +
+            liberalArtsSummary.completedArts +
+            threeDegreesSummary.completedDegrees,
+        totalAchievements:
+            passportSummary.totalSections +
+            liberalArtsSummary.totalArts +
+            threeDegreesSummary.totalDegrees
+    }), [passportSummary, liberalArtsSummary, threeDegreesSummary]);
 
     const summaryByKey = useMemo(
         () => Object.fromEntries(sectionSummaries.map(s => [s.key, s])),
@@ -100,16 +139,29 @@ export default function AchievementsPanel({
         [laAchievements]
     );
 
-    const emitSummaries = (nextPassportSummary, nextLaSummary) => {
+    const tdAchievementByDegreeKey = useMemo(
+        () => Object.fromEntries(tdAchievements.map(a => [a.section_key, a])),
+        [tdAchievements]
+    );
+
+    const emitSummaries = (nextPassportSummary, nextLaSummary, nextTdSummary) => {
         if (!onSummaryChange) return;
         const pSum = nextPassportSummary || passportSummary;
         const lSum = nextLaSummary || liberalArtsSummary;
+        const tSum = nextTdSummary || threeDegreesSummary;
         onSummaryChange({
             passportSummary: pSum,
             liberalArtsSummary: lSum,
+            threeDegreesSummary: tSum,
             overallSummary: {
-                earnedAchievements: (pSum?.completedSections || 0) + (lSum?.completedArts || 0),
-                totalAchievements: (pSum?.totalSections || 4) + (lSum?.totalArts || 7)
+                earnedAchievements:
+                    (pSum?.completedSections || 0) +
+                    (lSum?.completedArts || 0) +
+                    (tSum?.completedDegrees || 0),
+                totalAchievements:
+                    (pSum?.totalSections || 4) +
+                    (lSum?.totalArts || 7) +
+                    (tSum?.totalDegrees || 3)
             }
         });
     };
@@ -130,15 +182,28 @@ export default function AchievementsPanel({
                     setLaGraduateProfile(la.graduateProfile || null);
                     setLaOpenThreads(la.openThreadsByLessonKey || {});
                     setLaAchievements(Array.isArray(la.achievements) ? la.achievements : []);
+                    const td = res.threeDegrees || {};
+                    setTdProgressMap(td.progress || {});
+                    setTdGraduateProfile(td.graduateProfile || null);
+                    setTdOpenThreads(td.openThreadsByLessonKey || {});
+                    setTdAchievements(Array.isArray(td.achievements) ? td.achievements : []);
                     if (onSummaryChange) {
                         const pSum = res.summary || passportSummary;
                         const lSum = la.summary || liberalArtsSummary;
+                        const tSum = td.summary || threeDegreesSummary;
                         onSummaryChange({
                             passportSummary: pSum,
                             liberalArtsSummary: lSum,
+                            threeDegreesSummary: tSum,
                             overallSummary: res.overallSummary || {
-                                earnedAchievements: (pSum?.completedSections || 0) + (lSum?.completedArts || 0),
-                                totalAchievements: (pSum?.totalSections || 4) + (lSum?.totalArts || 7)
+                                earnedAchievements:
+                                    (pSum?.completedSections || 0) +
+                                    (lSum?.completedArts || 0) +
+                                    (tSum?.completedDegrees || 0),
+                                totalAchievements:
+                                    (pSum?.totalSections || 4) +
+                                    (lSum?.totalArts || 7) +
+                                    (tSum?.totalDegrees || 3)
                             }
                         });
                     }
@@ -234,6 +299,26 @@ export default function AchievementsPanel({
         }
     };
 
+    const handleOpenThreeDegreesLesson = async (degreeKey, unitKey) => {
+        const lessonKey = getThreeDegreesLessonKey(degreeKey, unitKey);
+        if (openingLessonKey) return;
+        setOpeningLessonKey(`td:${lessonKey}`);
+        setErrorMsg('');
+        try {
+            const res = await api.openThreeDegreesLesson({ degreeKey, unitKey });
+            if (res?.success && res.thread) {
+                setTdOpenThreads(prev => ({ ...prev, [lessonKey]: res.thread.id }));
+                if (onOpenLessonThread) {
+                    onOpenLessonThread(res.thread);
+                }
+            }
+        } catch (err) {
+            setErrorMsg(err.message || 'Failed to open Three Degrees lesson.');
+        } finally {
+            setOpeningLessonKey(null);
+        }
+    };
+
     const handleToggleSectionFilter = (sectionKey) => {
         setActiveSectionFilter(prev => (prev === sectionKey ? 'all' : sectionKey));
         setCollapsedSections(prev => ({ ...prev, [sectionKey]: false }));
@@ -254,9 +339,24 @@ export default function AchievementsPanel({
         setLaCollapsedArts(prev => ({ ...prev, [artKey]: !prev[artKey] }));
     };
 
+    const handleToggleTdFilter = (value) => {
+        setTdFilter(prev => (prev === value ? 'all' : value));
+        if (THREE_DEGREES.some(d => d.key === value)) {
+            setTdCollapsedDegrees(prev => ({ ...prev, [value]: false }));
+        }
+    };
+
+    const handleToggleTdCollapse = (degreeKey) => {
+        setTdCollapsedDegrees(prev => ({ ...prev, [degreeKey]: !prev[degreeKey] }));
+    };
+
     const visibleSections = activeSectionFilter === 'all'
         ? PASSPORT_SECTIONS
         : PASSPORT_SECTIONS.filter(sec => sec.key === activeSectionFilter);
+
+    const visibleThreeDegrees = tdFilter === 'all'
+        ? threeDegreesCards
+        : threeDegreesCards.filter(degree => degree.key === tdFilter);
 
     const visibleLiberalArts = laFilter === 'all'
         ? liberalArtsCards
@@ -286,7 +386,7 @@ export default function AchievementsPanel({
                         </span>
                     </div>
                     <p className="text-xs text-neutral-400">
-                        Track your GLNZ Masonic Passport and complete interactive mastery-tutoring lessons on the Seven Liberal Arts.
+                        Track your GLNZ Masonic Passport and complete interactive mastery-tutoring courses on The Three Degrees and Seven Liberal Arts.
                     </p>
                 </div>
 
@@ -312,6 +412,29 @@ export default function AchievementsPanel({
                                 <span>Sections Complete</span>
                                 <span className="font-mono text-neutral-200 font-semibold">
                                     {passportSummary.completedSections} / {passportSummary.totalSections}
+                                </span>
+                            </div>
+                        </>
+                    ) : activeTrack === 'three_degrees' ? (
+                        <>
+                            <div className="flex items-center justify-between gap-4 text-xs">
+                                <span className="font-bold text-white">
+                                    {threeDegreesSummary.completedUnits} / {threeDegreesSummary.totalUnits || THREE_DEGREES_TOTAL_UNITS} Lessons Complete
+                                </span>
+                                <span className="font-mono font-bold text-amber-300">
+                                    {threeDegreesSummary.percent}%
+                                </span>
+                            </div>
+                            <div className="w-full h-2 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+                                <div
+                                    className="h-full bg-gradient-to-r from-oxblood-600 to-amber-400 transition-all duration-300"
+                                    style={{ width: `${threeDegreesSummary.percent}%` }}
+                                />
+                            </div>
+                            <div className="text-[11px] text-neutral-400 flex items-center justify-between gap-2">
+                                <span>Degrees Mastered</span>
+                                <span className="font-mono text-neutral-200 font-semibold">
+                                    {threeDegreesSummary.completedDegrees} / {threeDegreesSummary.totalDegrees}
                                 </span>
                             </div>
                         </>
@@ -356,6 +479,20 @@ export default function AchievementsPanel({
                     <span>Masonic Passport</span>
                     <span className={`text-[10px] font-mono ${activeTrack === 'passport' ? 'text-oxblood-700' : 'text-amber-300'}`}>
                         {passportSummary.completedItems}/{passportSummary.totalItems || PASSPORT_TOTAL_ITEMS}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setActiveTrack('three_degrees')}
+                    className={`px-4 py-2 rounded-lg text-xs inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                        activeTrack === 'three_degrees'
+                            ? 'bg-white text-oxblood-900 font-bold shadow-sm'
+                            : 'text-neutral-300 hover:text-white hover:bg-neutral-900 font-semibold'
+                    }`}
+                >
+                    <span>The Three Degrees</span>
+                    <span className={`text-[10px] font-mono ${activeTrack === 'three_degrees' ? 'text-oxblood-700' : 'text-amber-300'}`}>
+                        {threeDegreesSummary.completedUnits}/{threeDegreesSummary.totalUnits || THREE_DEGREES_TOTAL_UNITS}
                     </span>
                 </button>
                 <button
@@ -697,6 +834,392 @@ export default function AchievementsPanel({
                                                 </div>
                                             )}
                                         </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </>
+            ) : activeTrack === 'three_degrees' ? (
+                <>
+                    {/* The Three Degrees Course Overview */}
+                    <div className="bg-neutral-950/80 border border-neutral-800 border-l-2 border-l-oxblood-600 rounded-xl px-4 py-3 space-y-1">
+                        <div className="text-xs font-bold text-white">The Three Degrees — Craft Mastery Course</div>
+                        <p className="text-xs text-neutral-400 leading-relaxed">
+                            Each Craft Degree comprises five dialogue-based tutoring units: <span className="text-neutral-200 font-semibold">1. Context and Ceremony</span>, <span className="text-neutral-200 font-semibold">2. Tools and Regalia</span>, <span className="text-neutral-200 font-semibold">3. Tracing Board and Allegory</span>, <span className="text-neutral-200 font-semibold">4. Charges and Ethics</span>, and <span className="text-neutral-200 font-semibold">5. Lodge Life and Duties</span>. Degrees unlock cumulatively based on your declared Masonic Stage in My Profile, and lessons stay strictly free of esoteric secrets or modes of recognition.
+                        </p>
+                    </div>
+
+                    {/* 3 Degree Summary Cards */}
+                    <div className="space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            {threeDegreesCards.map(degree => {
+                                const isSelected = tdFilter === degree.key;
+                                const isLocked = userStageRank < degree.minStageRank;
+                                const earnedRecord = tdAchievementByDegreeKey[degree.key];
+                                const statusText = isLocked
+                                    ? `🔒 Requires ${degree.stageBadge}`
+                                    : degree.isComplete
+                                    ? '★ Achievement Unlocked'
+                                    : degree.completedCount > 0
+                                    ? 'In Progress'
+                                    : 'Not Started';
+
+                                return (
+                                    <button
+                                        key={degree.key}
+                                        type="button"
+                                        onClick={() => handleToggleTdFilter(degree.key)}
+                                        className={`text-left rounded-2xl p-4 border transition-all cursor-pointer space-y-2.5 ${
+                                            isLocked
+                                                ? isSelected
+                                                    ? 'bg-neutral-900 border-amber-400/60 shadow-md'
+                                                    : 'bg-neutral-950/70 border-neutral-800 hover:border-neutral-700 opacity-85'
+                                                : degree.isComplete
+                                                ? isSelected
+                                                    ? 'bg-amber-950/35 border-amber-300 shadow-md'
+                                                    : 'bg-amber-950/20 border-amber-400/55 hover:border-amber-300'
+                                                : isSelected
+                                                ? 'bg-oxblood-900/45 border-oxblood-500 shadow-md'
+                                                : 'bg-neutral-950 border-neutral-800 hover:border-neutral-600'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div>
+                                                <div className="text-[9px] font-bold uppercase tracking-wider text-neutral-500">
+                                                    {degree.subtitle}
+                                                </div>
+                                                <div className="text-sm font-bold text-white leading-snug mt-0.5">
+                                                    {degree.title}
+                                                </div>
+                                            </div>
+                                            <span className={`text-[10px] font-mono font-bold shrink-0 px-2 py-0.5 rounded-full border ${
+                                                isLocked
+                                                    ? 'bg-neutral-900 border-amber-400/40 text-amber-300'
+                                                    : degree.isComplete
+                                                    ? 'bg-amber-950/80 border-amber-400/60 text-amber-200'
+                                                    : 'bg-neutral-900 border-neutral-700 text-neutral-300'
+                                            }`}>
+                                                {isLocked ? degree.stageBadge : `${degree.completedCount}/${degree.totalCount}`}
+                                            </span>
+                                        </div>
+
+                                        <div className="w-full h-1.5 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+                                            <div
+                                                className={`h-full transition-all duration-300 ${degree.isComplete ? 'bg-amber-400' : 'bg-oxblood-600'}`}
+                                                style={{ width: `${isLocked ? 0 : degree.percent}%` }}
+                                            />
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                                            <span className={
+                                                isLocked
+                                                    ? 'text-amber-300/90'
+                                                    : degree.isComplete
+                                                    ? 'text-amber-300'
+                                                    : degree.completedCount > 0
+                                                    ? 'text-neutral-300'
+                                                    : 'text-neutral-500'
+                                            }>
+                                                {statusText}
+                                            </span>
+                                            {!isLocked && earnedRecord?.earned_at && (
+                                                <span className="text-amber-200/70 font-mono normal-case">
+                                                    {new Date(earnedRecord.earned_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short' })}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <p className="text-[11px] text-neutral-500">
+                            Complete all 5 units in a Craft Degree to unlock its Achievement.
+                        </p>
+                    </div>
+
+                    {/* Filter Pills */}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setTdFilter('all')}
+                            className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
+                                tdFilter === 'all'
+                                    ? 'bg-white text-oxblood-900 border-white font-bold'
+                                    : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white font-semibold'
+                            }`}
+                        >
+                            All Degrees
+                        </button>
+                        {threeDegreesCards.map(degree => (
+                            <button
+                                key={degree.key}
+                                type="button"
+                                onClick={() => setTdFilter(degree.key)}
+                                className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
+                                    tdFilter === degree.key
+                                        ? 'bg-white text-oxblood-900 border-white font-bold'
+                                        : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white font-semibold'
+                                }`}
+                            >
+                                {degree.title}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Collapsible Degree Unit Cards */}
+                    <div className="space-y-4 pb-6">
+                        {visibleThreeDegrees.map(degree => {
+                            const isLocked = userStageRank < degree.minStageRank;
+                            const isCollapsed = Boolean(tdCollapsedDegrees[degree.key]);
+                            const earnedRecord = tdAchievementByDegreeKey[degree.key];
+
+                            return (
+                                <div
+                                    key={degree.key}
+                                    className={`rounded-2xl border overflow-hidden transition-colors ${
+                                        !isLocked && degree.isComplete
+                                            ? 'bg-neutral-950 border-amber-500/45'
+                                            : 'bg-neutral-950 border-neutral-800'
+                                    }`}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => handleToggleTdCollapse(degree.key)}
+                                        className={`w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                                            !isLocked && degree.isComplete
+                                                ? 'bg-amber-950/20 hover:bg-amber-950/30 border-b border-amber-500/25'
+                                                : 'bg-neutral-900/75 hover:bg-neutral-900 border-b border-neutral-800'
+                                        }`}
+                                    >
+                                        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                                            <svg
+                                                className={`w-4 h-4 text-neutral-400 transition-transform shrink-0 ${isCollapsed ? '-rotate-90' : ''}`}
+                                                fill="none"
+                                                stroke="currentColor"
+                                                viewBox="0 0 24 24"
+                                            >
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                            </svg>
+                                            <div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h4 className="text-sm sm:text-base font-bold text-white">
+                                                        {degree.title}
+                                                    </h4>
+                                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono bg-neutral-950 border border-neutral-800 text-neutral-400">
+                                                        {degree.code}
+                                                    </span>
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-950 border border-neutral-700 text-neutral-300">
+                                                        {degree.subtitle}
+                                                    </span>
+                                                    {isLocked && (
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-950/60 border border-amber-400/40 text-amber-200">
+                                                            🔒 {degree.stageBadge}
+                                                        </span>
+                                                    )}
+                                                    {!isLocked && degree.isComplete && (
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-950/80 border border-amber-400/60 text-amber-200">
+                                                            ★ Achievement Unlocked
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-[11px] text-neutral-400 mt-0.5">
+                                                    {degree.shortSummary}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-2.5 shrink-0">
+                                            {!isLocked && (
+                                                <div className="hidden sm:block w-24 h-1.5 bg-neutral-950 rounded-full overflow-hidden border border-neutral-800">
+                                                    <div
+                                                        className={`h-full transition-all duration-300 ${degree.isComplete ? 'bg-amber-400' : 'bg-oxblood-600'}`}
+                                                        style={{ width: `${degree.percent}%` }}
+                                                    />
+                                                </div>
+                                            )}
+                                            <span className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
+                                                isLocked
+                                                    ? 'bg-neutral-950 border-amber-400/40 text-amber-300'
+                                                    : degree.isComplete
+                                                    ? 'bg-amber-950/80 border-amber-400/50 text-amber-200'
+                                                    : 'bg-neutral-950 border-neutral-700 text-neutral-200'
+                                            }`}>
+                                                {isLocked ? `${degree.stageBadge} Required` : `${degree.completedCount} / ${degree.totalCount}`}
+                                            </span>
+                                        </div>
+                                    </button>
+
+                                    {!isCollapsed && (
+                                        isLocked ? (
+                                            <div className="px-5 py-6 bg-neutral-950/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                                <div className="space-y-1">
+                                                    <div className="text-xs font-bold text-amber-200">
+                                                        Stage Required: {degree.minStageLabel} ({degree.stageBadge})
+                                                    </div>
+                                                    <p className="text-xs text-neutral-400 leading-relaxed max-w-xl">
+                                                        The {degree.title} ({degree.subtitle}) curriculum and tutoring lessons are kept stage-gated to respect Masonic progression. Once you hold this degree, update your Masonic Stage in My Profile to unlock all five units.
+                                                    </p>
+                                                </div>
+                                                {onOpenProfile && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={onOpenProfile}
+                                                        className="px-4 py-2 rounded-xl bg-white hover:bg-neutral-200 text-oxblood-900 text-xs font-bold shrink-0 cursor-pointer transition-colors shadow-sm"
+                                                    >
+                                                        Update Masonic Stage in My Profile
+                                                    </button>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <div className="divide-y divide-neutral-800/80">
+                                                {degree.units.map(unit => {
+                                                    const lessonKey = unit.lessonKey;
+                                                    const isDone = Boolean(unit.completed);
+                                                    const hasOpenThread = Boolean(tdOpenThreads[lessonKey]);
+                                                    const isOpening = openingLessonKey === `td:${lessonKey}`;
+                                                    const buttonLabel = isOpening
+                                                        ? 'Opening...'
+                                                        : isDone
+                                                        ? 'Review Thread ➔'
+                                                        : hasOpenThread
+                                                        ? 'Continue Lesson ➔'
+                                                        : 'Start Lesson ➔';
+                                                    const isPlanExpanded = Boolean(tdExpandedPlans[lessonKey]);
+
+                                                    return (
+                                                        <div
+                                                            key={lessonKey}
+                                                            className={`px-4 sm:px-5 py-3.5 space-y-3 transition-colors ${
+                                                                isDone ? 'bg-emerald-950/10' : 'hover:bg-neutral-900/40'
+                                                            }`}
+                                                        >
+                                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                                <div className="flex items-start gap-3 flex-1 min-w-0">
+                                                                    <div
+                                                                        className={`mt-0.5 w-6 h-6 rounded-full border flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                                                                            isDone
+                                                                                ? 'bg-oxblood-600 border-oxblood-500 text-white'
+                                                                                : 'bg-neutral-900 border-neutral-700 text-neutral-300'
+                                                                        }`}
+                                                                        title={isDone ? 'Awarded by Mentor upon mastery' : 'Complete lesson with Mentor to earn tick'}
+                                                                    >
+                                                                        {isDone ? (
+                                                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                                                                            </svg>
+                                                                        ) : (
+                                                                            unit.unitNumber
+                                                                        )}
+                                                                    </div>
+
+                                                                    <div className="min-w-0">
+                                                                        <div className="flex flex-wrap items-center gap-2">
+                                                                            <span className={`text-xs sm:text-sm font-semibold ${isDone ? 'text-white' : 'text-neutral-200'}`}>
+                                                                                {unit.unitNumber}. {unit.title}
+                                                                            </span>
+                                                                            <span className="text-[9px] font-mono text-neutral-500 bg-neutral-900 border border-neutral-800 px-1.5 py-0.5 rounded">
+                                                                                {unit.unitCode}
+                                                                            </span>
+                                                                            {unit.totalSectionCount > 0 && (unit.completedSectionCount > 0 || isDone) && (
+                                                                                <span className="text-[10px] font-mono text-amber-300/90">
+                                                                                    {unit.completedSectionCount}/{unit.totalSectionCount} sections
+                                                                                </span>
+                                                                            )}
+                                                                            {isDone && unit.completed_at && (
+                                                                                <span className="text-[10px] font-mono text-emerald-300">
+                                                                                    Completed {new Date(unit.completed_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                        <div className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
+                                                                            {unit.shortSummary}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="pl-9 sm:pl-0 flex items-center gap-2 shrink-0">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setTdExpandedPlans(prev => ({ ...prev, [lessonKey]: !prev[lessonKey] }))}
+                                                                        className="px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white cursor-pointer transition-colors"
+                                                                    >
+                                                                        {isPlanExpanded ? 'Hide Plan' : 'Lesson Plan'}
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={Boolean(openingLessonKey)}
+                                                                        onClick={() => handleOpenThreeDegreesLesson(degree.key, unit.key)}
+                                                                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                                                            isDone
+                                                                                ? 'bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 hover:text-white'
+                                                                                : hasOpenThread
+                                                                                ? 'bg-oxblood-900 hover:bg-oxblood-800 border border-oxblood-600 text-white'
+                                                                                : 'bg-white hover:bg-neutral-200 text-oxblood-900 shadow-sm'
+                                                                        }`}
+                                                                    >
+                                                                        {buttonLabel}
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+
+                                                            {isPlanExpanded && (
+                                                                <div className="ml-9 bg-neutral-900/60 border border-neutral-800 rounded-xl p-3.5 space-y-3">
+                                                                    <div className="space-y-1.5">
+                                                                        <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                                                                            Lesson Plan Sections ({unit.completedSectionCount}/{unit.totalSectionCount})
+                                                                        </div>
+                                                                        <ul className="space-y-1.5">
+                                                                            {(unit.sections || []).map(sec => (
+                                                                                <li key={sec.code} className="flex items-start gap-2 text-[11px] leading-snug">
+                                                                                    <span className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center shrink-0 text-[9px] font-bold border ${
+                                                                                        sec.completed
+                                                                                            ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
+                                                                                            : 'bg-neutral-950 border-neutral-700 text-neutral-500'
+                                                                                    }`}>
+                                                                                        {sec.completed ? '✓' : sec.sectionNumber}
+                                                                                    </span>
+                                                                                    <div className="min-w-0">
+                                                                                        <span className="font-mono text-[9px] text-neutral-500 mr-1.5">[{sec.code}]</span>
+                                                                                        <span className={sec.completed ? 'text-white' : 'text-neutral-300'}>{sec.text}</span>
+                                                                                    </div>
+                                                                                </li>
+                                                                            ))}
+                                                                        </ul>
+                                                                    </div>
+                                                                    {unit.graduateOutcome && (
+                                                                        <div className="pt-2.5 border-t border-neutral-800/80 space-y-1">
+                                                                            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                                                                                Graduate Outcome
+                                                                            </div>
+                                                                            <p className="text-[11px] text-neutral-200 leading-relaxed">
+                                                                                {unit.graduateOutcome}
+                                                                            </p>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+
+                                                {degree.isComplete && (
+                                                    <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-oxblood-900/50 via-amber-950/35 to-oxblood-900/50 border-t border-amber-400/35 flex flex-wrap items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-2.5 text-xs">
+                                                            <span className="text-amber-300 text-base">★</span>
+                                                            <span className="text-amber-100 font-semibold">
+                                                                {degree.achievementTitle} unlocked — all 5 mastery units completed!
+                                                            </span>
+                                                        </div>
+                                                        {earnedRecord?.earned_at && (
+                                                            <span className="text-[11px] font-mono text-amber-200/80">
+                                                                Earned {new Date(earnedRecord.earned_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )
                                     )}
                                 </div>
                             );

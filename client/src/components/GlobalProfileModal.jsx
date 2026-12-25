@@ -189,7 +189,7 @@ export default function GlobalProfileModal({
     const [savingSliders, setSavingSliders] = useState(false);
     const [sliderSavedMsg, setSliderSavedMsg] = useState('');
 
-    // Achievements summary state (Masonic Passport + Seven Liberal Arts)
+    // Achievements summary state (Masonic Passport + The Three Degrees + Seven Liberal Arts)
     const [passportSummary, setPassportSummary] = useState({
         completedItems: 0,
         totalItems: 35,
@@ -204,9 +204,16 @@ export default function GlobalProfileModal({
         totalArts: 7,
         percent: 0
     });
+    const [threeDegreesSummary, setThreeDegreesSummary] = useState({
+        completedUnits: 0,
+        totalUnits: 15,
+        completedDegrees: 0,
+        totalDegrees: 3,
+        percent: 0
+    });
     const [overallAchievementsSummary, setOverallAchievementsSummary] = useState({
         earnedAchievements: 0,
-        totalAchievements: 11
+        totalAchievements: 14
     });
 
     const handleSelectTab = (tab) => {
@@ -235,6 +242,7 @@ export default function GlobalProfileModal({
                 if (threadsRes.role) setUserRole(threadsRes.role);
                 if (threadsRes.passportSummary) setPassportSummary(threadsRes.passportSummary);
                 if (threadsRes.liberalArtsSummary) setLiberalArtsSummary(threadsRes.liberalArtsSummary);
+                if (threadsRes.threeDegreesSummary) setThreeDegreesSummary(threadsRes.threeDegreesSummary);
                 if (threadsRes.overallAchievementsSummary) setOverallAchievementsSummary(threadsRes.overallAchievementsSummary);
                 if (threadsRes.settings) {
                     setSliders({
@@ -1380,7 +1388,7 @@ export default function GlobalProfileModal({
                                         onClick={() => setLessonsOpen(prev => !prev)}
                                         className="w-full pt-4 pb-1 px-2 flex items-center justify-between text-[10px] font-bold text-amber-300/80 hover:text-amber-200 uppercase tracking-wider cursor-pointer"
                                     >
-                                        <span>Liberal Arts Lessons ({lessonThreads.length})</span>
+                                        <span>Course Lessons ({lessonThreads.length})</span>
                                         <svg className={`w-3.5 h-3.5 transition-transform ${lessonsOpen ? '' : '-rotate-90'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
                                         </svg>
@@ -1458,14 +1466,17 @@ export default function GlobalProfileModal({
                                 ) : selectedTab === 'achievements' ? (
                                     <AchievementsPanel
                                         profile={{
+                                            masonic_stage: masonicStage,
                                             initiated_date: initiatedDate,
                                             passed_date: passedDate,
                                             raised_date: raisedDate
                                         }}
+                                        onOpenProfile={() => handleSelectTab('profile')}
                                         onSummaryChange={(nextSummaries) => {
                                             if (!nextSummaries) return;
                                             if (nextSummaries.passportSummary) setPassportSummary(nextSummaries.passportSummary);
                                             if (nextSummaries.liberalArtsSummary) setLiberalArtsSummary(nextSummaries.liberalArtsSummary);
+                                            if (nextSummaries.threeDegreesSummary) setThreeDegreesSummary(nextSummaries.threeDegreesSummary);
                                             if (nextSummaries.overallSummary) setOverallAchievementsSummary(nextSummaries.overallSummary);
                                         }}
                                         onOpenLessonThread={(thread) => {

@@ -223,7 +223,7 @@ export const lessonMentorReasoningSchema = {
     ...mentorReasoningSchema.properties,
     lesson_assessment: {
       type: Type.OBJECT,
-      description: 'Required understanding assessment for the active Liberal Arts lesson. Base section and unit completion strictly on genuine conceptual understanding against the unit lesson plan and Graduate Outcome.',
+      description: 'Required understanding assessment for the active course lesson. Base section and unit completion strictly on genuine conceptual understanding against the unit lesson plan and Graduate Outcome.',
       properties: {
         stage_progress_note: {
           type: Type.STRING,
@@ -232,7 +232,7 @@ export const lessonMentorReasoningSchema = {
         newly_completed_section_codes: {
           type: Type.ARRAY,
           items: { type: Type.STRING },
-          description: 'Exact section ID codes from THIS unit\'s lesson plan ONLY (e.g. "LA-GRM-U1-S1") that the Brother newly demonstrated genuine understanding of in this conversation. Never repeat codes already listed as completed in this unit, and never include codes from other units.'
+          description: 'Exact section ID codes from THIS unit\'s lesson plan ONLY (e.g. "LA-GRM-U1-S1" or "TD-EA-U1-S1") that the Brother newly demonstrated genuine understanding of in this conversation. Never repeat codes already listed as completed in this unit, and never include codes from other units.'
         },
         lesson_complete: {
           type: Type.BOOLEAN,

@@ -180,9 +180,16 @@ export default function MentorInterface({
         totalArts: 7,
         percent: 0
     });
+    const [threeDegreesSummary, setThreeDegreesSummary] = useState({
+        completedUnits: 0,
+        totalUnits: 15,
+        completedDegrees: 0,
+        totalDegrees: 3,
+        percent: 0
+    });
     const [overallAchievementsSummary, setOverallAchievementsSummary] = useState({
         earnedAchievements: 0,
-        totalAchievements: 11
+        totalAchievements: 14
     });
     const [rateLimit, setRateLimit] = useState(null);
 
@@ -206,6 +213,7 @@ export default function MentorInterface({
                 setLessonInfo(res.lessonInfo || null);
                 if (res.passportSummary) setPassportSummary(res.passportSummary);
                 if (res.liberalArtsSummary) setLiberalArtsSummary(res.liberalArtsSummary);
+                if (res.threeDegreesSummary) setThreeDegreesSummary(res.threeDegreesSummary);
                 if (res.overallAchievementsSummary) setOverallAchievementsSummary(res.overallAchievementsSummary);
                 setRateLimit(res.rateLimit || null);
 
@@ -300,6 +308,7 @@ export default function MentorInterface({
                         totalSectionCount: typeof evt.totalSectionCount === 'number' ? evt.totalSectionCount : prev.totalSectionCount
                     } : prev);
                     if (evt.liberalArtsSummary) setLiberalArtsSummary(evt.liberalArtsSummary);
+                    if (evt.threeDegreesSummary) setThreeDegreesSummary(evt.threeDegreesSummary);
                     if (evt.overallAchievementsSummary) setOverallAchievementsSummary(evt.overallAchievementsSummary);
                     if (evt.milestoneText) {
                         setHistory(prev => [...prev, { role: 'milestone', parts: [{ text: evt.milestoneText }] }]);
@@ -460,7 +469,7 @@ export default function MentorInterface({
                             onClick={() => setLessonsOpen(prev => !prev)}
                             className="w-full pt-3 pb-1 px-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-300/80 hover:text-amber-200 cursor-pointer"
                         >
-                            <span>Liberal Arts Lessons ({lessonThreads.length})</span>
+                            <span>Course Lessons ({lessonThreads.length})</span>
                             <svg className={`w-3.5 h-3.5 transition-transform ${lessonsOpen ? '' : '-rotate-90'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
                             </svg>
@@ -596,6 +605,18 @@ export default function MentorInterface({
                 </div>
                 <div className="space-y-1">
                     <div className="text-[10px] text-oxblood-100 flex items-center justify-between font-mono">
+                        <span>Three Degrees</span>
+                        <span className="text-amber-300 font-bold">{threeDegreesSummary.completedUnits}/{threeDegreesSummary.totalUnits}</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-oxblood-950 rounded-full overflow-hidden border border-white/15">
+                        <div
+                            className="h-full bg-gradient-to-r from-white/90 to-amber-300 transition-all duration-300"
+                            style={{ width: `${threeDegreesSummary.percent}%` }}
+                        />
+                    </div>
+                </div>
+                <div className="space-y-1">
+                    <div className="text-[10px] text-oxblood-100 flex items-center justify-between font-mono">
                         <span>Liberal Arts</span>
                         <span className="text-amber-300 font-bold">{liberalArtsSummary.completedUnits}/{liberalArtsSummary.totalUnits}</span>
                     </div>
@@ -680,12 +701,12 @@ export default function MentorInterface({
                     </div>
                 </div>
 
-                {/* Compact Liberal Arts Lesson Banner */}
+                {/* Compact Course Lesson Banner */}
                 {lessonInfo && (
                     <div className="px-4 py-2 border-b border-oxblood-700/60 bg-oxblood-950/75 flex flex-wrap items-center justify-between gap-2 shrink-0">
                         <div className="text-[11px] text-oxblood-100 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                             <span className="font-bold text-amber-300 uppercase tracking-wider text-[10px]">
-                                Seven Liberal Arts
+                                {lessonInfo.courseTitle || (lessonInfo.course === 'three_degrees' ? 'The Three Degrees' : 'Seven Liberal Arts')}
                             </span>
                             <span className="text-neutral-500">·</span>
                             <span className="font-semibold text-white">

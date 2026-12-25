@@ -28,11 +28,18 @@ import {
 } from './milestones.js';
 import { PASSPORT_SECTIONS } from './client/src/data/masonicPassport.js';
 import {
+  LIBERAL_ARTS_COURSE_KEY,
   LIBERAL_ARTS,
   LIBERAL_ARTS_GLOBAL_RULES,
   getLiberalArtsLessonDescriptor,
   buildLessonGraduateContext
 } from './client/src/data/liberalArtsCourse.js';
+import {
+  THREE_DEGREES_COURSE_KEY,
+  THREE_DEGREES_GLOBAL_RULES,
+  getThreeDegreesLessonDescriptor,
+  buildThreeDegreesGraduateContext
+} from './client/src/data/threeDegreesCourse.js';
 import {
   getGlobalProfile,
   getFullGlobalProfile,
@@ -50,6 +57,9 @@ import {
   getUserLiberalArtsState,
   openOrCreateLiberalArtsLessonThread,
   recordLiberalArtsTurnProgress,
+  getUserThreeDegreesState,
+  openOrCreateThreeDegreesLessonThread,
+  recordThreeDegreesTurnProgress,
   createThreadWithLimit,
   getThread,
   getUserThreads,
@@ -1605,36 +1615,93 @@ app.put('/api/settings', requireAuth, async (c) => {
 // ACHIEVEMENTS & GLNZ MASONIC PASSPORT
 // =========================================================================
 
-function buildOverallAchievementsSummary(passportState, liberalArtsState) {
+function buildOverallAchievementsSummary(passportState, liberalArtsState, threeDegreesState) {
   const earnedAchievements =
     (passportState?.summary?.completedSections || 0) +
-    (liberalArtsState?.summary?.completedArts || 0);
+    (liberalArtsState?.summary?.completedArts || 0) +
+    (threeDegreesState?.summary?.completedDegrees || 0);
   const totalAchievements =
     (passportState?.summary?.totalSections || 4) +
-    (liberalArtsState?.summary?.totalArts || 7);
+    (liberalArtsState?.summary?.totalArts || 7) +
+    (threeDegreesState?.summary?.totalDegrees || 3);
   return { earnedAchievements, totalAchievements };
 }
 
-function buildLessonInfoForThread(thread, liberalArtsState) {
-  const desc = getLiberalArtsLessonDescriptor(thread?.lesson_course, thread?.lesson_art, thread?.lesson_stage);
+function resolveActiveLessonDescriptor(thread) {
+  const laDesc = getLiberalArtsLessonDescriptor(thread?.lesson_course, thread?.lesson_art, thread?.lesson_stage);
+  if (laDesc) {
+    return {
+      course: LIBERAL_ARTS_COURSE_KEY,
+      courseTitle: 'Seven Liberal Arts',
+      lessonKey: laDesc.lessonKey,
+      subjectKey: laDesc.art.key,
+      subjectCode: laDesc.artCode,
+      subjectTitle: laDesc.art.title,
+      subjectGroup: laDesc.art.group,
+      subjectSummary: laDesc.art.shortSummary,
+      unitKey: laDesc.stage.key,
+      unitCode: laDesc.unitCode,
+      unitNumber: laDesc.stage.stageNumber,
+      unitTitle: laDesc.stage.title,
+      directive: laDesc.stage.directive,
+      globalRules: LIBERAL_ARTS_GLOBAL_RULES,
+      sections: laDesc.sections,
+      graduateOutcome: laDesc.graduateOutcome,
+      raw: laDesc
+    };
+  }
+
+  const tdDesc = getThreeDegreesLessonDescriptor(thread?.lesson_course, thread?.lesson_art, thread?.lesson_stage);
+  if (tdDesc) {
+    return {
+      course: THREE_DEGREES_COURSE_KEY,
+      courseTitle: 'The Three Degrees',
+      lessonKey: tdDesc.lessonKey,
+      subjectKey: tdDesc.degree.key,
+      subjectCode: tdDesc.degreeCode,
+      subjectTitle: tdDesc.degree.title,
+      subjectGroup: tdDesc.degree.subtitle,
+      subjectSummary: tdDesc.degree.shortSummary,
+      minStage: tdDesc.degree.minStage,
+      minStageRank: tdDesc.degree.minStageRank,
+      minStageLabel: tdDesc.degree.minStageLabel,
+      unitKey: tdDesc.unit.key,
+      unitCode: tdDesc.unitCode,
+      unitNumber: tdDesc.unit.unitNumber,
+      unitTitle: tdDesc.unit.title,
+      directive: tdDesc.unit.directive,
+      globalRules: THREE_DEGREES_GLOBAL_RULES,
+      sections: tdDesc.sections,
+      graduateOutcome: tdDesc.graduateOutcome,
+      raw: tdDesc
+    };
+  }
+
+  return null;
+}
+
+function buildLessonInfoForThread(thread, liberalArtsState, threeDegreesState) {
+  const desc = resolveActiveLessonDescriptor(thread);
   if (!desc) return null;
-  const entry = liberalArtsState?.progress?.[desc.lessonKey] || null;
-  const completedSectionsMap = liberalArtsState?.graduateProfile?.completed_sections || {};
+  const courseState = desc.course === THREE_DEGREES_COURSE_KEY ? threeDegreesState : liberalArtsState;
+  const entry = courseState?.progress?.[desc.lessonKey] || null;
+  const completedSectionsMap = courseState?.graduateProfile?.completed_sections || {};
   const completedSectionCodes = (desc.sections || [])
     .map(s => s.code)
     .filter(code => Boolean(completedSectionsMap[code]));
 
   return {
     course: desc.course,
+    courseTitle: desc.courseTitle,
     lessonKey: desc.lessonKey,
-    artKey: desc.art.key,
-    artCode: desc.artCode,
-    artTitle: desc.art.title,
-    artGroup: desc.art.group,
-    stageKey: desc.stage.key,
+    artKey: desc.subjectKey,
+    artCode: desc.subjectCode,
+    artTitle: desc.subjectTitle,
+    artGroup: desc.subjectGroup,
+    stageKey: desc.unitKey,
     unitCode: desc.unitCode,
-    stageNumber: desc.stage.stageNumber,
-    stageTitle: desc.stage.title,
+    stageNumber: desc.unitNumber,
+    stageTitle: desc.unitTitle,
     completedSectionCodes,
     completedSectionCount: completedSectionCodes.length,
     totalSectionCount: (desc.sections || []).length,
@@ -1646,15 +1713,17 @@ function buildLessonInfoForThread(thread, liberalArtsState) {
 app.get('/api/achievements', requireAuth, async (c) => {
   try {
     const userId = c.get('userId');
-    const [passportState, liberalArtsState] = await Promise.all([
+    const [passportState, liberalArtsState, threeDegreesState] = await Promise.all([
       getUserPassportState(userId),
-      getUserLiberalArtsState(userId)
+      getUserLiberalArtsState(userId),
+      getUserThreeDegreesState(userId)
     ]);
     return c.json({
       success: true,
       ...passportState,
       liberalArts: liberalArtsState,
-      overallSummary: buildOverallAchievementsSummary(passportState, liberalArtsState)
+      threeDegrees: threeDegreesState,
+      overallSummary: buildOverallAchievementsSummary(passportState, liberalArtsState, threeDegreesState)
     });
   } catch (error) {
     console.error('Failed to fetch achievements:', error);
@@ -1679,6 +1748,34 @@ app.post('/api/achievements/liberal-arts/open-lesson', requireAuth, async (c) =>
     const msg = error?.message || 'Failed to open Liberal Arts lesson.';
     const isValidation = /Unknown Liberal Art|required/i.test(msg);
     if (!isValidation) console.error('Failed to open Liberal Arts lesson:', error);
+    return c.json({ error: msg }, isValidation ? 400 : 500);
+  }
+});
+
+app.post('/api/achievements/three-degrees/open-lesson', requireAuth, async (c) => {
+  try {
+    const body = await c.req.json();
+    const result = await openOrCreateThreeDegreesLessonThread(
+      c.get('userId'),
+      body?.degreeKey,
+      body?.unitKey
+    );
+    return c.json({
+      success: true,
+      created: result.created,
+      thread: result.thread
+    });
+  } catch (error) {
+    const msg = error?.message || 'Failed to open Three Degrees lesson.';
+    if (error?.code === 'STAGE_REQUIRED') {
+      return c.json({
+        error: msg,
+        code: 'STAGE_REQUIRED',
+        requiredStage: error.requiredStage
+      }, 403);
+    }
+    const isValidation = /Unknown Three Degrees|required/i.test(msg);
+    if (!isValidation) console.error('Failed to open Three Degrees lesson:', error);
     return c.json({ error: msg }, isValidation ? 400 : 500);
   }
 });
@@ -1848,13 +1945,14 @@ app.get('/api/calendar', requireAuth, async (c) => {
 app.get('/api/threads', requireAuth, async (c) => {
   try {
     const userId = c.get('userId');
-    const [threads, settings, passportState, liberalArtsState] = await Promise.all([
+    const [threads, settings, passportState, liberalArtsState, threeDegreesState] = await Promise.all([
       getUserThreads(userId),
       getUserSettings(userId),
       getUserPassportState(userId),
-      getUserLiberalArtsState(userId)
+      getUserLiberalArtsState(userId),
+      getUserThreeDegreesState(userId)
     ]);
-    const overallAchievementsSummary = buildOverallAchievementsSummary(passportState, liberalArtsState);
+    const overallAchievementsSummary = buildOverallAchievementsSummary(passportState, liberalArtsState, threeDegreesState);
     return c.json({
       success: true,
       threads,
@@ -1864,6 +1962,7 @@ app.get('/api/threads', requireAuth, async (c) => {
       preferredLanguages: PREFERRED_LANGUAGES,
       passportSummary: passportState.summary,
       liberalArtsSummary: liberalArtsState.summary,
+      threeDegreesSummary: threeDegreesState.summary,
       overallAchievementsSummary,
       achievements: passportState.achievements,
       awardsCount: overallAchievementsSummary.earnedAchievements,
@@ -1908,16 +2007,17 @@ app.get('/api/threads/:threadId/load', requireAuth, async (c) => {
 
     const userId = c.get('userId');
     const userLimits = c.get('userLimits');
-    const [history, threads, settings, passportState, liberalArtsState] = await Promise.all([
+    const [history, threads, settings, passportState, liberalArtsState, threeDegreesState] = await Promise.all([
       getMessages(thread.id),
       getUserThreads(userId),
       getUserSettings(userId),
       getUserPassportState(userId),
-      getUserLiberalArtsState(userId)
+      getUserLiberalArtsState(userId),
+      getUserThreeDegreesState(userId)
     ]);
     const { rateLimit } = buildUserRateLimitsResponse(userId, userLimits);
-    const overallAchievementsSummary = buildOverallAchievementsSummary(passportState, liberalArtsState);
-    const lessonInfo = buildLessonInfoForThread(thread, liberalArtsState);
+    const overallAchievementsSummary = buildOverallAchievementsSummary(passportState, liberalArtsState, threeDegreesState);
+    const lessonInfo = buildLessonInfoForThread(thread, liberalArtsState, threeDegreesState);
 
     return c.json({
       success: true,
@@ -1928,6 +2028,7 @@ app.get('/api/threads/:threadId/load', requireAuth, async (c) => {
       settings,
       passportSummary: passportState.summary,
       liberalArtsSummary: liberalArtsState.summary,
+      threeDegreesSummary: threeDegreesState.summary,
       overallAchievementsSummary,
       achievements: passportState.achievements,
       pendingMilestone: null,
@@ -2055,6 +2156,20 @@ app.post('/api/chat', requireAuth, async (c) => {
     const thread = await getOwnedThread(c, threadId);
     if (!thread) return c.json({ error: 'Conversation not found.' }, 404);
 
+    const activeLesson = resolveActiveLessonDescriptor(thread);
+
+    // Pre-chat stage gate check for The Three Degrees (before quota commit or Gemini call)
+    if (activeLesson?.course === THREE_DEGREES_COURSE_KEY) {
+      const gateSettings = await getUserSettings(userId);
+      if (getMasonicStageRank(gateSettings.masonic_stage) < activeLesson.minStageRank) {
+        return c.json({
+          error: `Your Masonic Stage must be set to at least ${activeLesson.minStageLabel} in My Profile to continue this degree lesson.`,
+          code: 'STAGE_REQUIRED',
+          requiredStage: activeLesson.minStage
+        }, 403);
+      }
+    }
+
     // Fetch current thread history briefly to give context to moderation
     const fullHistory = await getMessages(thread.id);
     const recentHistory = fullHistory.filter(m => m.role === 'user' || m.role === 'model').slice(-RECENT_HISTORY_WINDOW);
@@ -2091,7 +2206,6 @@ app.post('/api/chat', requireAuth, async (c) => {
     }
 
     const currentRateLimit = quotaCommit.rateLimit;
-    const activeLesson = getLiberalArtsLessonDescriptor(thread.lesson_course, thread.lesson_art, thread.lesson_stage);
     const needsTitle = !activeLesson && (!thread.title || thread.title.trim().toLowerCase() === 'new conversation');
 
     const sseResponse = streamSSE(c, async (stream) => {
@@ -2127,7 +2241,7 @@ app.post('/api/chat', requireAuth, async (c) => {
           globalProfileSummary,
           fullGlobalProfile,
           passportState,
-          liberalArtsState,
+          activeCourseState,
           currentThreadMatches,
           otherThreadMatches,
           otherThreadSnippets,
@@ -2136,7 +2250,11 @@ app.post('/api/chat', requireAuth, async (c) => {
           getGlobalProfile(userId),
           getFullGlobalProfile(userId),
           getUserPassportState(userId),
-          activeLesson ? getUserLiberalArtsState(userId) : Promise.resolve(null),
+          activeLesson
+            ? (activeLesson.course === THREE_DEGREES_COURSE_KEY
+                ? getUserThreeDegreesState(userId)
+                : getUserLiberalArtsState(userId))
+            : Promise.resolve(null),
           retrievalQueries.ftsKeywords.length > 0 && oldestRecentMessageId
             ? searchUserMessagesFTS(userId, retrievalQueries.ftsKeywords, {
                 limit: 5,
@@ -2150,7 +2268,7 @@ app.post('/api/chat', requireAuth, async (c) => {
                 limit: 5,
                 scope: 'other',
                 currentThreadId: thread.id,
-                ...(activeLesson ? { excludeRecordTypes: ['liberal_art_lesson'] } : {})
+                ...(activeLesson ? { excludeRecordTypes: ['liberal_art_lesson', 'three_degrees_lesson'] } : {})
               })
             : Promise.resolve([]),
           getRecentCrossThreadContext(userId, thread.id, 4),
@@ -2228,45 +2346,71 @@ app.post('/api/chat', requireAuth, async (c) => {
         const reasoningMemberProfileBlock = formatMemberProfileBlock(userSettings, { includeDegreeDates: true });
         const outputMemberProfileBlock = formatMemberProfileBlock(userSettings, { includeDegreeDates: false });
 
-        const activeLessonEntry = activeLesson ? (liberalArtsState?.progress?.[activeLesson.lessonKey] || null) : null;
+        const isThreeDegreesLesson = activeLesson?.course === THREE_DEGREES_COURSE_KEY;
+        const activeLessonEntry = activeLesson ? (activeCourseState?.progress?.[activeLesson.lessonKey] || null) : null;
         const lessonAlreadyCompleted = Boolean(activeLessonEntry?.completed);
         const gradCtx = activeLesson
-          ? buildLessonGraduateContext(liberalArtsState?.graduateProfile, activeLesson.art.key, activeLesson.stage.key)
+          ? (isThreeDegreesLesson
+              ? buildThreeDegreesGraduateContext(activeCourseState?.graduateProfile, activeLesson.subjectKey, activeLesson.unitKey)
+              : buildLessonGraduateContext(activeCourseState?.graduateProfile, activeLesson.subjectKey, activeLesson.unitKey))
           : null;
         const lessonPlanLines = activeLesson
           ? activeLesson.sections.map(s => `  - [${s.code}] ${s.text}`).join('\n')
           : '';
-        const otherArtsList = activeLesson
-          ? LIBERAL_ARTS.filter(a => a.key !== activeLesson.art.key).map(a => `${a.title} [${a.code}] (${a.group})`).join(', ')
+        const otherArtsList = activeLesson && !isThreeDegreesLesson
+          ? LIBERAL_ARTS.filter(a => a.key !== activeLesson.subjectKey).map(a => `${a.title} [${a.code}] (${a.group})`).join(', ')
           : '';
         const completedSectionsText = gradCtx && gradCtx.completedSectionCodesInUnit.length > 0
           ? gradCtx.completedSectionCodesInUnit.join(', ')
           : 'None yet';
-        const otherUnitsSameArtText = gradCtx && gradCtx.otherCompletedUnitsInSameArt.length > 0
-          ? gradCtx.otherCompletedUnitsInSameArt.map(u => `${u.code} (Unit ${u.stageNumber}: ${u.title})`).join(', ')
+        const otherUnitsSameSubjectList = gradCtx
+          ? (isThreeDegreesLesson ? gradCtx.otherCompletedUnitsInSameDegree : gradCtx.otherCompletedUnitsInSameArt)
+          : [];
+        const otherUnitsSameSubjectText = otherUnitsSameSubjectList && otherUnitsSameSubjectList.length > 0
+          ? otherUnitsSameSubjectList.map(u => `${u.code} (Unit ${u.unitNumber ?? u.stageNumber}: ${u.title})`).join(', ')
           : 'None yet';
-        const otherCompletedArtsText = gradCtx && gradCtx.otherCompletedEntireArts.length > 0
-          ? gradCtx.otherCompletedEntireArts.map(a => `${a.code} (${a.title})`).join(', ')
+        const otherCompletedSubjectsList = gradCtx
+          ? (isThreeDegreesLesson ? gradCtx.otherCompletedEntireDegrees : gradCtx.otherCompletedEntireArts)
+          : [];
+        const otherCompletedSubjectsText = otherCompletedSubjectsList && otherCompletedSubjectsList.length > 0
+          ? otherCompletedSubjectsList.map(item => `${item.code} (${item.title})`).join(', ')
           : 'None yet';
 
         const lessonReasoningBlock = activeLesson
-          ? `\n\nLIBERAL ARTS COURSE LESSON DIRECTIVES (CRITICAL — OVERRIDES LENGTH/PROSE SLIDERS):\n` +
-            `- Focus Liberal Art: ${activeLesson.art.title} [${activeLesson.artCode}] (${activeLesson.art.group}) — ${activeLesson.art.shortSummary}\n` +
-            `- Current Unit: Unit ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title} [${activeLesson.unitCode}]\n` +
-            `- Other 6 Liberal Arts (names only for cross-art linkage): ${otherArtsList}\n` +
-            `- Unit Status: ${lessonAlreadyCompleted ? 'ALREADY COMPLETED (posterity/review mode — set lesson_assessment.lesson_complete = false)' : 'IN PROGRESS (evaluate genuine understanding against the lesson plan and Graduate Outcome on every turn)'}\n` +
-            `- UNIT LESSON PLAN (WITH SECTION ID CODES):\n${lessonPlanLines}\n` +
-            `- UNIT GRADUATE OUTCOME (REQUIRED FOR UNIT COMPLETION):\n  ${activeLesson.graduateOutcome}\n` +
-            `- GRADUATE PROFILE CONTEXT (STRICTLY SCOPED — DO NOT ASSUME OR INVENT UNLISTED PROGRESS):\n` +
-            `  - Completed Sections in This Unit (${activeLesson.unitCode}): ${completedSectionsText}\n` +
-            `  - Other Completed Units in ${activeLesson.art.title} (${activeLesson.artCode}): ${otherUnitsSameArtText}\n` +
-            `  - Other Completed Entire Liberal Arts: ${otherCompletedArtsText}\n` +
-            `- Stage Instructions: ${activeLesson.stage.directive}\n` +
-            `- Global Lesson Rules: ${LIBERAL_ARTS_GLOBAL_RULES}\n` +
-            `- Populate 'lesson_assessment' carefully:\n` +
-            `  - 'stage_progress_note': Note what the Brother has grasped and which remaining section ID from THIS unit (${activeLesson.unitCode}) to explore or probe next.\n` +
-            `  - 'newly_completed_section_codes': Return ONLY exact section ID codes from THIS unit's lesson plan above that the Brother newly demonstrated genuine understanding of (not merely echoed back or guessed). Never repeat codes already listed in Completed Sections in This Unit, and never include codes from other units.\n` +
-            `  - 'lesson_complete': Set true ONLY once you are genuinely confident the Brother matches the FULL Unit Graduate Outcome above (and never if ALREADY COMPLETED). Keep 'substantive_answer_notes' tight (2-3 crisp bullets max for a single concept or single question).`
+          ? isThreeDegreesLesson
+            ? `\n\nTHE THREE DEGREES COURSE LESSON DIRECTIVES (CRITICAL — OVERRIDES LENGTH/PROSE SLIDERS):\n` +
+              `- Focus Degree: ${activeLesson.subjectTitle} [${activeLesson.subjectCode}] (${activeLesson.subjectGroup}) — ${activeLesson.subjectSummary}\n` +
+              `- Current Unit: Unit ${activeLesson.unitNumber}: ${activeLesson.unitTitle} [${activeLesson.unitCode}]\n` +
+              `- Unit Status: ${lessonAlreadyCompleted ? 'ALREADY COMPLETED (posterity/review mode — set lesson_assessment.lesson_complete = false)' : 'IN PROGRESS (evaluate genuine understanding against the lesson plan and Graduate Outcome on every turn)'}\n` +
+              `- UNIT LESSON PLAN (WITH SECTION ID CODES):\n${lessonPlanLines}\n` +
+              `- UNIT GRADUATE OUTCOME (REQUIRED FOR UNIT COMPLETION):\n  ${activeLesson.graduateOutcome}\n` +
+              `- GRADUATE PROFILE CONTEXT (STRICTLY SCOPED — DO NOT ASSUME OR INVENT UNLISTED PROGRESS):\n` +
+              `  - Completed Sections in This Unit (${activeLesson.unitCode}): ${completedSectionsText}\n` +
+              `  - Other Completed Units in ${activeLesson.subjectTitle} (${activeLesson.subjectCode}): ${otherUnitsSameSubjectText}\n` +
+              `  - Other Completed Entire Degrees: ${otherCompletedSubjectsText}\n` +
+              `- Unit Instructions: ${activeLesson.directive}\n` +
+              `- Global Lesson Rules: ${activeLesson.globalRules}\n` +
+              `- Populate 'lesson_assessment' carefully:\n` +
+              `  - 'stage_progress_note': Note what the Brother has grasped and which remaining section ID from THIS unit (${activeLesson.unitCode}) to explore or probe next.\n` +
+              `  - 'newly_completed_section_codes': Return ONLY exact section ID codes from THIS unit's lesson plan above that the Brother newly demonstrated genuine understanding of (not merely echoed back or guessed). Never repeat codes already listed in Completed Sections in This Unit, and never include codes from other units.\n` +
+              `  - 'lesson_complete': Set true ONLY once you are genuinely confident the Brother matches the FULL Unit Graduate Outcome above (and never if ALREADY COMPLETED). Keep 'substantive_answer_notes' tight (2-3 crisp bullets max for a single concept or single question).`
+            : `\n\nLIBERAL ARTS COURSE LESSON DIRECTIVES (CRITICAL — OVERRIDES LENGTH/PROSE SLIDERS):\n` +
+              `- Focus Liberal Art: ${activeLesson.subjectTitle} [${activeLesson.subjectCode}] (${activeLesson.subjectGroup}) — ${activeLesson.subjectSummary}\n` +
+              `- Current Unit: Unit ${activeLesson.unitNumber}: ${activeLesson.unitTitle} [${activeLesson.unitCode}]\n` +
+              `- Other 6 Liberal Arts (names only for cross-art linkage): ${otherArtsList}\n` +
+              `- Unit Status: ${lessonAlreadyCompleted ? 'ALREADY COMPLETED (posterity/review mode — set lesson_assessment.lesson_complete = false)' : 'IN PROGRESS (evaluate genuine understanding against the lesson plan and Graduate Outcome on every turn)'}\n` +
+              `- UNIT LESSON PLAN (WITH SECTION ID CODES):\n${lessonPlanLines}\n` +
+              `- UNIT GRADUATE OUTCOME (REQUIRED FOR UNIT COMPLETION):\n  ${activeLesson.graduateOutcome}\n` +
+              `- GRADUATE PROFILE CONTEXT (STRICTLY SCOPED — DO NOT ASSUME OR INVENT UNLISTED PROGRESS):\n` +
+              `  - Completed Sections in This Unit (${activeLesson.unitCode}): ${completedSectionsText}\n` +
+              `  - Other Completed Units in ${activeLesson.subjectTitle} (${activeLesson.subjectCode}): ${otherUnitsSameSubjectText}\n` +
+              `  - Other Completed Entire Liberal Arts: ${otherCompletedSubjectsText}\n` +
+              `- Stage Instructions: ${activeLesson.directive}\n` +
+              `- Global Lesson Rules: ${activeLesson.globalRules}\n` +
+              `- Populate 'lesson_assessment' carefully:\n` +
+              `  - 'stage_progress_note': Note what the Brother has grasped and which remaining section ID from THIS unit (${activeLesson.unitCode}) to explore or probe next.\n` +
+              `  - 'newly_completed_section_codes': Return ONLY exact section ID codes from THIS unit's lesson plan above that the Brother newly demonstrated genuine understanding of (not merely echoed back or guessed). Never repeat codes already listed in Completed Sections in This Unit, and never include codes from other units.\n` +
+              `  - 'lesson_complete': Set true ONLY once you are genuinely confident the Brother matches the FULL Unit Graduate Outcome above (and never if ALREADY COMPLETED). Keep 'substantive_answer_notes' tight (2-3 crisp bullets max for a single concept or single question).`
           : '';
 
         // =================================================================
@@ -2397,61 +2541,85 @@ ${reasoningSliderBlock}${lessonReasoningBlock}`;
           const shouldCompleteUnit = assessment.lesson_complete === true;
           if (newlyCompletedSectionCodes.length > 0 || shouldCompleteUnit) {
             try {
-              lessonProgressResult = await recordLiberalArtsTurnProgress(
-                userId,
-                activeLesson.art.key,
-                activeLesson.stage.key,
-                {
-                  newlyCompletedSectionCodes,
-                  unitComplete: shouldCompleteUnit,
-                  threadId: thread.id,
-                  completionNote: assessment.completion_reason || ''
-                }
-              );
+              lessonProgressResult = isThreeDegreesLesson
+                ? await recordThreeDegreesTurnProgress(
+                    userId,
+                    activeLesson.subjectKey,
+                    activeLesson.unitKey,
+                    {
+                      newlyCompletedSectionCodes,
+                      unitComplete: shouldCompleteUnit,
+                      threadId: thread.id,
+                      completionNote: assessment.completion_reason || ''
+                    }
+                  )
+                : await recordLiberalArtsTurnProgress(
+                    userId,
+                    activeLesson.subjectKey,
+                    activeLesson.unitKey,
+                    {
+                      newlyCompletedSectionCodes,
+                      unitComplete: shouldCompleteUnit,
+                      threadId: thread.id,
+                      completionNote: assessment.completion_reason || ''
+                    }
+                  );
             } catch (lessonErr) {
-              console.error('[LIBERAL ARTS PROGRESS ERROR]:', lessonErr);
+              console.error(`[${isThreeDegreesLesson ? 'THREE DEGREES' : 'LIBERAL ARTS'} PROGRESS ERROR]:`, lessonErr);
             }
           }
         }
         const lessonCompletedThisTurn = Boolean(lessonProgressResult?.unitCompletedThisTurn);
         const newlyRecordedSectionCodes = lessonProgressResult?.newlyRecordedSectionCodes || [];
         const updatedGradCtx = activeLesson
-          ? buildLessonGraduateContext(
-              lessonProgressResult?.graduateProfile || liberalArtsState?.graduateProfile,
-              activeLesson.art.key,
-              activeLesson.stage.key
-            )
+          ? (isThreeDegreesLesson
+              ? buildThreeDegreesGraduateContext(
+                  lessonProgressResult?.graduateProfile || activeCourseState?.graduateProfile,
+                  activeLesson.subjectKey,
+                  activeLesson.unitKey
+                )
+              : buildLessonGraduateContext(
+                  lessonProgressResult?.graduateProfile || activeCourseState?.graduateProfile,
+                  activeLesson.subjectKey,
+                  activeLesson.unitKey
+                ))
           : null;
         const outputCompletedSectionsText = updatedGradCtx && updatedGradCtx.completedSectionCodesInUnit.length > 0
           ? updatedGradCtx.completedSectionCodesInUnit.join(', ')
           : 'None yet';
-        const outputOtherUnitsSameArtText = updatedGradCtx && updatedGradCtx.otherCompletedUnitsInSameArt.length > 0
-          ? updatedGradCtx.otherCompletedUnitsInSameArt.map(u => `${u.code} (Unit ${u.stageNumber}: ${u.title})`).join(', ')
+        const outputOtherUnitsList = updatedGradCtx
+          ? (isThreeDegreesLesson ? updatedGradCtx.otherCompletedUnitsInSameDegree : updatedGradCtx.otherCompletedUnitsInSameArt)
+          : [];
+        const outputOtherUnitsText = outputOtherUnitsList && outputOtherUnitsList.length > 0
+          ? outputOtherUnitsList.map(u => `${u.code} (Unit ${u.unitNumber ?? u.stageNumber}: ${u.title})`).join(', ')
           : 'None yet';
-        const outputOtherCompletedArtsText = updatedGradCtx && updatedGradCtx.otherCompletedEntireArts.length > 0
-          ? updatedGradCtx.otherCompletedEntireArts.map(a => `${a.code} (${a.title})`).join(', ')
+        const outputOtherSubjectsList = updatedGradCtx
+          ? (isThreeDegreesLesson ? updatedGradCtx.otherCompletedEntireDegrees : updatedGradCtx.otherCompletedEntireArts)
+          : [];
+        const outputOtherSubjectsText = outputOtherSubjectsList && outputOtherSubjectsList.length > 0
+          ? outputOtherSubjectsList.map(item => `${item.code} (${item.title})`).join(', ')
           : 'None yet';
 
         const lessonOutputBlock = activeLesson
-          ? `\n\nACTIVE LIBERAL ARTS LESSON MODE (STRICT — OVERRIDES VERBOSE STYLE SLIDERS):\n` +
-            `- Art: ${activeLesson.art.title} [${activeLesson.artCode}] (${activeLesson.art.group}) | Unit ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title} [${activeLesson.unitCode}]\n` +
+          ? `\n\nACTIVE ${isThreeDegreesLesson ? 'THREE DEGREES' : 'LIBERAL ARTS'} LESSON MODE (STRICT — OVERRIDES VERBOSE STYLE SLIDERS):\n` +
+            `- ${isThreeDegreesLesson ? 'Degree' : 'Art'}: ${activeLesson.subjectTitle} [${activeLesson.subjectCode}] (${activeLesson.subjectGroup}) | Unit ${activeLesson.unitNumber}: ${activeLesson.unitTitle} [${activeLesson.unitCode}]\n` +
             `- Unit Lesson Plan:\n${lessonPlanLines}\n` +
             `- Unit Graduate Outcome: ${activeLesson.graduateOutcome}\n` +
             `- Graduate Profile Context (STRICTLY SCOPED):\n` +
             `  - Completed Sections in This Unit (${activeLesson.unitCode}): ${outputCompletedSectionsText}\n` +
-            `  - Other Completed Units in ${activeLesson.art.title} (${activeLesson.artCode}): ${outputOtherUnitsSameArtText}\n` +
-            `  - Other Completed Entire Liberal Arts: ${outputOtherCompletedArtsText}\n` +
-            `- Stage Focus: ${activeLesson.stage.directive}\n` +
-            `- Global Rules: ${LIBERAL_ARTS_GLOBAL_RULES}\n` +
+            `  - Other Completed Units in ${activeLesson.subjectTitle} (${activeLesson.subjectCode}): ${outputOtherUnitsText}\n` +
+            `  - Other Completed Entire ${isThreeDegreesLesson ? 'Degrees' : 'Liberal Arts'}: ${outputOtherSubjectsText}\n` +
+            `- ${isThreeDegreesLesson ? 'Unit' : 'Stage'} Focus: ${activeLesson.directive}\n` +
+            `- Global Rules: ${activeLesson.globalRules}\n` +
             (lessonCompletedThisTurn
-              ? `- JUST COMPLETED THIS TURN: Warmly congratulate the Brother on matching the Graduate Outcome for **${activeLesson.art.title} — Unit ${activeLesson.stage.stageNumber}: ${activeLesson.stage.title} (${activeLesson.unitCode})**` +
+              ? `- JUST COMPLETED THIS TURN: Warmly congratulate the Brother on matching the Graduate Outcome for **${activeLesson.subjectTitle} — Unit ${activeLesson.unitNumber}: ${activeLesson.unitTitle} (${activeLesson.unitCode})**` +
                 (lessonProgressResult.newlyUnlockedAchievement
                   ? ` AND on unlocking the **${lessonProgressResult.newlyUnlockedAchievement.title}** Achievement!`
                   : '.') +
                 ` Note briefly that this conversation stays open for posterity and review. Keep the message concise.`
               : lessonAlreadyCompleted
               ? `- REVIEW MODE: This lesson is already completed. Answer concisely without lecturing.`
-              : `- Stay strictly concise: ONE concept or ONE question per message. Never lecture for multiple paragraphs. Do not mention internal ID codes like LA-GRM-U1-S1 to the user.`)
+              : `- Stay strictly concise: ONE concept or ONE question per message. Never lecture for multiple paragraphs. Do not mention internal ID codes like ${isThreeDegreesLesson ? 'TD-EA-U1-S1' : 'LA-GRM-U1-S1'} to the user.${isThreeDegreesLesson ? ' Never reference or ask for private modes of recognition or esoteric ritual secrets.' : ''}`)
           : '';
 
         const selectedKnowledgeSection = selectedKnowledgeHits.length > 0
@@ -2550,7 +2718,7 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
 
         let lessonMilestoneText = '';
         if (lessonCompletedThisTurn) {
-          lessonMilestoneText = `Unit Completed — ${activeLesson.art.title}: ${activeLesson.stage.stageNumber}. ${activeLesson.stage.title} (${activeLesson.unitCode})`;
+          lessonMilestoneText = `Unit Completed — ${activeLesson.subjectTitle}: ${activeLesson.unitNumber}. ${activeLesson.unitTitle} (${activeLesson.unitCode})`;
           if (lessonProgressResult.newlyUnlockedAchievement) {
             lessonMilestoneText += ` • ★ Achievement Unlocked: ${lessonProgressResult.newlyUnlockedAchievement.title}`;
           }
@@ -2572,8 +2740,9 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
           await stream.writeSSE({
             data: JSON.stringify({
               phase: 'lesson_progress',
-              artKey: activeLesson.art.key,
-              stageKey: activeLesson.stage.key,
+              course: activeLesson.course,
+              artKey: activeLesson.subjectKey,
+              stageKey: activeLesson.unitKey,
               unitCode: activeLesson.unitCode,
               newlyRecordedSectionCodes,
               completedSectionCodes: updatedGradCtx.completedSectionCodesInUnit,
@@ -2584,23 +2753,31 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
         }
 
         if (lessonCompletedThisTurn) {
-          const updatedLaState = lessonProgressResult.liberalArtsState;
+          const updatedLaState = isThreeDegreesLesson
+            ? await getUserLiberalArtsState(userId)
+            : lessonProgressResult.liberalArtsState;
+          const updatedTdState = isThreeDegreesLesson
+            ? lessonProgressResult.threeDegreesState
+            : await getUserThreeDegreesState(userId);
           await stream.writeSSE({
             data: JSON.stringify({
               phase: 'lesson_completed',
-              artKey: activeLesson.art.key,
-              stageKey: activeLesson.stage.key,
+              course: activeLesson.course,
+              artKey: activeLesson.subjectKey,
+              stageKey: activeLesson.unitKey,
               unitCode: activeLesson.unitCode,
-              artTitle: activeLesson.art.title,
-              stageNumber: activeLesson.stage.stageNumber,
-              stageTitle: activeLesson.stage.title,
+              artTitle: activeLesson.subjectTitle,
+              stageNumber: activeLesson.unitNumber,
+              stageTitle: activeLesson.unitTitle,
               milestoneText: lessonMilestoneText,
               newlyUnlockedAchievement: lessonProgressResult.newlyUnlockedAchievement || null,
               completedSectionCodes: updatedGradCtx.completedSectionCodesInUnit,
               completedSectionCount: updatedGradCtx.completedSectionCodesInUnit.length,
               totalSectionCount: activeLesson.sections.length,
-              liberalArtsSummary: updatedLaState.summary,
-              overallAchievementsSummary: buildOverallAchievementsSummary(passportState, updatedLaState)
+              ...(isThreeDegreesLesson
+                ? { threeDegreesSummary: updatedTdState.summary }
+                : { liberalArtsSummary: updatedLaState.summary }),
+              overallAchievementsSummary: buildOverallAchievementsSummary(passportState, updatedLaState, updatedTdState)
             })
           });
         }
