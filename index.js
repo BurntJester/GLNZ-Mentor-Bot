@@ -471,25 +471,29 @@ const ROLE_LIMITS = {
     label: 'Free Tier',
     maxThreads: 3,
     maxTurnsPerHour: 5,
-    maxTurnsPerWeek: 20
+    maxTurnsPerWeek: 20,
+    coursesEnabled: false
   },
   member: {
     label: 'Member Access',
     maxThreads: 25,
     maxTurnsPerHour: 30,
-    maxTurnsPerWeek: 300
+    maxTurnsPerWeek: 300,
+    coursesEnabled: true
   },
   alpha: {
     label: 'Early Supporter',
     maxThreads: 25,
     maxTurnsPerHour: 30,
-    maxTurnsPerWeek: null
+    maxTurnsPerWeek: null,
+    coursesEnabled: true
   },
   admin: {
     label: 'Admin',
     maxThreads: null,
     maxTurnsPerHour: null,
-    maxTurnsPerWeek: null
+    maxTurnsPerWeek: null,
+    coursesEnabled: true
   }
 };
 
@@ -1175,6 +1179,22 @@ async function requireAdmin(c, next) {
   await next();
 }
 
+function hasCourseAccess(c) {
+  return Boolean(c.get('userLimits')?.coursesEnabled);
+}
+
+// Reusable subscription gate for all current and future interactive Mastery Courses.
+async function requireCourseAccess(c, next) {
+  if (!hasCourseAccess(c)) {
+    return c.json({
+      error: 'Interactive Mastery Courses (including The Three Degrees, Seven Liberal Arts, and upcoming courses) require Member Access (NZD $5/mo or $50/yr).',
+      code: 'SUBSCRIPTION_REQUIRED',
+      feature: 'courses'
+    }, 403);
+  }
+  await next();
+}
+
 async function getOwnedThread(c, threadId) {
   const uid = c.get('userId');
   if (!uid) return null;
@@ -1720,6 +1740,7 @@ app.get('/api/achievements', requireAuth, async (c) => {
     ]);
     return c.json({
       success: true,
+      coursesEnabled: hasCourseAccess(c),
       ...passportState,
       liberalArts: liberalArtsState,
       threeDegrees: threeDegreesState,
@@ -1731,7 +1752,8 @@ app.get('/api/achievements', requireAuth, async (c) => {
   }
 });
 
-app.post('/api/achievements/liberal-arts/open-lesson', requireAuth, async (c) => {
+// All current and future course open-lesson endpoints must enforce requireCourseAccess.
+app.post('/api/achievements/liberal-arts/open-lesson', requireAuth, requireCourseAccess, async (c) => {
   try {
     const body = await c.req.json();
     const result = await openOrCreateLiberalArtsLessonThread(
@@ -1752,7 +1774,7 @@ app.post('/api/achievements/liberal-arts/open-lesson', requireAuth, async (c) =>
   }
 });
 
-app.post('/api/achievements/three-degrees/open-lesson', requireAuth, async (c) => {
+app.post('/api/achievements/three-degrees/open-lesson', requireAuth, requireCourseAccess, async (c) => {
   try {
     const body = await c.req.json();
     const result = await openOrCreateThreeDegreesLessonThread(
@@ -2157,6 +2179,16 @@ app.post('/api/chat', requireAuth, async (c) => {
     if (!thread) return c.json({ error: 'Conversation not found.' }, 404);
 
     const activeLesson = resolveActiveLessonDescriptor(thread);
+
+    // Subscription gate for all current and future course threads (before stage gate, quota commit, or Gemini call)
+    const isCourseThread = Boolean(activeLesson || (thread.lesson_course && String(thread.lesson_course).trim() !== ''));
+    if (isCourseThread && !hasCourseAccess(c)) {
+      return c.json({
+        error: 'Interactive Mastery Courses require Member Access (NZD $5/mo or $50/yr). Your past transcript and progress remain safely saved.',
+        code: 'SUBSCRIPTION_REQUIRED',
+        feature: 'courses'
+      }, 403);
+    }
 
     // Pre-chat stage gate check for The Three Degrees (before quota commit or Gemini call)
     if (activeLesson?.course === THREE_DEGREES_COURSE_KEY) {

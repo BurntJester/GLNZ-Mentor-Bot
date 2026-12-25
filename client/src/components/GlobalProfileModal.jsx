@@ -1471,6 +1471,8 @@ export default function GlobalProfileModal({
                                             passed_date: passedDate,
                                             raised_date: raisedDate
                                         }}
+                                        coursesEnabled={Boolean(userLimits?.coursesEnabled)}
+                                        onOpenSubscription={() => handleSelectTab('subscription')}
                                         onOpenProfile={() => handleSelectTab('profile')}
                                         onSummaryChange={(nextSummaries) => {
                                             if (!nextSummaries) return;
@@ -1486,7 +1488,14 @@ export default function GlobalProfileModal({
                                         }}
                                     />
                                 ) : selectedTab === 'subscription' ? (
-                                    <SubscriptionPanel checkoutSuccess={checkoutSuccess} onRoleSynced={onRoleSynced} />
+                                    <SubscriptionPanel
+                                        checkoutSuccess={checkoutSuccess}
+                                        onRoleSynced={(newRole, newLimits) => {
+                                            if (newRole) setUserRole(newRole);
+                                            if (newLimits) setUserLimits(newLimits);
+                                            if (onRoleSynced) onRoleSynced(newRole, newLimits);
+                                        }}
+                                    />
                                 ) : (
                                     renderThreadDetails()
                                 )}

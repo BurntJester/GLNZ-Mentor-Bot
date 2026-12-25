@@ -192,6 +192,7 @@ export default function MentorInterface({
         totalAchievements: 14
     });
     const [rateLimit, setRateLimit] = useState(null);
+    const [coursesEnabled, setCoursesEnabled] = useState(true);
 
     // Mobile drawer toggle
     const [mobileSidebar, setMobileSidebar] = useState(null); // null | 'threads' | 'notes'
@@ -216,6 +217,9 @@ export default function MentorInterface({
                 if (res.threeDegreesSummary) setThreeDegreesSummary(res.threeDegreesSummary);
                 if (res.overallAchievementsSummary) setOverallAchievementsSummary(res.overallAchievementsSummary);
                 setRateLimit(res.rateLimit || null);
+                if (typeof res.limits?.coursesEnabled === 'boolean') {
+                    setCoursesEnabled(res.limits.coursesEnabled);
+                }
 
                 const hist = res.history || [];
                 setHistory(hist);
@@ -253,9 +257,11 @@ export default function MentorInterface({
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [history, isSending]);
 
+    const isCourseLocked = Boolean(lessonInfo && !coursesEnabled);
+
     const handleSend = async (overrideText = null) => {
         const text = String(overrideText ?? inputText).trim();
-        if (!text || isSending || !threadId) return;
+        if (!text || isSending || !threadId || isCourseLocked) return;
 
         setInputText('');
         setErrorMsg('');
@@ -605,7 +611,7 @@ export default function MentorInterface({
                 </div>
                 <div className="space-y-1">
                     <div className="text-[10px] text-oxblood-100 flex items-center justify-between font-mono">
-                        <span>Three Degrees</span>
+                        <span>{!coursesEnabled ? '🔒 ' : ''}Three Degrees</span>
                         <span className="text-amber-300 font-bold">{threeDegreesSummary.completedUnits}/{threeDegreesSummary.totalUnits}</span>
                     </div>
                     <div className="w-full h-1.5 bg-oxblood-950 rounded-full overflow-hidden border border-white/15">
@@ -617,7 +623,7 @@ export default function MentorInterface({
                 </div>
                 <div className="space-y-1">
                     <div className="text-[10px] text-oxblood-100 flex items-center justify-between font-mono">
-                        <span>Liberal Arts</span>
+                        <span>{!coursesEnabled ? '🔒 ' : ''}Liberal Arts</span>
                         <span className="text-amber-300 font-bold">{liberalArtsSummary.completedUnits}/{liberalArtsSummary.totalUnits}</span>
                     </div>
                     <div className="w-full h-1.5 bg-oxblood-950 rounded-full overflow-hidden border border-white/15">
@@ -808,7 +814,7 @@ export default function MentorInterface({
                 </div>
 
                 {/* 2 Suggested Next Topics Buttons */}
-                {suggestedTopics.length > 0 && !isSending && (
+                {!isCourseLocked && suggestedTopics.length > 0 && !isSending && (
                     <div className="px-4 md:px-8 pt-2 pb-1 shrink-0 bg-neutral-950">
                         <div className="max-w-3xl mx-auto">
                             <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
@@ -832,6 +838,22 @@ export default function MentorInterface({
 
                 {/* Message Composer */}
                 <div className="p-3 md:px-8 md:pb-5 pt-2 shrink-0 bg-neutral-950 border-t border-neutral-800">
+                    {isCourseLocked && (
+                        <div className="max-w-3xl mx-auto mb-2.5 px-4 py-2.5 rounded-xl bg-amber-950/35 border border-amber-400/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="text-amber-100">
+                                🔒 Interactive Mastery Courses require <strong>Member Access</strong> (NZD $5/mo or $50/yr). Your past transcript and progress are preserved.
+                            </span>
+                            {onOpenSubscription && (
+                                <button
+                                    type="button"
+                                    onClick={onOpenSubscription}
+                                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-oxblood-900 text-[11px] font-black uppercase tracking-wider cursor-pointer transition-colors"
+                                >
+                                    Upgrade to Member Access
+                                </button>
+                            )}
+                        </div>
+                    )}
                     <div className="max-w-3xl mx-auto flex items-end gap-2">
                         <textarea
                             rows={2}
@@ -843,14 +865,14 @@ export default function MentorInterface({
                                     handleSend();
                                 }
                             }}
-                            disabled={isSending}
-                            placeholder="Type your message here."
+                            disabled={isSending || isCourseLocked}
+                            placeholder={isCourseLocked ? 'Upgrade to Member Access to continue this course lesson.' : 'Type your message here.'}
                             className="flex-1 bg-neutral-900 border border-neutral-800 focus:border-oxblood-500 rounded-xl px-4 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 resize-none outline-none disabled:opacity-60"
                         />
                         <button
                             type="button"
                             onClick={() => handleSend()}
-                            disabled={isSending || !inputText.trim()}
+                            disabled={isSending || isCourseLocked || !inputText.trim()}
                             className="px-5 py-3 rounded-xl bg-white hover:bg-neutral-200 text-oxblood-900 text-xs font-black uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                         >
                             {isSending ? '...' : 'Send'}

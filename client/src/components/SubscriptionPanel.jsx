@@ -361,8 +361,14 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
                                                 <span className="font-bold text-emerald-300">{plan.maxTurnsPerWeek} msgs / wk</span>
                                             </li>
                                             <li className="flex justify-between gap-2">
-                                                <span className="text-neutral-500">Cross-Thread Memory &amp; Achievements</span>
+                                                <span className="text-neutral-500">Cross-Thread Memory &amp; Masonic Passport</span>
                                                 <span className="font-bold text-amber-300">Included</span>
+                                            </li>
+                                            <li className="flex justify-between gap-2">
+                                                <span className="text-neutral-500">Interactive Mastery Courses</span>
+                                                <span className={`font-bold ${plan.coursesEnabled ? 'text-amber-300' : 'text-neutral-500'}`}>
+                                                    {plan.coursesEnabled ? 'All Current & Future' : 'Member Only'}
+                                                </span>
                                             </li>
                                         </ul>
                                     </div>

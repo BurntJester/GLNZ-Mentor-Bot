@@ -61,12 +61,16 @@ function formatDisplayDate(isoDate) {
 
 export default function AchievementsPanel({
     profile = {},
+    coursesEnabled = null,
+    onOpenSubscription = null,
     onSummaryChange = null,
     onOpenLessonThread = null,
     onOpenProfile = null
 }) {
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState('');
+    const [errorRequiresSub, setErrorRequiresSub] = useState(false);
+    const [serverCoursesEnabled, setServerCoursesEnabled] = useState(null);
     const [activeTrack, setActiveTrack] = useState('passport'); // 'passport' | 'three_degrees' | 'liberal_arts'
 
     // Masonic Passport state
@@ -97,6 +101,7 @@ export default function AchievementsPanel({
     const [tdExpandedPlans, setTdExpandedPlans] = useState({});
 
     const userStageRank = STAGE_RANK_MAP[String(profile?.masonic_stage || 'public').toLowerCase()] ?? 0;
+    const hasCourseAccess = coursesEnabled !== null ? Boolean(coursesEnabled) : Boolean(serverCoursesEnabled);
 
     const { sections: sectionSummaries, summary: passportSummary } = useMemo(
         () => computePassportSectionsSummary(progressMap),
@@ -175,6 +180,9 @@ export default function AchievementsPanel({
             .then(res => {
                 if (cancelled) return;
                 if (res?.success) {
+                    if (typeof res.coursesEnabled === 'boolean') {
+                        setServerCoursesEnabled(res.coursesEnabled);
+                    }
                     setProgressMap(res.progress || {});
                     setAchievements(Array.isArray(res.achievements) ? res.achievements : []);
                     const la = res.liberalArts || {};
@@ -280,10 +288,15 @@ export default function AchievementsPanel({
     };
 
     const handleOpenLesson = async (artKey, stageKey) => {
+        if (!hasCourseAccess) {
+            if (onOpenSubscription) onOpenSubscription();
+            return;
+        }
         const lessonKey = getLiberalArtsLessonKey(artKey, stageKey);
         if (openingLessonKey) return;
         setOpeningLessonKey(lessonKey);
         setErrorMsg('');
+        setErrorRequiresSub(false);
         try {
             const res = await api.openLiberalArtsLesson({ artKey, stageKey });
             if (res?.success && res.thread) {
@@ -293,6 +306,7 @@ export default function AchievementsPanel({
                 }
             }
         } catch (err) {
+            setErrorRequiresSub(err?.code === 'SUBSCRIPTION_REQUIRED');
             setErrorMsg(err.message || 'Failed to open lesson conversation.');
         } finally {
             setOpeningLessonKey(null);
@@ -300,10 +314,15 @@ export default function AchievementsPanel({
     };
 
     const handleOpenThreeDegreesLesson = async (degreeKey, unitKey) => {
+        if (!hasCourseAccess) {
+            if (onOpenSubscription) onOpenSubscription();
+            return;
+        }
         const lessonKey = getThreeDegreesLessonKey(degreeKey, unitKey);
         if (openingLessonKey) return;
         setOpeningLessonKey(`td:${lessonKey}`);
         setErrorMsg('');
+        setErrorRequiresSub(false);
         try {
             const res = await api.openThreeDegreesLesson({ degreeKey, unitKey });
             if (res?.success && res.thread) {
@@ -313,6 +332,7 @@ export default function AchievementsPanel({
                 }
             }
         } catch (err) {
+            setErrorRequiresSub(err?.code === 'SUBSCRIPTION_REQUIRED');
             setErrorMsg(err.message || 'Failed to open Three Degrees lesson.');
         } finally {
             setOpeningLessonKey(null);
@@ -490,7 +510,7 @@ export default function AchievementsPanel({
                             : 'text-neutral-300 hover:text-white hover:bg-neutral-900 font-semibold'
                     }`}
                 >
-                    <span>The Three Degrees</span>
+                    <span>{!hasCourseAccess ? '🔒 ' : ''}The Three Degrees</span>
                     <span className={`text-[10px] font-mono ${activeTrack === 'three_degrees' ? 'text-oxblood-700' : 'text-amber-300'}`}>
                         {threeDegreesSummary.completedUnits}/{threeDegreesSummary.totalUnits || THREE_DEGREES_TOTAL_UNITS}
                     </span>
@@ -504,7 +524,7 @@ export default function AchievementsPanel({
                             : 'text-neutral-300 hover:text-white hover:bg-neutral-900 font-semibold'
                     }`}
                 >
-                    <span>Seven Liberal Arts</span>
+                    <span>{!hasCourseAccess ? '🔒 ' : ''}Seven Liberal Arts</span>
                     <span className={`text-[10px] font-mono ${activeTrack === 'liberal_arts' ? 'text-oxblood-700' : 'text-amber-300'}`}>
                         {liberalArtsSummary.completedUnits}/{liberalArtsSummary.totalUnits || LIBERAL_ARTS_TOTAL_UNITS}
                     </span>
@@ -512,15 +532,26 @@ export default function AchievementsPanel({
             </div>
 
             {errorMsg && (
-                <div className="bg-rose-950/60 border border-rose-500/60 text-rose-100 rounded-xl p-3 text-xs flex items-center justify-between gap-3">
+                <div className="bg-rose-950/60 border border-rose-500/60 text-rose-100 rounded-xl p-3 text-xs flex flex-wrap items-center justify-between gap-3">
                     <span>{errorMsg}</span>
-                    <button
-                        type="button"
-                        onClick={() => setErrorMsg('')}
-                        className="text-rose-200 hover:text-white font-bold cursor-pointer"
-                    >
-                        ×
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                        {errorRequiresSub && onOpenSubscription && (
+                            <button
+                                type="button"
+                                onClick={onOpenSubscription}
+                                className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-neutral-950 text-[11px] font-bold cursor-pointer transition-colors"
+                            >
+                                Upgrade
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => { setErrorMsg(''); setErrorRequiresSub(false); }}
+                            className="text-rose-200 hover:text-white font-bold cursor-pointer"
+                        >
+                            ×
+                        </button>
+                    </div>
                 </div>
             )}
 
@@ -850,6 +881,31 @@ export default function AchievementsPanel({
                         </p>
                     </div>
 
+                    {!hasCourseAccess && (
+                        <div className="bg-gradient-to-r from-oxblood-950/90 via-neutral-950 to-amber-950/40 border border-amber-400/50 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-1">
+                                <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                                    🔒 Member Access Required
+                                </div>
+                                <div className="text-sm font-bold text-white">
+                                    Interactive Mastery Courses are part of Member Access
+                                </div>
+                                <p className="text-xs text-neutral-300 leading-relaxed max-w-2xl">
+                                    You can preview every lesson plan below on the Free Tier. Upgrade to Member Access (<strong className="text-amber-200">NZD $5/mo or $50/yr</strong>) to unlock all interactive tutoring lessons across The Three Degrees, Seven Liberal Arts, and every future course we add.
+                                </p>
+                            </div>
+                            {onOpenSubscription && (
+                                <button
+                                    type="button"
+                                    onClick={onOpenSubscription}
+                                    className="px-4 py-2.5 rounded-xl bg-white hover:bg-neutral-200 text-oxblood-900 text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors shadow-md"
+                                >
+                                    Upgrade to Member Access ➔
+                                </button>
+                            )}
+                        </div>
+                    )}
+
                     {/* 3 Degree Summary Cards */}
                     <div className="space-y-2">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1148,17 +1204,19 @@ export default function AchievementsPanel({
                                                                     </button>
                                                                     <button
                                                                         type="button"
-                                                                        disabled={Boolean(openingLessonKey)}
+                                                                        disabled={hasCourseAccess && Boolean(openingLessonKey)}
                                                                         onClick={() => handleOpenThreeDegreesLesson(degree.key, unit.key)}
                                                                         className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                                                                            isDone
+                                                                            !hasCourseAccess
+                                                                                ? 'bg-neutral-900 hover:bg-amber-950/50 border border-amber-400/50 text-amber-200 hover:text-white'
+                                                                                : isDone
                                                                                 ? 'bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 hover:text-white'
                                                                                 : hasOpenThread
                                                                                 ? 'bg-oxblood-900 hover:bg-oxblood-800 border border-oxblood-600 text-white'
                                                                                 : 'bg-white hover:bg-neutral-200 text-oxblood-900 shadow-sm'
                                                                         }`}
                                                                     >
-                                                                        {buttonLabel}
+                                                                        {!hasCourseAccess ? '🔒 Member Access' : buttonLabel}
                                                                     </button>
                                                                 </div>
                                                             </div>
@@ -1235,6 +1293,31 @@ export default function AchievementsPanel({
                             Each Art comprises five dialogue-based tutoring units: <span className="text-neutral-200 font-semibold">1. Origins</span>, <span className="text-neutral-200 font-semibold">2. Principles</span>, <span className="text-neutral-200 font-semibold">3. Practice</span>, <span className="text-neutral-200 font-semibold">4. Allegory</span>, and <span className="text-neutral-200 font-semibold">5. Mastery</span>. Your Mentor awards completion automatically once you master each unit, and every lesson thread stays open for review without counting against your regular conversation limit.
                         </p>
                     </div>
+
+                    {!hasCourseAccess && (
+                        <div className="bg-gradient-to-r from-oxblood-950/90 via-neutral-950 to-amber-950/40 border border-amber-400/50 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-1">
+                                <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                                    🔒 Member Access Required
+                                </div>
+                                <div className="text-sm font-bold text-white">
+                                    Interactive Mastery Courses are part of Member Access
+                                </div>
+                                <p className="text-xs text-neutral-300 leading-relaxed max-w-2xl">
+                                    You can preview every lesson plan below on the Free Tier. Upgrade to Member Access (<strong className="text-amber-200">NZD $5/mo or $50/yr</strong>) to unlock all interactive tutoring lessons across The Three Degrees, Seven Liberal Arts, and every future course we add.
+                                </p>
+                            </div>
+                            {onOpenSubscription && (
+                                <button
+                                    type="button"
+                                    onClick={onOpenSubscription}
+                                    className="px-4 py-2.5 rounded-xl bg-white hover:bg-neutral-200 text-oxblood-900 text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer transition-colors shadow-md"
+                                >
+                                    Upgrade to Member Access ➔
+                                </button>
+                            )}
+                        </div>
+                    )}
 
                     {/* 7 Liberal Art Summary Cards */}
                     <div className="space-y-2">
@@ -1489,17 +1572,19 @@ export default function AchievementsPanel({
                                                                 </button>
                                                                 <button
                                                                     type="button"
-                                                                    disabled={Boolean(openingLessonKey)}
+                                                                    disabled={hasCourseAccess && Boolean(openingLessonKey)}
                                                                     onClick={() => handleOpenLesson(art.key, stage.key)}
                                                                     className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                                                                        isDone
+                                                                        !hasCourseAccess
+                                                                            ? 'bg-neutral-900 hover:bg-amber-950/50 border border-amber-400/50 text-amber-200 hover:text-white'
+                                                                            : isDone
                                                                             ? 'bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 hover:text-white'
                                                                             : hasOpenThread
                                                                             ? 'bg-oxblood-900 hover:bg-oxblood-800 border border-oxblood-600 text-white'
                                                                             : 'bg-white hover:bg-neutral-200 text-oxblood-900 shadow-sm'
                                                                     }`}
                                                                 >
-                                                                    {buttonLabel}
+                                                                    {!hasCourseAccess ? '🔒 Member Access' : buttonLabel}
                                                                 </button>
                                                             </div>
                                                         </div>

@@ -13,18 +13,20 @@ export const SUBSCRIPTION_TIERS = {
     annualNzd: 0,
     maxThreads: 3,
     maxTurnsPerHour: 5,
-    maxTurnsPerWeek: 20
+    maxTurnsPerWeek: 20,
+    coursesEnabled: false
   },
   member: {
     id: 'member',
     label: 'Member Access',
-    tagline: 'Full ongoing access to the GLNZ Freemason Mentor across all your study threads.',
+    tagline: 'Full ongoing access to the GLNZ Freemason Mentor, all interactive Mastery Courses, and higher weekly quotas.',
     currency: 'NZD',
     monthlyNzd: 5,
     annualNzd: 50,
     maxThreads: 25,
     maxTurnsPerHour: 30,
-    maxTurnsPerWeek: 300
+    maxTurnsPerWeek: 300,
+    coursesEnabled: true
   }
 };
 
