@@ -122,7 +122,7 @@ function extractModelReplyText(rawText) {
     try {
         const parsed = JSON.parse(rawText);
         if (parsed && typeof parsed.reply === 'string') return parsed.reply;
-    } catch {}
+    } catch { /* fallback to raw text */ }
     return rawText;
 }
 
@@ -135,6 +135,7 @@ export default function GlobalProfileModal({
     onSettingsSaved = null,
     initialTab = 'profile',
     checkoutSuccess = false,
+    onDismissCheckoutSuccess = null,
     onRoleSynced = null
 }) {
     const { user } = useUser();
@@ -148,6 +149,8 @@ export default function GlobalProfileModal({
     const [errorMessage, setErrorMessage] = useState('');
     const [selectedThreadDetails, setSelectedThreadDetails] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [confirmingDeleteThreadId, setConfirmingDeleteThreadId] = useState(null);
+    const [threadErrorMsg, setThreadErrorMsg] = useState('');
     const [isCreating, setIsCreating] = useState(false);
     const [threadsOpen, setThreadsOpen] = useState(true);
     const [lessonsOpen, setLessonsOpen] = useState(true);
@@ -188,144 +191,142 @@ export default function GlobalProfileModal({
     });
     const [savingSliders, setSavingSliders] = useState(false);
     const [sliderSavedMsg, setSliderSavedMsg] = useState('');
+    const [sliderErrorMsg, setSliderErrorMsg] = useState('');
 
-    // Achievements summary state (Masonic Passport + The Three Degrees + Seven Liberal Arts)
-    const [passportSummary, setPassportSummary] = useState({
-        completedItems: 0,
-        totalItems: 35,
-        completedSections: 0,
-        totalSections: 4,
-        percent: 0
-    });
-    const [liberalArtsSummary, setLiberalArtsSummary] = useState({
-        completedUnits: 0,
-        totalUnits: 35,
-        completedArts: 0,
-        totalArts: 7,
-        percent: 0
-    });
-    const [threeDegreesSummary, setThreeDegreesSummary] = useState({
-        completedUnits: 0,
-        totalUnits: 15,
-        completedDegrees: 0,
-        totalDegrees: 3,
-        percent: 0
-    });
+    // Overall achievements summary (Masonic Passport + The Three Degrees + Seven Liberal Arts)
     const [overallAchievementsSummary, setOverallAchievementsSummary] = useState({
         earnedAchievements: 0,
         totalAchievements: 14
     });
 
     const handleSelectTab = (tab) => {
+        if (selectedTab === 'subscription' && tab !== 'subscription' && onDismissCheckoutSuccess) {
+            onDismissCheckoutSuccess();
+        }
+        setConfirmingDeleteThreadId(null);
+        setThreadErrorMsg('');
         setSelectedTab(tab);
         setMobileDetailOpen(true);
     };
 
     useEffect(() => {
-        if (!mobileDetailOpen) return undefined;
+        if (!mobileDetailOpen && !onClose) return undefined;
         const handleKeyDown = (e) => {
-            if (e.key === 'Escape') setMobileDetailOpen(false);
+            if (e.key === 'Escape') {
+                if (mobileDetailOpen) setMobileDetailOpen(false);
+                else if (onClose) onClose();
+            }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [mobileDetailOpen]);
-
-    const loadDashboard = async () => {
-        if (!userId) return;
-        setIsLoading(true);
-        setErrorMessage('');
-        try {
-            const threadsRes = await api.getThreads();
-            if (threadsRes?.success) {
-                setThreads(threadsRes.threads || []);
-                if (threadsRes.limits) setUserLimits(threadsRes.limits);
-                if (threadsRes.role) setUserRole(threadsRes.role);
-                if (threadsRes.passportSummary) setPassportSummary(threadsRes.passportSummary);
-                if (threadsRes.liberalArtsSummary) setLiberalArtsSummary(threadsRes.liberalArtsSummary);
-                if (threadsRes.threeDegreesSummary) setThreeDegreesSummary(threadsRes.threeDegreesSummary);
-                if (threadsRes.overallAchievementsSummary) setOverallAchievementsSummary(threadsRes.overallAchievementsSummary);
-                if (threadsRes.settings) {
-                    setSliders({
-                        slider_length: Number(threadsRes.settings.slider_length) || 0,
-                        slider_prose: Number(threadsRes.settings.slider_prose) || 0,
-                        slider_depth: Number(threadsRes.settings.slider_depth) || 0,
-                        slider_tone: Number(threadsRes.settings.slider_tone) || 0
-                    });
-                    setMasonicStage(threadsRes.settings.masonic_stage || 'public');
-                    setInitiatedDate(threadsRes.settings.initiated_date || '');
-                    setPassedDate(threadsRes.settings.passed_date || '');
-                    setRaisedDate(threadsRes.settings.raised_date || '');
-                    setAdvancedDate(threadsRes.settings.advanced_date || '');
-                    setAcknowledgedDate(threadsRes.settings.acknowledged_date || '');
-                    setExaltedDate(threadsRes.settings.exalted_date || '');
-                    const savedName = threadsRes.settings.display_name || '';
-                    if (!threadsRes.settings.profile_updated_at && !savedName) {
-                        const clerkFallbackName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim()
-                            || user?.fullName
-                            || '';
-                        setDisplayName(clerkFallbackName);
-                    } else {
-                        setDisplayName(savedName);
-                    }
-                    setPreferredLanguage(threadsRes.settings.preferred_language || 'English');
-                    const loadedLodges = Array.isArray(threadsRes.settings.affiliate_lodges)
-                        ? threadsRes.settings.affiliate_lodges
-                        : [];
-                    setAffiliateLodges(loadedLodges.length > 0 ? loadedLodges : ['']);
-                    const loadedChapters = Array.isArray(threadsRes.settings.royal_arch_chapters)
-                        ? threadsRes.settings.royal_arch_chapters
-                        : [];
-                    setRoyalArchChapters(loadedChapters.length > 0 ? loadedChapters : ['']);
-                    setSideOrders(Array.isArray(threadsRes.settings.side_orders)
-                        ? threadsRes.settings.side_orders
-                        : []);
-                    setGrandLodgeRole(threadsRes.settings.grand_lodge_role || '');
-                    setGrandLodgeRoleStatus(threadsRes.settings.grand_lodge_role_status || '');
-                    setGrandLodgeRoleOther(threadsRes.settings.grand_lodge_role_other || '');
-                }
-                if (Array.isArray(threadsRes.masonicStages) && threadsRes.masonicStages.length > 0) {
-                    setMasonicStages(threadsRes.masonicStages);
-                }
-                if (Array.isArray(threadsRes.grandLodgeRoles) && threadsRes.grandLodgeRoles.length > 0) {
-                    setGrandLodgeRoles(threadsRes.grandLodgeRoles);
-                }
-                if (Array.isArray(threadsRes.preferredLanguages) && threadsRes.preferredLanguages.length > 0) {
-                    setPreferredLanguages(threadsRes.preferredLanguages);
-                }
-            }
-        } catch (err) {
-            console.error(err);
-            setErrorMessage(err.message || 'Failed to load dashboard data.');
-        } finally {
-            setIsLoading(false);
-        }
-    };
+    }, [mobileDetailOpen, onClose]);
 
     useEffect(() => {
-        loadDashboard();
-    }, [userId]);
+        if (!userId) return undefined;
+        let cancelled = false;
+        api.getThreads()
+            .then((threadsRes) => {
+                if (cancelled) return;
+                if (threadsRes?.success) {
+                    setErrorMessage('');
+                    setThreads(threadsRes.threads || []);
+                    if (threadsRes.limits) setUserLimits(threadsRes.limits);
+                    if (threadsRes.role) setUserRole(threadsRes.role);
+                    if (threadsRes.overallAchievementsSummary) setOverallAchievementsSummary(threadsRes.overallAchievementsSummary);
+                    if (threadsRes.settings) {
+                        setSliders({
+                            slider_length: Number(threadsRes.settings.slider_length) || 0,
+                            slider_prose: Number(threadsRes.settings.slider_prose) || 0,
+                            slider_depth: Number(threadsRes.settings.slider_depth) || 0,
+                            slider_tone: Number(threadsRes.settings.slider_tone) || 0
+                        });
+                        setMasonicStage(threadsRes.settings.masonic_stage || 'public');
+                        setInitiatedDate(threadsRes.settings.initiated_date || '');
+                        setPassedDate(threadsRes.settings.passed_date || '');
+                        setRaisedDate(threadsRes.settings.raised_date || '');
+                        setAdvancedDate(threadsRes.settings.advanced_date || '');
+                        setAcknowledgedDate(threadsRes.settings.acknowledged_date || '');
+                        setExaltedDate(threadsRes.settings.exalted_date || '');
+                        const savedName = threadsRes.settings.display_name || '';
+                        if (!threadsRes.settings.profile_updated_at && !savedName) {
+                            const clerkFallbackName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim()
+                                || user?.fullName
+                                || '';
+                            setDisplayName(clerkFallbackName);
+                        } else {
+                            setDisplayName(savedName);
+                        }
+                        setPreferredLanguage(threadsRes.settings.preferred_language || 'English');
+                        const loadedLodges = Array.isArray(threadsRes.settings.affiliate_lodges)
+                            ? threadsRes.settings.affiliate_lodges
+                            : [];
+                        setAffiliateLodges(loadedLodges.length > 0 ? loadedLodges : ['']);
+                        const loadedChapters = Array.isArray(threadsRes.settings.royal_arch_chapters)
+                            ? threadsRes.settings.royal_arch_chapters
+                            : [];
+                        setRoyalArchChapters(loadedChapters.length > 0 ? loadedChapters : ['']);
+                        setSideOrders(Array.isArray(threadsRes.settings.side_orders)
+                            ? threadsRes.settings.side_orders
+                            : []);
+                        setGrandLodgeRole(threadsRes.settings.grand_lodge_role || '');
+                        setGrandLodgeRoleStatus(threadsRes.settings.grand_lodge_role_status || '');
+                        setGrandLodgeRoleOther(threadsRes.settings.grand_lodge_role_other || '');
+                    }
+                    if (Array.isArray(threadsRes.masonicStages) && threadsRes.masonicStages.length > 0) {
+                        setMasonicStages(threadsRes.masonicStages);
+                    }
+                    if (Array.isArray(threadsRes.grandLodgeRoles) && threadsRes.grandLodgeRoles.length > 0) {
+                        setGrandLodgeRoles(threadsRes.grandLodgeRoles);
+                    }
+                    if (Array.isArray(threadsRes.preferredLanguages) && threadsRes.preferredLanguages.length > 0) {
+                        setPreferredLanguages(threadsRes.preferredLanguages);
+                    }
+                }
+            })
+            .catch((err) => {
+                if (cancelled) return;
+                console.error(err);
+                setErrorMessage(err.message || 'Failed to load dashboard data.');
+            })
+            .finally(() => {
+                if (!cancelled) setIsLoading(false);
+            });
+        return () => { cancelled = true; };
+    }, [userId, user?.firstName, user?.lastName, user?.fullName]);
 
     useEffect(() => {
         if (
-            selectedTab !== 'profile' &&
-            selectedTab !== 'calendar' &&
-            selectedTab !== 'account' &&
-            selectedTab !== 'style' &&
-            selectedTab !== 'achievements' &&
-            selectedTab !== 'subscription'
+            selectedTab === 'profile' ||
+            selectedTab === 'calendar' ||
+            selectedTab === 'account' ||
+            selectedTab === 'style' ||
+            selectedTab === 'achievements' ||
+            selectedTab === 'subscription'
         ) {
-            setSelectedThreadDetails(null);
-            api.loadThread(selectedTab)
-                .then(data => {
-                    if (data?.success) {
-                        setSelectedThreadDetails({
-                            ...data.thread,
-                            history: data.history || []
-                        });
-                    }
-                })
-                .catch(console.error);
+            return undefined;
         }
+        let cancelled = false;
+        const controller = new AbortController();
+        api.loadThread(selectedTab, { signal: controller.signal })
+            .then(data => {
+                if (cancelled) return;
+                if (data?.success) {
+                    setThreadErrorMsg('');
+                    setSelectedThreadDetails({
+                        ...data.thread,
+                        history: data.history || []
+                    });
+                }
+            })
+            .catch((err) => {
+                if (cancelled || err?.name === 'AbortError') return;
+                console.error(err);
+                setThreadErrorMsg(err.message || 'Failed to load conversation details.');
+            });
+        return () => {
+            cancelled = true;
+            controller.abort();
+        };
     }, [selectedTab]);
 
     const handleNewConversation = async () => {
@@ -348,22 +349,25 @@ export default function GlobalProfileModal({
 
     const handleDeleteThread = async () => {
         if (!selectedThreadDetails || isDeleting) return;
-        const title = selectedThreadDetails.title || `Conversation #${selectedThreadDetails.id}`;
-        const confirmed = window.confirm(`Delete "${title}"? This removes the thread from your list. This cannot be undone.`);
-        if (!confirmed) return;
-
         const tid = selectedThreadDetails.id;
+        if (confirmingDeleteThreadId !== tid) {
+            setConfirmingDeleteThreadId(tid);
+            return;
+        }
+
         setIsDeleting(true);
+        setThreadErrorMsg('');
         try {
             await api.deleteThread(tid);
             setThreads(prev => prev.filter(t => t.id !== tid));
             setSelectedThreadDetails(null);
+            setConfirmingDeleteThreadId(null);
             setSelectedTab('profile');
             setMobileDetailOpen(false);
             if (onThreadDeleted) onThreadDeleted(tid);
         } catch (err) {
             console.error(err);
-            alert('Failed to delete conversation. Please try again.');
+            setThreadErrorMsg(err.message || 'Failed to delete conversation. Please try again.');
         } finally {
             setIsDeleting(false);
         }
@@ -511,6 +515,7 @@ export default function GlobalProfileModal({
         if (savingSliders) return;
         setSavingSliders(true);
         setSliderSavedMsg('');
+        setSliderErrorMsg('');
         try {
             const res = await api.updateSettings(sliders);
             if (res?.success) {
@@ -519,7 +524,7 @@ export default function GlobalProfileModal({
                 setTimeout(() => setSliderSavedMsg(''), 4000);
             }
         } catch (err) {
-            alert(err.message || 'Failed to save Mentor style settings.');
+            setSliderErrorMsg(err.message || 'Failed to save Mentor style settings.');
         } finally {
             setSavingSliders(false);
         }
@@ -566,9 +571,22 @@ export default function GlobalProfileModal({
     const isAtThreadLimit = Boolean(typeof maxThreads === 'number' && regularThreads.length >= maxThreads);
 
     const renderThreadDetails = () => {
-        if (!selectedThreadDetails) {
+        const isCurrentLoaded =
+            selectedThreadDetails &&
+            Number(selectedThreadDetails.id) === Number(selectedTab);
+        if (!isCurrentLoaded) {
+            if (threadErrorMsg) {
+                return (
+                    <div className="p-8 text-center">
+                        <div className="inline-block bg-rose-950/60 border border-rose-500/60 text-rose-100 text-xs rounded-xl px-4 py-3">
+                            {threadErrorMsg}
+                        </div>
+                    </div>
+                );
+            }
             return <div className="p-8 text-neutral-500 italic text-center">Loading conversation details...</div>;
         }
+        const isConfirmingDelete = confirmingDeleteThreadId === selectedThreadDetails.id;
         const modelMsgs = (selectedThreadDetails.history || []).filter(m => m.role === 'model');
         const lastReply = modelMsgs.length > 0
             ? extractModelReplyText(modelMsgs[modelMsgs.length - 1].parts?.[0]?.text || '')
@@ -584,6 +602,12 @@ export default function GlobalProfileModal({
                         {selectedThreadDetails.turn_count || 0} exchanges · Updated {selectedThreadDetails.updated_at || 'recently'}
                     </div>
                 </div>
+
+                {threadErrorMsg && (
+                    <div className="mb-4 bg-rose-950/60 border border-rose-500/60 text-rose-100 text-xs rounded-xl px-3.5 py-2.5 shrink-0">
+                        {threadErrorMsg}
+                    </div>
+                )}
 
                 <div className="flex-1 overflow-y-auto space-y-5 pr-1">
                     <div>
@@ -616,12 +640,23 @@ export default function GlobalProfileModal({
                         >
                             Export .MD
                         </button>
+                        {isConfirmingDelete && (
+                            <button
+                                onClick={() => setConfirmingDeleteThreadId(null)}
+                                disabled={isDeleting}
+                                className="text-neutral-300 hover:text-white text-[10px] font-bold uppercase tracking-wider border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 px-3 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+                        )}
                         <button
                             onClick={handleDeleteThread}
                             disabled={isDeleting}
-                            className="bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                            className={`text-white text-[10px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50 ${
+                                isConfirmingDelete ? 'bg-rose-700 hover:bg-rose-600 ring-1 ring-rose-300' : 'bg-rose-600 hover:bg-rose-500'
+                            }`}
                         >
-                            {isDeleting ? 'Deleting...' : 'Delete'}
+                            {isDeleting ? 'Deleting...' : isConfirmingDelete ? 'Confirm Delete' : 'Delete'}
                         </button>
                     </div>
                 </div>
@@ -883,21 +918,25 @@ export default function GlobalProfileModal({
                         }`}>
                             <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-neutral-100 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
                                 <input
-                                    type="checkbox"
+                                    type="radio"
+                                    name="grand-lodge-role-status"
+                                    value="present"
                                     disabled={!grandLodgeRole}
                                     checked={Boolean(grandLodgeRole && grandLodgeRoleStatus === 'present')}
                                     onChange={() => setGrandLodgeRoleStatus('present')}
-                                    className="w-4 h-4 accent-oxblood-600 rounded cursor-pointer disabled:cursor-not-allowed"
+                                    className="w-4 h-4 accent-oxblood-600 cursor-pointer disabled:cursor-not-allowed"
                                 />
                                 <span>Present</span>
                             </label>
                             <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-neutral-100 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
                                 <input
-                                    type="checkbox"
+                                    type="radio"
+                                    name="grand-lodge-role-status"
+                                    value="past"
                                     disabled={!grandLodgeRole}
                                     checked={Boolean(grandLodgeRole && grandLodgeRoleStatus === 'past')}
                                     onChange={() => setGrandLodgeRoleStatus('past')}
-                                    className="w-4 h-4 accent-oxblood-600 rounded cursor-pointer disabled:cursor-not-allowed"
+                                    className="w-4 h-4 accent-oxblood-600 cursor-pointer disabled:cursor-not-allowed"
                                 />
                                 <span>Past</span>
                             </label>
@@ -1183,7 +1222,8 @@ export default function GlobalProfileModal({
                 </button>
 
                 <div className="flex items-center gap-3">
-                    {sliderSavedMsg && <span className="text-xs text-emerald-400 font-semibold">{sliderSavedMsg}</span>}
+                    {sliderErrorMsg && <span className="text-xs text-rose-300 font-semibold">{sliderErrorMsg}</span>}
+                    {!sliderErrorMsg && sliderSavedMsg && <span className="text-xs text-emerald-400 font-semibold">{sliderSavedMsg}</span>}
                     <button
                         type="button"
                         onClick={handleSaveSliders}
@@ -1216,7 +1256,12 @@ export default function GlobalProfileModal({
             ? "fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4"
             : "h-full w-full flex items-center justify-center bg-neutral-950 p-2 sm:p-6 overflow-hidden"
         }>
-            <div className={`bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-7xl ${onClose ? 'h-[92vh] md:h-[85vh]' : 'h-full max-h-full'} flex flex-col overflow-hidden relative fade-in`}>
+            <div
+                role={onClose ? 'dialog' : undefined}
+                aria-modal={onClose ? 'true' : undefined}
+                aria-label={onClose ? 'Dashboard' : undefined}
+                className={`bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-7xl ${onClose ? 'h-[92vh] md:h-[85vh]' : 'h-full max-h-full'} flex flex-col overflow-hidden relative fade-in`}
+            >
                 {onClose && (
                     <button
                         onClick={onClose}
@@ -1476,9 +1521,6 @@ export default function GlobalProfileModal({
                                         onOpenProfile={() => handleSelectTab('profile')}
                                         onSummaryChange={(nextSummaries) => {
                                             if (!nextSummaries) return;
-                                            if (nextSummaries.passportSummary) setPassportSummary(nextSummaries.passportSummary);
-                                            if (nextSummaries.liberalArtsSummary) setLiberalArtsSummary(nextSummaries.liberalArtsSummary);
-                                            if (nextSummaries.threeDegreesSummary) setThreeDegreesSummary(nextSummaries.threeDegreesSummary);
                                             if (nextSummaries.overallSummary) setOverallAchievementsSummary(nextSummaries.overallSummary);
                                         }}
                                         onOpenLessonThread={(thread) => {
@@ -1490,6 +1532,7 @@ export default function GlobalProfileModal({
                                 ) : selectedTab === 'subscription' ? (
                                     <SubscriptionPanel
                                         checkoutSuccess={checkoutSuccess}
+                                        onDismissCheckoutSuccess={onDismissCheckoutSuccess}
                                         onRoleSynced={(newRole, newLimits) => {
                                             if (newRole) setUserRole(newRole);
                                             if (newLimits) setUserLimits(newLimits);

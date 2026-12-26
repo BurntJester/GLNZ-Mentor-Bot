@@ -1,11 +1,15 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
 
-function formatRelativeTime(isoString) {
+function getNowMs() {
+    return Date.now();
+}
+
+function formatRelativeTime(isoString, nowMs) {
     if (!isoString) return 'Never';
     const ts = Date.parse(isoString);
     if (Number.isNaN(ts)) return 'Never';
-    const diffMs = Math.max(0, Date.now() - ts);
+    const diffMs = Math.max(0, nowMs - ts);
     const mins = Math.floor(diffMs / 60_000);
     if (mins < 1) return 'Just now';
     if (mins < 60) return `${mins}m ago`;
@@ -19,19 +23,24 @@ function formatRelativeTime(isoString) {
 
 export default function AdminModerationModal({ onClose }) {
     const [activeTab, setActiveTab] = useState('incidents');
+    const [profileSubTab, setProfileSubTab] = useState('global'); // 'global' | 'graduate'
     const [logs, setLogs] = useState([]);
     const [bans, setBans] = useState([]);
     const [usage, setUsage] = useState([]);
-    const [myProfiles, setMyProfiles] = useState({ globalProfile: [] });
+    const [myProfiles, setMyProfiles] = useState({ globalProfile: [], graduateProfile: null });
     const [selectedIncident, setSelectedIncident] = useState(null);
     const [loading, setLoading] = useState(true);
     const [updatingUser, setUpdatingUser] = useState(false);
+    const [actionError, setActionError] = useState('');
     const [library, setLibrary] = useState(null);
     const [syncingLibrary, setSyncingLibrary] = useState(false);
+    const [confirmForceSync, setConfirmForceSync] = useState(false);
     const [syncFeedback, setSyncFeedback] = useState(null);
+    const [nowMs, setNowMs] = useState(() => Date.now());
 
     const loadData = async () => {
         setLoading(true);
+        setActionError('');
         try {
             const [res, libRes] = await Promise.all([
                 api.getAdminModeration(),
@@ -41,16 +50,16 @@ export default function AdminModerationModal({ onClose }) {
                 setLogs(res.logs || []);
                 setBans(res.bans || []);
                 setUsage(res.usage || []);
-                setMyProfiles(res.myProfiles || { globalProfile: [] });
-                if (!selectedIncident && res.logs?.length > 0) {
-                    setSelectedIncident(res.logs[0]);
-                }
+                setMyProfiles(res.myProfiles || { globalProfile: [], graduateProfile: null });
+                setNowMs(getNowMs());
+                setSelectedIncident(prev => prev || (res.logs?.length > 0 ? res.logs[0] : null));
             }
             if (libRes?.success) {
                 setLibrary(libRes);
             }
         } catch (err) {
             console.error('Failed to load admin data:', err);
+            setActionError(err.message || 'Failed to load admin data.');
         } finally {
             setLoading(false);
         }
@@ -58,10 +67,11 @@ export default function AdminModerationModal({ onClose }) {
 
     const handleSyncLibrary = async (force = false) => {
         if (syncingLibrary) return;
-        if (force) {
-            const ok = window.confirm('Force re-index will re-download and re-embed every document in Google Drive. Continue?');
-            if (!ok) return;
+        if (force && !confirmForceSync) {
+            setConfirmForceSync(true);
+            return;
         }
+        setConfirmForceSync(false);
         setSyncingLibrary(true);
         setSyncFeedback(null);
         try {
@@ -101,12 +111,48 @@ export default function AdminModerationModal({ onClose }) {
     };
 
     useEffect(() => {
-        loadData();
+        let cancelled = false;
+        Promise.all([
+            api.getAdminModeration(),
+            api.getAdminLibrary().catch(() => null)
+        ])
+            .then(([res, libRes]) => {
+                if (cancelled) return;
+                if (res?.success) {
+                    setLogs(res.logs || []);
+                    setBans(res.bans || []);
+                    setUsage(res.usage || []);
+                    setMyProfiles(res.myProfiles || { globalProfile: [], graduateProfile: null });
+                    setNowMs(Date.now());
+                    if (res.logs?.length > 0) setSelectedIncident(res.logs[0]);
+                }
+                if (libRes?.success) setLibrary(libRes);
+            })
+            .catch(err => {
+                if (!cancelled) {
+                    console.error('Failed to load admin data:', err);
+                    setActionError(err.message || 'Failed to load admin data.');
+                }
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => { cancelled = true; };
     }, []);
+
+    useEffect(() => {
+        if (!onClose) return undefined;
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     const handleSetBanStatus = async (userId, userEmail, status, reason, incidentId) => {
         if (!userId || updatingUser) return;
         setUpdatingUser(true);
+        setActionError('');
         try {
             await api.setAdminUserBanStatus({
                 targetUserId: userId,
@@ -117,7 +163,7 @@ export default function AdminModerationModal({ onClose }) {
             });
             await loadData();
         } catch (err) {
-            alert(err.message || 'Failed to update ban status');
+            setActionError(err.message || 'Failed to update ban status');
         } finally {
             setUpdatingUser(false);
         }
@@ -125,7 +171,7 @@ export default function AdminModerationModal({ onClose }) {
 
     const getBanForUser = (uid) => bans.find(b => b.user_id === uid);
 
-    const sevenDaysCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const sevenDaysCutoff = nowMs - 7 * 24 * 60 * 60 * 1000;
     const totalThreadsAll = usage.reduce((sum, u) => sum + (u.totalThreads || 0), 0);
     const activeUsers7d = usage.filter(u => u.lastActiveAt && Date.parse(u.lastActiveAt) >= sevenDaysCutoff).length;
     const total7dTurnsPerDay = Number(
@@ -140,9 +186,20 @@ export default function AdminModerationModal({ onClose }) {
         c => (c.summary && c.summary.trim()) || (Array.isArray(c.bullets) && c.bullets.length > 0)
     ).length;
 
+    const gradProfile = myProfiles?.graduateProfile || {};
+    const gradDegrees = Object.values(gradProfile.completed_degrees || {});
+    const gradArts = Object.values(gradProfile.completed_arts || {});
+    const gradUnits = Object.values(gradProfile.completed_units || {});
+    const gradSections = Object.values(gradProfile.completed_sections || {});
+
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-2 sm:p-4">
-            <div className="bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden">
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Admin Control Panel"
+                className="bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden"
+            >
                 {/* Header */}
                 <div className="px-4 sm:px-6 py-4 border-b border-oxblood-700/70 bg-oxblood-900 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3">
@@ -236,6 +293,19 @@ export default function AdminModerationModal({ onClose }) {
                         </span>
                     </button>
                 </div>
+
+                {actionError && (
+                    <div className="mx-4 sm:mx-6 mt-3 p-3 rounded-xl bg-rose-950/60 border border-rose-500/60 text-rose-100 text-xs flex items-center justify-between gap-2 shrink-0">
+                        <span>{actionError}</span>
+                        <button
+                            type="button"
+                            onClick={() => setActionError('')}
+                            className="text-rose-200 hover:text-white font-bold cursor-pointer"
+                        >
+                            ×
+                        </button>
+                    </div>
+                )}
 
                 {/* Body */}
                 {activeTab === 'incidents' ? (
@@ -426,15 +496,15 @@ export default function AdminModerationModal({ onClose }) {
                         </div>
                     </div>
 
-                    {/* Players Table */}
+                    {/* Users Table */}
                     <div className="flex-1 overflow-auto p-4 sm:p-5">
                         {loading ? (
                             <div className="h-full flex items-center justify-center text-xs text-neutral-500">
-                                Loading player usage metrics...
+                                Loading user usage metrics...
                             </div>
                         ) : usage.length === 0 ? (
                             <div className="h-full flex items-center justify-center text-xs text-neutral-500 italic">
-                                No players recorded yet.
+                                No users recorded yet.
                             </div>
                         ) : (
                             <div className="border border-neutral-800 rounded-xl overflow-hidden bg-neutral-950/70">
@@ -455,11 +525,6 @@ export default function AdminModerationModal({ onClose }) {
                                         <tbody className="divide-y divide-neutral-800/70">
                                             {usage.map(player => {
                                                 const isAdmin = player.status === 'Admin';
-                                                const isWife = player.status === 'Wife';
-                                                const isAlpha = player.status === 'Alpha';
-                                                const isTier3 = player.status === 'Tier 3';
-                                                const isTier2 = player.status === 'Tier 2';
-                                                const isTier1 = player.status === 'Tier 1';
                                                 return (
                                                     <tr key={player.userId} className="hover:bg-neutral-900/75 transition-colors">
                                                         <td className="py-3 px-4">
@@ -506,9 +571,9 @@ export default function AdminModerationModal({ onClose }) {
                                                         </td>
                                                         <td
                                                             className="py-3 px-3 whitespace-nowrap text-neutral-300"
-                                                            title={player.lastActiveAt ? new Date(player.lastActiveAt).toLocaleString() : 'No campaign activity recorded'}
+                                                            title={player.lastActiveAt ? new Date(player.lastActiveAt).toLocaleString() : 'No activity recorded'}
                                                         >
-                                                            {formatRelativeTime(player.lastActiveAt)}
+                                                            {formatRelativeTime(player.lastActiveAt, nowMs)}
                                                         </td>
                                                         <td className="py-3 px-3 text-right font-mono">
                                                             <div className="font-bold text-white">{player.rolling7dTurnsPerDay}</div>
@@ -554,7 +619,7 @@ export default function AdminModerationModal({ onClose }) {
                             <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Last Sync</div>
                             <div className="flex items-center gap-2 mt-1">
                                 <span className="text-sm font-bold text-white">
-                                    {formatRelativeTime(library?.syncStatus?.lastSyncAt)}
+                                    {formatRelativeTime(library?.syncStatus?.lastSyncAt, nowMs)}
                                 </span>
                                 <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase border ${
                                     library?.syncStatus?.status === 'ok'
@@ -584,12 +649,26 @@ export default function AdminModerationModal({ onClose }) {
                             >
                                 {syncingLibrary || library?.syncing ? 'Syncing...' : 'Sync Library Now'}
                             </button>
+                            {confirmForceSync && (
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmForceSync(false)}
+                                    disabled={syncingLibrary}
+                                    className="px-3 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+                            )}
                             <button
                                 onClick={() => handleSyncLibrary(true)}
                                 disabled={syncingLibrary || Boolean(library?.syncing) || !library?.configured}
-                                className="px-3.5 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className={`px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
+                                    confirmForceSync
+                                        ? 'bg-amber-600 hover:bg-amber-500 border border-amber-300 text-white'
+                                        : 'bg-neutral-950 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white'
+                                }`}
                             >
-                                Force Re-Index All
+                                {confirmForceSync ? 'Confirm Re-Index All' : 'Force Re-Index All'}
                             </button>
                         </div>
                     </div>
@@ -681,7 +760,7 @@ export default function AdminModerationModal({ onClose }) {
                                                         className="py-3 px-4 text-right whitespace-nowrap text-neutral-400"
                                                         title={doc.synced_at ? new Date(doc.synced_at).toLocaleString() : ''}
                                                     >
-                                                        {formatRelativeTime(doc.synced_at)}
+                                                        {formatRelativeTime(doc.synced_at, nowMs)}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -737,7 +816,7 @@ export default function AdminModerationModal({ onClose }) {
                                                             className="py-2.5 px-4 text-right whitespace-nowrap text-neutral-400"
                                                             title={src.synced_at ? new Date(src.synced_at).toLocaleString() : ''}
                                                         >
-                                                            {formatRelativeTime(src.synced_at)}
+                                                            {formatRelativeTime(src.synced_at, nowMs)}
                                                         </td>
                                                     </tr>
                                                 ))}
@@ -753,12 +832,34 @@ export default function AdminModerationModal({ onClose }) {
                 <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-neutral-900">
                     <div className="px-4 sm:px-6 py-3 border-b border-neutral-800 bg-neutral-950/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider bg-amber-950/60 border border-amber-400/50 text-amber-200 flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setProfileSubTab('global')}
+                                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer border transition-colors ${
+                                    profileSubTab === 'global'
+                                        ? 'bg-amber-950/60 border-amber-400/50 text-amber-200'
+                                        : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
+                                }`}
+                            >
                                 <span>Global User Profile</span>
                                 <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-neutral-950 text-white">
                                     {populatedGlobalCount}/10
                                 </span>
-                            </span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setProfileSubTab('graduate')}
+                                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer border transition-colors ${
+                                    profileSubTab === 'graduate'
+                                        ? 'bg-emerald-950/60 border-emerald-400/50 text-emerald-200'
+                                        : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
+                                }`}
+                            >
+                                <span>Graduate Profile</span>
+                                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-neutral-950 text-white">
+                                    {gradUnits.length} units
+                                </span>
+                            </button>
                         </div>
                     </div>
 
@@ -767,6 +868,90 @@ export default function AdminModerationModal({ onClose }) {
                             <div className="h-full flex items-center justify-center text-xs text-neutral-500">
                                 Loading your hidden profile...
                             </div>
+                        ) : profileSubTab === 'graduate' ? (
+                            <>
+                                <div className="p-3.5 rounded-xl bg-neutral-950 border border-emerald-400/30 text-xs text-neutral-300">
+                                    <span className="font-bold text-emerald-200 uppercase tracking-wider mr-1.5">Admin Read-Only View:</span>
+                                    Your Mastery Course completion records across The Three Degrees and Seven Liberal Arts.
+                                </div>
+                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                                    <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Completed Degrees</div>
+                                        <div className="text-xl font-black text-amber-200 mt-0.5">{gradDegrees.length}</div>
+                                    </div>
+                                    <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Completed Arts</div>
+                                        <div className="text-xl font-black text-amber-200 mt-0.5">{gradArts.length}</div>
+                                    </div>
+                                    <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Completed Units</div>
+                                        <div className="text-xl font-black text-white mt-0.5">{gradUnits.length}</div>
+                                    </div>
+                                    <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3">
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Mastered Sections</div>
+                                        <div className="text-xl font-black text-emerald-300 mt-0.5">{gradSections.length}</div>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                    <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 space-y-2.5">
+                                        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-200">
+                                            Completed Degrees &amp; Liberal Arts ({gradDegrees.length + gradArts.length})
+                                        </h3>
+                                        {gradDegrees.length === 0 && gradArts.length === 0 ? (
+                                            <p className="text-xs text-neutral-500 italic">None completed yet.</p>
+                                        ) : (
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {[...gradDegrees, ...gradArts].map(item => (
+                                                    <span
+                                                        key={item.code}
+                                                        title={item.completed_at ? new Date(item.completed_at).toLocaleString() : ''}
+                                                        className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-amber-950/60 border border-amber-400/40 text-amber-200"
+                                                    >
+                                                        {item.code}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 space-y-2.5">
+                                        <h3 className="text-xs font-bold uppercase tracking-wider text-white">
+                                            Completed Units ({gradUnits.length})
+                                        </h3>
+                                        {gradUnits.length === 0 ? (
+                                            <p className="text-xs text-neutral-500 italic">None completed yet.</p>
+                                        ) : (
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {gradUnits.map(unit => (
+                                                    <span
+                                                        key={unit.code}
+                                                        title={unit.note || (unit.completed_at ? new Date(unit.completed_at).toLocaleString() : '')}
+                                                        className="px-2.5 py-1 rounded-full text-[10px] font-mono bg-neutral-900 border border-neutral-700 text-neutral-200"
+                                                    >
+                                                        {unit.code}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 space-y-2.5">
+                                    <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-200">
+                                        Mastered Sections ({gradSections.length})
+                                    </h3>
+                                    {gradSections.length === 0 ? (
+                                        <p className="text-xs text-neutral-500 italic">No individual sections recorded yet.</p>
+                                    ) : (
+                                        <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                                            {gradSections.map(sec => (
+                                                <div key={sec.code} className="flex items-start gap-2 text-xs bg-neutral-900/60 border border-neutral-800 rounded-lg px-3 py-2">
+                                                    <span className="font-mono text-[10px] font-bold text-emerald-300 shrink-0 mt-0.5">{sec.code}</span>
+                                                    <span className="text-neutral-300 leading-snug">{sec.summary || sec.unit_code || 'Mastered'}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </>
                         ) : (
                             <>
                                 <div className="p-3.5 rounded-xl bg-neutral-950 border border-amber-400/30 text-xs text-neutral-300">

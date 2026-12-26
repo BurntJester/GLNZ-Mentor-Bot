@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { api } from '../api';
 
 function formatCountdown(targetMs, nowMs) {
@@ -57,7 +57,7 @@ function QuotaProgressBar({ title, subLabel, windowData, nowMs, barColorClass = 
     );
 }
 
-export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynced = null }) {
+export default function SubscriptionPanel({ checkoutSuccess = false, onDismissCheckoutSuccess = null, onRoleSynced = null }) {
     const [billing, setBilling] = useState(null);
     const [loading, setLoading] = useState(true);
     const [interval, setBillingInterval] = useState('month');
@@ -66,6 +66,11 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
     const [busySync, setBusySync] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
     const [nowMs, setNowMs] = useState(() => Date.now());
+    const onRoleSyncedRef = useRef(onRoleSynced);
+
+    useEffect(() => {
+        onRoleSyncedRef.current = onRoleSynced;
+    }, [onRoleSynced]);
 
     const loadBilling = async () => {
         setLoading(true);
@@ -74,8 +79,8 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
             const res = await api.getBillingStatus();
             if (res.success) {
                 setBilling(res);
-                if (onRoleSynced && res.role) {
-                    onRoleSynced(res.role, res.limits);
+                if (onRoleSyncedRef.current && res.role) {
+                    onRoleSyncedRef.current(res.role, res.limits);
                 }
             }
         } catch (err) {
@@ -87,7 +92,27 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
     };
 
     useEffect(() => {
-        loadBilling();
+        let cancelled = false;
+        api.getBillingStatus()
+            .then((res) => {
+                if (cancelled) return;
+                if (res.success) {
+                    setErrorMsg('');
+                    setBilling(res);
+                    if (onRoleSyncedRef.current && res.role) {
+                        onRoleSyncedRef.current(res.role, res.limits);
+                    }
+                }
+            })
+            .catch((err) => {
+                if (cancelled) return;
+                console.error('Failed to load billing status:', err);
+                setErrorMsg(err.message || 'Failed to load billing status.');
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => { cancelled = true; };
     }, [checkoutSuccess]);
 
     useEffect(() => {
@@ -102,7 +127,7 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
         try {
             const res = await api.createBillingCheckout({ tier: tierId, interval });
             if (isSafeBillingRedirectUrl(res?.url)) {
-                window.location.href = res.url;
+                window.location.assign(res.url);
             } else {
                 throw new Error(res?.url ? 'Received an untrusted billing redirect URL.' : 'Checkout URL was not returned.');
             }
@@ -119,7 +144,7 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
         try {
             const res = await api.createBillingPortal();
             if (isSafeBillingRedirectUrl(res?.url)) {
-                window.location.href = res.url;
+                window.location.assign(res.url);
             } else {
                 throw new Error(res?.url ? 'Received an untrusted billing redirect URL.' : 'Customer portal URL was not returned.');
             }
@@ -177,11 +202,23 @@ export default function SubscriptionPanel({ checkoutSuccess = false, onRoleSynce
             </div>
 
             {checkoutSuccess && (
-                <div className="p-4 rounded-xl bg-emerald-950/60 border border-emerald-400/50 text-emerald-100 text-xs flex items-center gap-3">
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 font-black uppercase text-[10px]">
-                        Success
-                    </span>
-                    <span>Your Polar checkout completed and your Member Access plan is active!</span>
+                <div className="p-4 rounded-xl bg-emerald-950/60 border border-emerald-400/50 text-emerald-100 text-xs flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 font-black uppercase text-[10px] shrink-0">
+                            Success
+                        </span>
+                        <span>Your Polar checkout completed and your Member Access plan is active!</span>
+                    </div>
+                    {onDismissCheckoutSuccess && (
+                        <button
+                            type="button"
+                            onClick={onDismissCheckoutSuccess}
+                            aria-label="Dismiss checkout confirmation"
+                            className="text-emerald-200 hover:text-white font-bold text-sm leading-none px-1 cursor-pointer shrink-0"
+                        >
+                            ×
+                        </button>
+                    )}
                 </div>
             )}
 

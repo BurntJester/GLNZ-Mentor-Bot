@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { api } from '../api';
 import {
     PASSPORT_META_INFO,
@@ -76,7 +76,14 @@ export default function AchievementsPanel({
     // Masonic Passport state
     const [progressMap, setProgressMap] = useState({});
     const [achievements, setAchievements] = useState([]);
-    const [savingItemKey, setSavingItemKey] = useState(null);
+    const [savingItemKeys, setSavingItemKeys] = useState({});
+    const inFlightPassportRef = useRef(0);
+    const summariesRef = useRef({
+        passportSummary: null,
+        liberalArtsSummary: null,
+        threeDegreesSummary: null,
+        onSummaryChange: null
+    });
     const [bannerAchievement, setBannerAchievement] = useState(null);
     const [activeSectionFilter, setActiveSectionFilter] = useState('all');
     const [collapsedSections, setCollapsedSections] = useState({});
@@ -149,12 +156,22 @@ export default function AchievementsPanel({
         [tdAchievements]
     );
 
+    useEffect(() => {
+        summariesRef.current = {
+            passportSummary,
+            liberalArtsSummary,
+            threeDegreesSummary,
+            onSummaryChange
+        };
+    }, [passportSummary, liberalArtsSummary, threeDegreesSummary, onSummaryChange]);
+
     const emitSummaries = (nextPassportSummary, nextLaSummary, nextTdSummary) => {
-        if (!onSummaryChange) return;
-        const pSum = nextPassportSummary || passportSummary;
-        const lSum = nextLaSummary || liberalArtsSummary;
-        const tSum = nextTdSummary || threeDegreesSummary;
-        onSummaryChange({
+        const { onSummaryChange: cb, passportSummary: curP, liberalArtsSummary: curL, threeDegreesSummary: curT } = summariesRef.current;
+        if (!cb) return;
+        const pSum = nextPassportSummary || curP;
+        const lSum = nextLaSummary || curL;
+        const tSum = nextTdSummary || curT;
+        cb({
             passportSummary: pSum,
             liberalArtsSummary: lSum,
             threeDegreesSummary: tSum,
@@ -173,8 +190,6 @@ export default function AchievementsPanel({
 
     useEffect(() => {
         let cancelled = false;
-        setLoading(true);
-        setErrorMsg('');
 
         api.getAchievements()
             .then(res => {
@@ -195,11 +210,12 @@ export default function AchievementsPanel({
                     setTdGraduateProfile(td.graduateProfile || null);
                     setTdOpenThreads(td.openThreadsByLessonKey || {});
                     setTdAchievements(Array.isArray(td.achievements) ? td.achievements : []);
-                    if (onSummaryChange) {
-                        const pSum = res.summary || passportSummary;
-                        const lSum = la.summary || liberalArtsSummary;
-                        const tSum = td.summary || threeDegreesSummary;
-                        onSummaryChange({
+                    const { onSummaryChange: cb, passportSummary: curP, liberalArtsSummary: curL, threeDegreesSummary: curT } = summariesRef.current;
+                    if (cb) {
+                        const pSum = res.summary || curP;
+                        const lSum = la.summary || curL;
+                        const tSum = td.summary || curT;
+                        cb({
                             passportSummary: pSum,
                             liberalArtsSummary: lSum,
                             threeDegreesSummary: tSum,
@@ -236,8 +252,6 @@ export default function AchievementsPanel({
             completed_date: '',
             notes: ''
         };
-        const prevProgress = progressMap;
-        const prevPassportSummary = passportSummary;
 
         const hasCompleted = Object.prototype.hasOwnProperty.call(updates, 'completed');
         const hasDate = Object.prototype.hasOwnProperty.call(updates, 'completedDate');
@@ -248,19 +262,21 @@ export default function AchievementsPanel({
             nextCompleted = true;
         }
 
-        const optimisticProgress = {
-            ...progressMap,
-            [itemKey]: {
-                ...prevEntry,
-                item_key: itemKey,
-                completed: nextCompleted,
-                completed_date: nextDate
-            }
-        };
-
-        setProgressMap(optimisticProgress);
+        setProgressMap(prev => {
+            const current = prev[itemKey] || prevEntry;
+            return {
+                ...prev,
+                [itemKey]: {
+                    ...current,
+                    item_key: itemKey,
+                    completed: nextCompleted,
+                    completed_date: nextDate
+                }
+            };
+        });
         setErrorMsg('');
-        setSavingItemKey(itemKey);
+        inFlightPassportRef.current += 1;
+        setSavingItemKeys(prev => ({ ...prev, [itemKey]: true }));
 
         try {
             const res = await api.updatePassportItem({
@@ -268,22 +284,31 @@ export default function AchievementsPanel({
                 ...(hasCompleted ? { completed: nextCompleted } : {}),
                 ...(hasDate ? { completedDate: nextDate } : {})
             });
+            inFlightPassportRef.current = Math.max(0, inFlightPassportRef.current - 1);
             if (res?.success) {
-                setProgressMap(res.progress || optimisticProgress);
+                if (inFlightPassportRef.current === 0 && res.progress) {
+                    setProgressMap(res.progress);
+                } else if (res.item) {
+                    setProgressMap(prev => ({ ...prev, [itemKey]: res.item }));
+                }
                 setAchievements(Array.isArray(res.achievements) ? res.achievements : []);
                 if (res.summary) {
-                    emitSummaries(res.summary, liberalArtsSummary);
+                    emitSummaries(res.summary, null, null);
                 }
                 if (res.newlyUnlockedAchievement) {
                     setBannerAchievement(res.newlyUnlockedAchievement);
                 }
             }
         } catch (err) {
-            setProgressMap(prevProgress);
-            emitSummaries(prevPassportSummary, liberalArtsSummary);
+            inFlightPassportRef.current = Math.max(0, inFlightPassportRef.current - 1);
+            setProgressMap(prev => ({ ...prev, [itemKey]: prevEntry }));
             setErrorMsg(err.message || 'Could not update activity. Please try again.');
         } finally {
-            setSavingItemKey(null);
+            setSavingItemKeys(prev => {
+                const next = { ...prev };
+                delete next[itemKey];
+                return next;
+            });
         }
     };
 
@@ -770,7 +795,7 @@ export default function AchievementsPanel({
                                                 const entry = progressMap[item.key] || {};
                                                 const isDone = Boolean(entry.completed);
                                                 const dateVal = entry.completed_date || '';
-                                                const isSaving = savingItemKey === item.key;
+                                                const isSaving = Boolean(savingItemKeys[item.key]);
 
                                                 return (
                                                     <div

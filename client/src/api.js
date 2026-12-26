@@ -17,7 +17,7 @@ async function authFetch(url, options = {}) {
 async function handleResponse(res, fallbackErrorMsg) {
     if (!res.ok) {
         let errData = {};
-        try { errData = await res.json(); } catch {}
+        try { errData = await res.json(); } catch { /* ignore non-JSON error body */ }
         const err = new Error(errData.error || fallbackErrorMsg);
         err.status = res.status;
         err.code = errData.code;
@@ -76,8 +76,8 @@ export const api = {
         return handleResponse(res, 'Failed to create conversation');
     },
 
-    async loadThread(threadId) {
-        const res = await authFetch(`${API_BASE}/threads/${threadId}/load`);
+    async loadThread(threadId, { signal } = {}) {
+        const res = await authFetch(`${API_BASE}/threads/${threadId}/load`, { signal });
         return handleResponse(res, 'Failed to load conversation');
     },
 
@@ -104,19 +104,20 @@ export const api = {
         return handleResponse(res, 'Failed to delete conversation');
     },
 
-    async sendChat(threadId, text, onEvent) {
+    async sendChat(threadId, text, onEvent, { signal } = {}) {
         const res = await authFetch(`${API_BASE}/chat`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'text/event-stream'
             },
-            body: JSON.stringify({ threadId, userInput: text })
+            body: JSON.stringify({ threadId, userInput: text }),
+            signal
         });
 
         if (!res.ok) {
             let errData = {};
-            try { errData = await res.json(); } catch {}
+            try { errData = await res.json(); } catch { /* ignore non-JSON error body */ }
             const err = new Error(errData.error || 'Failed to send message');
             err.status = res.status;
             err.code = errData.code;
@@ -129,6 +130,19 @@ export const api = {
         const decoder = new TextDecoder('utf-8');
         let buffer = '';
 
+        const processSseLine = (line) => {
+            if (!line.trim().startsWith('data:')) return;
+            try {
+                const jsonStr = line.replace(/^data:\s*/, '').trim();
+                if (jsonStr) {
+                    const data = JSON.parse(jsonStr);
+                    onEvent(data);
+                }
+            } catch (e) {
+                console.error('Error parsing SSE data chunk:', e, line);
+            }
+        };
+
         while (true) {
             const { value, done } = await reader.read();
             if (done) break;
@@ -138,17 +152,14 @@ export const api = {
             buffer = lines.pop();
 
             for (const line of lines) {
-                if (line.trim().startsWith('data:')) {
-                    try {
-                        const jsonStr = line.replace(/^data:\s*/, '').trim();
-                        if (jsonStr) {
-                            const data = JSON.parse(jsonStr);
-                            onEvent(data);
-                        }
-                    } catch (e) {
-                        console.error('Error parsing SSE data chunk:', e, line);
-                    }
-                }
+                processSseLine(line);
+            }
+        }
+
+        buffer += decoder.decode();
+        if (buffer) {
+            for (const line of buffer.split('\n')) {
+                processSseLine(line);
             }
         }
     },

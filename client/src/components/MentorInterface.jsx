@@ -66,13 +66,31 @@ function parseModelMessage(rawText) {
                 suggested_topics: Array.isArray(parsed.suggested_topics) ? parsed.suggested_topics.slice(0, 2) : []
             };
         }
-    } catch {}
+    } catch { /* fallback to raw text */ }
     return { reply: String(rawText || ''), suggested_topics: [] };
 }
 
 function renderInlineFormatted(text) {
-    const parts = String(text || '').split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+    const parts = String(text || '').split(/(\[[^\]\n]+\]\([^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
     return parts.map((part, idx) => {
+        const linkMatch = /^\[([^\]\n]+)\]\(([^)\s]+)\)$/.exec(part);
+        if (linkMatch) {
+            const [, label, rawUrl] = linkMatch;
+            if (/^https?:\/\//i.test(rawUrl)) {
+                return (
+                    <a
+                        key={idx}
+                        href={rawUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-amber-300 hover:text-amber-200 underline break-words"
+                    >
+                        {label}
+                    </a>
+                );
+            }
+            return label;
+        }
         if (part.startsWith('**') && part.endsWith('**')) {
             return <strong key={idx} className="font-bold text-white">{part.slice(2, -2)}</strong>;
         }
@@ -86,39 +104,214 @@ function renderInlineFormatted(text) {
     });
 }
 
+function parseTableCells(line) {
+    return line
+        .trim()
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map(cell => cell.trim());
+}
+
+function isTableSeparatorLine(line) {
+    const trimmed = line.trim();
+    if (!trimmed.includes('|')) return false;
+    const cells = parseTableCells(trimmed);
+    return cells.length > 0 && cells.every(c => /^:?-{3,}:?$/.test(c));
+}
+
 function FormattedMessage({ text }) {
-    const blocks = String(text || '').split(/\n{2,}/);
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    const blocks = [];
+    let i = 0;
+
+    while (i < lines.length) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        if (!trimmed) {
+            i += 1;
+            continue;
+        }
+
+        // Fenced code block
+        if (/^```/.test(trimmed)) {
+            const codeLines = [];
+            i += 1;
+            while (i < lines.length && !/^```/.test(lines[i].trim())) {
+                codeLines.push(lines[i]);
+                i += 1;
+            }
+            if (i < lines.length) i += 1;
+            blocks.push({ type: 'code', content: codeLines.join('\n') });
+            continue;
+        }
+
+        // Horizontal rule
+        if (/^([-*_]){3,}$/.test(trimmed)) {
+            blocks.push({ type: 'hr' });
+            i += 1;
+            continue;
+        }
+
+        // Heading
+        if (/^#{1,3}\s+/.test(trimmed)) {
+            blocks.push({ type: 'heading', text: trimmed.replace(/^#{1,3}\s+/, '') });
+            i += 1;
+            continue;
+        }
+
+        // Blockquote
+        if (/^>\s?/.test(trimmed)) {
+            const quoteLines = [];
+            while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+                quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+                i += 1;
+            }
+            blocks.push({ type: 'blockquote', lines: quoteLines });
+            continue;
+        }
+
+        // Markdown pipe table
+        if (
+            trimmed.includes('|') &&
+            i + 1 < lines.length &&
+            isTableSeparatorLine(lines[i + 1])
+        ) {
+            const headerCells = parseTableCells(trimmed);
+            const rows = [];
+            i += 2;
+            while (i < lines.length && lines[i].trim().includes('|') && lines[i].trim() !== '') {
+                rows.push(parseTableCells(lines[i]));
+                i += 1;
+            }
+            blocks.push({ type: 'table', headers: headerCells, rows });
+            continue;
+        }
+
+        // Unordered list
+        if (/^\s*[-*•]\s+/.test(line)) {
+            const items = [];
+            while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+                items.push(lines[i].replace(/^\s*[-*•]\s+/, ''));
+                i += 1;
+            }
+            blocks.push({ type: 'ul', items });
+            continue;
+        }
+
+        // Ordered list
+        if (/^\s*\d+[.)]\s+/.test(line)) {
+            const items = [];
+            while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+                items.push(lines[i].replace(/^\s*\d+[.)]\s+/, ''));
+                i += 1;
+            }
+            blocks.push({ type: 'ol', items });
+            continue;
+        }
+
+        // Paragraph (stops cleanly before any block syntax)
+        const paraLines = [];
+        while (i < lines.length) {
+            const cur = lines[i];
+            const curTrim = cur.trim();
+            if (!curTrim) break;
+            if (
+                paraLines.length > 0 && (
+                    /^```/.test(curTrim) ||
+                    /^([-*_]){3,}$/.test(curTrim) ||
+                    /^#{1,3}\s+/.test(curTrim) ||
+                    /^>\s?/.test(curTrim) ||
+                    /^\s*[-*•]\s+/.test(cur) ||
+                    /^\s*\d+[.)]\s+/.test(cur) ||
+                    (curTrim.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1]))
+                )
+            ) {
+                break;
+            }
+            paraLines.push(cur);
+            i += 1;
+        }
+        blocks.push({ type: 'p', lines: paraLines });
+    }
+
     return (
         <div className="space-y-3 leading-relaxed">
             {blocks.map((block, bIdx) => {
-                const lines = block.split('\n').filter(l => l.trim() !== '');
-                if (lines.length === 0) return null;
-
-                if (lines.every(l => /^\s*[-*•]\s+/.test(l))) {
+                if (block.type === 'code') {
+                    return (
+                        <pre key={bIdx} className="overflow-x-auto rounded-xl bg-neutral-950 border border-neutral-800 p-3 text-xs text-neutral-100 font-mono whitespace-pre">
+                            <code>{block.content}</code>
+                        </pre>
+                    );
+                }
+                if (block.type === 'hr') {
+                    return <hr key={bIdx} className="border-neutral-800 my-2" />;
+                }
+                if (block.type === 'heading') {
+                    return (
+                        <h4 key={bIdx} className="font-bold text-amber-200 text-sm pt-1">
+                            {renderInlineFormatted(block.text)}
+                        </h4>
+                    );
+                }
+                if (block.type === 'blockquote') {
+                    return (
+                        <blockquote key={bIdx} className="border-l-2 border-oxblood-500 pl-3.5 py-0.5 text-neutral-300 italic space-y-1">
+                            {block.lines.map((l, lIdx) => (
+                                <p key={lIdx}>{renderInlineFormatted(l)}</p>
+                            ))}
+                        </blockquote>
+                    );
+                }
+                if (block.type === 'table') {
+                    return (
+                        <div key={bIdx} className="overflow-x-auto rounded-xl border border-neutral-800 bg-neutral-950/70">
+                            <table className="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr className="border-b border-neutral-800 bg-neutral-950 text-[11px] font-bold text-amber-200">
+                                        {block.headers.map((h, hIdx) => (
+                                            <th key={hIdx} className="px-3 py-2">{renderInlineFormatted(h)}</th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-neutral-800/70">
+                                    {block.rows.map((row, rIdx) => (
+                                        <tr key={rIdx}>
+                                            {block.headers.map((_, cIdx) => (
+                                                <td key={cIdx} className="px-3 py-2 text-neutral-200 align-top">
+                                                    {renderInlineFormatted(row[cIdx] ?? '')}
+                                                </td>
+                                            ))}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    );
+                }
+                if (block.type === 'ul') {
                     return (
                         <ul key={bIdx} className="list-disc pl-5 space-y-1">
-                            {lines.map((l, lIdx) => (
-                                <li key={lIdx}>{renderInlineFormatted(l.replace(/^\s*[-*•]\s+/, ''))}</li>
+                            {block.items.map((item, lIdx) => (
+                                <li key={lIdx}>{renderInlineFormatted(item)}</li>
                             ))}
                         </ul>
                     );
                 }
-
-                if (lines.length === 1 && /^#{1,3}\s+/.test(lines[0])) {
+                if (block.type === 'ol') {
                     return (
-                        <h4 key={bIdx} className="font-bold text-amber-200 text-sm pt-1">
-                            {renderInlineFormatted(lines[0].replace(/^#{1,3}\s+/, ''))}
-                        </h4>
+                        <ol key={bIdx} className="list-decimal pl-5 space-y-1">
+                            {block.items.map((item, lIdx) => (
+                                <li key={lIdx}>{renderInlineFormatted(item)}</li>
+                            ))}
+                        </ol>
                     );
                 }
-
-                if (lines.length === 1 && lines[0].trim() === '---') {
-                    return <hr key={bIdx} className="border-neutral-800 my-2" />;
-                }
-
                 return (
                     <p key={bIdx} className="whitespace-pre-wrap">
-                        {lines.map((line, lIdx) => (
+                        {block.lines.map((line, lIdx) => (
                             <span key={lIdx}>
                                 {lIdx > 0 && <br />}
                                 {renderInlineFormatted(line)}
@@ -134,8 +327,6 @@ function FormattedMessage({ text }) {
 export default function MentorInterface({
     threadId,
     onSelectThread,
-    onOpenDashboard,
-    onOpenProfile,
     onOpenCalendar,
     onOpenStyle,
     onOpenAchievements,
@@ -161,6 +352,7 @@ export default function MentorInterface({
     const [notesDirty, setNotesDirty] = useState(false);
     const [savingNotes, setSavingNotes] = useState(false);
     const [notesSavedMsg, setNotesSavedMsg] = useState('');
+    const [notesErrorMsg, setNotesErrorMsg] = useState('');
 
     // Central style, achievements & quota
     const [settings, setSettings] = useState(null);
@@ -198,52 +390,77 @@ export default function MentorInterface({
     const [mobileSidebar, setMobileSidebar] = useState(null); // null | 'threads' | 'notes'
 
     const messagesEndRef = useRef(null);
-
-    const loadCurrentThread = async () => {
-        if (!threadId) return;
-        setErrorMsg('');
-        try {
-            const res = await api.loadThread(threadId);
-            if (res?.success) {
-                setThread(res.thread);
-                setTitleDraft(res.thread?.title || 'New Conversation');
-                setNotesDraft(res.thread?.notes || '');
-                setNotesDirty(false);
-                setThreads(res.threads || []);
-                setSettings(res.settings || null);
-                setLessonInfo(res.lessonInfo || null);
-                if (res.passportSummary) setPassportSummary(res.passportSummary);
-                if (res.liberalArtsSummary) setLiberalArtsSummary(res.liberalArtsSummary);
-                if (res.threeDegreesSummary) setThreeDegreesSummary(res.threeDegreesSummary);
-                if (res.overallAchievementsSummary) setOverallAchievementsSummary(res.overallAchievementsSummary);
-                setRateLimit(res.rateLimit || null);
-                if (typeof res.limits?.coursesEnabled === 'boolean') {
-                    setCoursesEnabled(res.limits.coursesEnabled);
-                }
-
-                const hist = res.history || [];
-                setHistory(hist);
-
-                const lastModel = [...hist].reverse().find(m => m.role === 'model');
-                if (lastModel) {
-                    const parsed = parseModelMessage(lastModel.parts?.[0]?.text || '');
-                    setSuggestedTopics(parsed.suggested_topics);
-                } else {
-                    setSuggestedTopics([
-                        'Where should I focus my Masonic study next?',
-                        'Explain the symbolism of the First Degree working tools'
-                    ]);
-                }
-            }
-        } catch (err) {
-            console.error('Failed to load thread:', err);
-            setErrorMsg(err.message || 'Failed to load conversation.');
-        }
-    };
+    const chatAbortRef = useRef(null);
 
     useEffect(() => {
-        loadCurrentThread();
+        if (!threadId) return undefined;
+        let cancelled = false;
+        const controller = new AbortController();
+
+        if (chatAbortRef.current) {
+            chatAbortRef.current.abort();
+            chatAbortRef.current = null;
+        }
+
+        api.loadThread(threadId, { signal: controller.signal })
+            .then((res) => {
+                if (cancelled) return;
+                if (res?.success) {
+                    setErrorMsg('');
+                    setNotesErrorMsg('');
+                    setIsSending(false);
+                    setStatusNote('');
+                    setThread(res.thread);
+                    setTitleDraft(res.thread?.title || 'New Conversation');
+                    setNotesDraft(res.thread?.notes || '');
+                    setNotesDirty(false);
+                    setThreads(res.threads || []);
+                    setSettings(res.settings || null);
+                    setLessonInfo(res.lessonInfo || null);
+                    if (res.passportSummary) setPassportSummary(res.passportSummary);
+                    if (res.liberalArtsSummary) setLiberalArtsSummary(res.liberalArtsSummary);
+                    if (res.threeDegreesSummary) setThreeDegreesSummary(res.threeDegreesSummary);
+                    if (res.overallAchievementsSummary) setOverallAchievementsSummary(res.overallAchievementsSummary);
+                    setRateLimit(res.rateLimit || null);
+                    if (typeof res.limits?.coursesEnabled === 'boolean') {
+                        setCoursesEnabled(res.limits.coursesEnabled);
+                    }
+
+                    const hist = res.history || [];
+                    setHistory(hist);
+
+                    const lastModel = [...hist].reverse().find(m => m.role === 'model');
+                    if (lastModel) {
+                        const parsed = parseModelMessage(lastModel.parts?.[0]?.text || '');
+                        setSuggestedTopics(parsed.suggested_topics);
+                    } else {
+                        setSuggestedTopics([
+                            'Where should I focus my Masonic study next?',
+                            'Explain the symbolism of the First Degree working tools'
+                        ]);
+                    }
+                }
+            })
+            .catch((err) => {
+                if (cancelled || err?.name === 'AbortError') return;
+                console.error('Failed to load thread:', err);
+                setErrorMsg(err.message || 'Failed to load conversation.');
+            });
+
+        return () => {
+            cancelled = true;
+            controller.abort();
+        };
     }, [threadId]);
+
+    useEffect(() => {
+        return () => {
+            if (chatAbortRef.current) {
+                chatAbortRef.current.abort();
+                chatAbortRef.current = null;
+            }
+        };
+    }, []);
 
     useEffect(() => {
         if (externalSettingsNonce > 0) {
@@ -272,8 +489,12 @@ export default function MentorInterface({
         const optimisticUser = { role: 'user', parts: [{ text }], timestamp: new Date().toISOString() };
         setHistory(prev => [...prev, optimisticUser]);
 
+        const controller = new AbortController();
+        chatAbortRef.current = controller;
+
         try {
             await api.sendChat(threadId, text, (evt) => {
+                if (controller.signal.aborted) return;
                 if (evt.phase === 'retrieving') {
                     setStatusNote('The mentor is checking his notes...');
                 } else if (evt.phase === 'thinking') {
@@ -325,8 +546,9 @@ export default function MentorInterface({
                 } else if (evt.phase === 'complete') {
                     setStatusNote('');
                 }
-            });
+            }, { signal: controller.signal });
         } catch (err) {
+            if (err?.name === 'AbortError' || controller.signal.aborted) return;
             if (err.code === 'MODERATION_BAN' && err.banInfo && onAccountBanned) {
                 onAccountBanned(err.banInfo);
                 return;
@@ -336,8 +558,13 @@ export default function MentorInterface({
             setHistory(prev => prev.filter(m => m !== optimisticUser));
             setInputText(text);
         } finally {
-            setIsSending(false);
-            setStatusNote('');
+            if (chatAbortRef.current === controller) {
+                chatAbortRef.current = null;
+            }
+            if (!controller.signal.aborted) {
+                setIsSending(false);
+                setStatusNote('');
+            }
         }
     };
 
@@ -362,19 +589,49 @@ export default function MentorInterface({
         if (!threadId || savingNotes) return;
         setSavingNotes(true);
         setNotesSavedMsg('');
+        setNotesErrorMsg('');
         try {
             await api.saveThreadNotes(threadId, notesDraft);
             setNotesDirty(false);
             setNotesSavedMsg('Saved');
             setTimeout(() => setNotesSavedMsg(''), 2500);
         } catch (err) {
-            alert(err.message || 'Failed to save notes.');
+            setNotesErrorMsg(err.message || 'Failed to save notes.');
         } finally {
             setSavingNotes(false);
         }
     };
 
+    const selectThreadSafely = async (nextTid) => {
+        if (Number(nextTid) === Number(threadId)) {
+            setMobileSidebar(null);
+            return;
+        }
+        if (notesDirty && threadId) {
+            try {
+                await api.saveThreadNotes(threadId, notesDraft);
+                setNotesDirty(false);
+                setNotesErrorMsg('');
+            } catch (err) {
+                setNotesErrorMsg(err.message || 'Failed to save study notes before switching threads.');
+                return;
+            }
+        }
+        setMobileSidebar(null);
+        if (onSelectThread) onSelectThread(nextTid);
+    };
+
     const handleNewThread = async () => {
+        if (notesDirty && threadId) {
+            try {
+                await api.saveThreadNotes(threadId, notesDraft);
+                setNotesDirty(false);
+                setNotesErrorMsg('');
+            } catch (err) {
+                setNotesErrorMsg(err.message || 'Failed to save study notes before starting a new thread.');
+                return;
+            }
+        }
         try {
             const res = await api.createThread('New Conversation');
             if (res?.success && res.thread) {
@@ -453,10 +710,7 @@ export default function MentorInterface({
                 {regularThreads.map(th => (
                     <button
                         key={th.id}
-                        onClick={() => {
-                            setMobileSidebar(null);
-                            if (onSelectThread) onSelectThread(th.id);
-                        }}
+                        onClick={() => selectThreadSafely(th.id)}
                         className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                             Number(th.id) === Number(threadId)
                                 ? 'bg-oxblood-900 text-white border border-oxblood-600/80 font-bold'
@@ -483,10 +737,7 @@ export default function MentorInterface({
                         {lessonsOpen && lessonThreads.map(th => (
                             <button
                                 key={th.id}
-                                onClick={() => {
-                                    setMobileSidebar(null);
-                                    if (onSelectThread) onSelectThread(th.id);
-                                }}
+                                onClick={() => selectThreadSafely(th.id)}
                                 className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                                     Number(th.id) === Number(threadId)
                                         ? 'bg-oxblood-900 text-white border border-oxblood-600/80 font-bold'
@@ -537,6 +788,9 @@ export default function MentorInterface({
                 >
                     {savingNotes ? 'Saving...' : notesDirty ? 'Save Notes' : 'Notes Saved'}
                 </button>
+                {notesErrorMsg && (
+                    <p className="text-[11px] text-rose-300 leading-snug">{notesErrorMsg}</p>
+                )}
             </div>
 
             {/* Brother Profile Summary */}

@@ -92,8 +92,8 @@ function downloadEventIcs(ev) {
 
     const time = parseTimeTo24h(ev.visitors_time);
     const pad2 = (n) => String(n).padStart(2, '0');
-    let dtStartLine = '';
-    let dtEndLine = '';
+    let dtStartLine;
+    let dtEndLine;
 
     if (time) {
         const startH = pad2(time.hh);
@@ -276,7 +276,7 @@ function EventCard({ ev }) {
 }
 
 export default function CalendarPanel({ masonicStage = 'public', onOpenProfile = null }) {
-    const [loading, setLoading] = useState(true);
+    const [loadedForStage, setLoadedForStage] = useState(null);
     const [errorMsg, setErrorMsg] = useState('');
     const [locked, setLocked] = useState(false);
     const [lockMessage, setLockMessage] = useState('');
@@ -299,41 +299,55 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
     const [includePast, setIncludePast] = useState(false);
 
     // Month Grid State
-    const [gridMonth, setGridMonth] = useState('');
+    const [manualGridMonth, setManualGridMonth] = useState('');
     const [selectedGridDay, setSelectedGridDay] = useState('');
 
     const todayNz = useMemo(() => getTodayIsoNz(), []);
     const didAutoApplyMyLodges = useRef(false);
+    const loading = loadedForStage !== masonicStage;
 
     useEffect(() => {
         didAutoApplyMyLodges.current = false;
         let cancelled = false;
-        setLoading(true);
-        setErrorMsg('');
         api.getCalendar()
             .then(res => {
                 if (cancelled) return;
+                setErrorMsg('');
                 if (res?.locked) {
                     setLocked(true);
                     setLockMessage(res.message || 'The Masonic Calendar is available to Entered Apprentices and above.');
                     setAllEvents([]);
                     setFacets({ lodges: [], regions: [], orderTypes: [], dateRange: { minDate: null, maxDate: null } });
                     setSources([]);
+                    setAffiliateLodges([]);
+                    setRoyalArchChapters([]);
                 } else {
+                    const nextFacets = res?.facets || { lodges: [], regions: [], orderTypes: [], dateRange: { minDate: null, maxDate: null } };
+                    const nextAffiliates = Array.isArray(res?.affiliateLodges) ? res.affiliateLodges : [];
+                    const nextChapters = Array.isArray(res?.royalArchChapters) ? res.royalArchChapters : [];
                     setLocked(false);
                     setLockMessage('');
                     setAllEvents(Array.isArray(res?.events) ? res.events : []);
-                    setFacets(res?.facets || { lodges: [], regions: [], orderTypes: [], dateRange: { minDate: null, maxDate: null } });
+                    setFacets(nextFacets);
                     setSources(Array.isArray(res?.sources) ? res.sources : []);
-                    setAffiliateLodges(Array.isArray(res?.affiliateLodges) ? res.affiliateLodges : []);
-                    setRoyalArchChapters(Array.isArray(res?.royalArchChapters) ? res.royalArchChapters : []);
+                    setAffiliateLodges(nextAffiliates);
+                    setRoyalArchChapters(nextChapters);
+                    if (!didAutoApplyMyLodges.current) {
+                        didAutoApplyMyLodges.current = true;
+                        const matched = matchUserProfileLodges(nextFacets.lodges, nextAffiliates, nextChapters);
+                        if (matched.length > 0) {
+                            setSelectedLodges(matched);
+                            setManualGridMonth('');
+                            setSelectedGridDay('');
+                        }
+                    }
                 }
             })
             .catch(err => {
                 if (!cancelled) setErrorMsg(err.message || 'Failed to load Masonic Calendar.');
             })
             .finally(() => {
-                if (!cancelled) setLoading(false);
+                if (!cancelled) setLoadedForStage(masonicStage);
             });
         return () => { cancelled = true; };
     }, [masonicStage]);
@@ -357,14 +371,6 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
         if (matchedMyLodges.length === 0) return false;
         return matchedMyLodges.every(l => selectedLodges.includes(l)) && selectedLodges.length === matchedMyLodges.length;
     }, [matchedMyLodges, selectedLodges]);
-
-    // Default "My Lodges" active when the user has matching Lodges/Chapters in their profile
-    useEffect(() => {
-        if (!loading && !locked && !didAutoApplyMyLodges.current && matchedMyLodges.length > 0) {
-            didAutoApplyMyLodges.current = true;
-            setSelectedLodges(matchedMyLodges);
-        }
-    }, [loading, locked, matchedMyLodges]);
 
     const filteredEvents = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -398,18 +404,16 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
         });
     }, [allEvents, search, selectedLodges, selectedRegion, selectedOrder, datePreset, selectedMonth, includePast, todayNz]);
 
-    // Auto-select the first month with matching events for Month Grid view
-    useEffect(() => {
-        if (selectedMonth) {
-            setGridMonth(selectedMonth);
-            return;
-        }
-        if (!gridMonth) {
-            if (filteredEvents.length > 0) setGridMonth(filteredEvents[0].event_date.slice(0, 7));
-            else if (availableMonths.length > 0) setGridMonth(availableMonths[0]);
-            else setGridMonth(todayNz.slice(0, 7));
-        }
-    }, [selectedMonth, filteredEvents, availableMonths, gridMonth, todayNz]);
+    const activeGridMonth = selectedMonth
+        || manualGridMonth
+        || (filteredEvents[0]?.event_date?.slice(0, 7) || '')
+        || availableMonths[0]
+        || todayNz.slice(0, 7);
+
+    const resetGridPosition = () => {
+        setManualGridMonth('');
+        setSelectedGridDay('');
+    };
 
     const groupedByMonth = useMemo(() => {
         const groups = [];
@@ -427,7 +431,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
     }, [filteredEvents]);
 
     const gridData = useMemo(() => {
-        const activeMonth = gridMonth || todayNz.slice(0, 7);
+        const activeMonth = activeGridMonth;
         const [y, m] = activeMonth.split('-').map(Number);
         const firstDay = new Date(Date.UTC(y, m - 1, 1));
         const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -455,7 +459,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
             });
         }
         return { activeMonth, cells, eventsByDay };
-    }, [gridMonth, filteredEvents, todayNz]);
+    }, [activeGridMonth, filteredEvents]);
 
     const pickerSuggestions = useMemo(() => {
         const q = lodgePickerQuery.trim().toLowerCase();
@@ -469,6 +473,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
         setSelectedLodges(prev =>
             prev.includes(lodgeName) ? prev.filter(l => l !== lodgeName) : [...prev, lodgeName]
         );
+        resetGridPosition();
     };
 
     const handleClearFilters = () => {
@@ -480,7 +485,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
         setDatePreset('all');
         setSelectedMonth('');
         setIncludePast(false);
-        setSelectedGridDay('');
+        resetGridPosition();
     };
 
     const hasActiveFilters = Boolean(
@@ -598,7 +603,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                     <input
                         type="text"
                         value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        onChange={(e) => { setSearch(e.target.value); resetGridPosition(); }}
                         placeholder="Search Lodge, Chapter, working, venue, or RSVP..."
                         className="md:col-span-5 bg-neutral-950 border border-neutral-800 focus:border-oxblood-500 rounded-xl px-3.5 py-2 text-xs text-neutral-100 placeholder-neutral-500 outline-none"
                     />
@@ -640,7 +645,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                     {/* Region Select */}
                     <select
                         value={selectedRegion}
-                        onChange={(e) => setSelectedRegion(e.target.value)}
+                        onChange={(e) => { setSelectedRegion(e.target.value); resetGridPosition(); }}
                         className="md:col-span-3 bg-neutral-950 border border-neutral-800 focus:border-oxblood-500 rounded-xl px-3 py-2 text-xs text-neutral-100 outline-none cursor-pointer"
                     >
                         <option value="">All Regions</option>
@@ -656,7 +661,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                         {matchedMyLodges.length > 0 && (
                             <button
                                 type="button"
-                                onClick={() => setSelectedLodges(myLodgesActive ? [] : matchedMyLodges)}
+                                onClick={() => { setSelectedLodges(myLodgesActive ? [] : matchedMyLodges); resetGridPosition(); }}
                                 className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border cursor-pointer transition-colors ${
                                     myLodgesActive
                                         ? 'bg-amber-950 text-amber-200 border-amber-400/60'
@@ -669,7 +674,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                         {selectedLodges.length > 0 && (
                             <button
                                 type="button"
-                                onClick={() => setSelectedLodges([])}
+                                onClick={() => { setSelectedLodges([]); resetGridPosition(); }}
                                 className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-neutral-700 bg-neutral-950 text-neutral-300 hover:text-white hover:border-neutral-500 cursor-pointer transition-colors"
                             >
                                 Show All Lodges
@@ -694,7 +699,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                     <div className="flex flex-wrap items-center gap-1.5">
                         <button
                             type="button"
-                            onClick={() => setSelectedOrder('')}
+                            onClick={() => { setSelectedOrder(''); resetGridPosition(); }}
                             className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border cursor-pointer transition-colors ${
                                 !selectedOrder
                                     ? 'bg-white text-oxblood-900 border-white'
@@ -707,7 +712,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                             <button
                                 key={order}
                                 type="button"
-                                onClick={() => setSelectedOrder(selectedOrder === order ? '' : order)}
+                                onClick={() => { setSelectedOrder(selectedOrder === order ? '' : order); resetGridPosition(); }}
                                 className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border cursor-pointer transition-colors ${
                                     selectedOrder === order
                                         ? 'bg-white text-oxblood-900 border-white'
@@ -729,7 +734,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                                 <button
                                     key={preset.id}
                                     type="button"
-                                    onClick={() => { setDatePreset(preset.id); setSelectedMonth(''); }}
+                                    onClick={() => { setDatePreset(preset.id); setSelectedMonth(''); resetGridPosition(); }}
                                     className={`px-2.5 py-1 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
                                         !selectedMonth && datePreset === preset.id
                                             ? 'bg-oxblood-900 text-white'
@@ -746,6 +751,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                             onChange={(e) => {
                                 setSelectedMonth(e.target.value);
                                 if (e.target.value) setDatePreset('all');
+                                resetGridPosition();
                             }}
                             className="bg-neutral-950 border border-neutral-800 focus:border-oxblood-500 rounded-lg px-2.5 py-1 text-[11px] text-neutral-200 outline-none cursor-pointer"
                         >
@@ -759,7 +765,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                             <input
                                 type="checkbox"
                                 checked={includePast}
-                                onChange={(e) => setIncludePast(e.target.checked)}
+                                onChange={(e) => { setIncludePast(e.target.checked); resetGridPosition(); }}
                                 className="accent-oxblood-600 cursor-pointer"
                             />
                             <span>Past</span>
@@ -822,7 +828,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                         <div className="flex items-center justify-between bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5">
                             <button
                                 type="button"
-                                onClick={() => { setGridMonth(shiftMonthKey(gridData.activeMonth, -1)); setSelectedGridDay(''); }}
+                                onClick={() => { setManualGridMonth(shiftMonthKey(gridData.activeMonth, -1)); setSelectedGridDay(''); }}
                                 className="px-3 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-bold text-neutral-200 cursor-pointer"
                             >
                                 &larr; Prev
@@ -832,7 +838,7 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                             </div>
                             <button
                                 type="button"
-                                onClick={() => { setGridMonth(shiftMonthKey(gridData.activeMonth, 1)); setSelectedGridDay(''); }}
+                                onClick={() => { setManualGridMonth(shiftMonthKey(gridData.activeMonth, 1)); setSelectedGridDay(''); }}
                                 className="px-3 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-bold text-neutral-200 cursor-pointer"
                             >
                                 Next &rarr;

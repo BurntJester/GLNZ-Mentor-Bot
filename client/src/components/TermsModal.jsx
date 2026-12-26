@@ -34,14 +34,19 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
-            <div className="bg-neutral-900 border border-neutral-800 shadow-[0_0_50px_rgba(0,0,0,0.75)] rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="terms-modal-title"
+                className="bg-neutral-900 border border-neutral-800 shadow-[0_0_50px_rgba(0,0,0,0.75)] rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+            >
                 <div className="px-6 py-5 border-b border-oxblood-700/70 bg-oxblood-900 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-lg bg-neutral-950/75 border border-white/20 p-1.5 flex items-center justify-center shrink-0">
                             <img src={logoFilled} alt="Freemason Mentor" className="w-full h-full object-contain" />
                         </div>
                         <div>
-                            <h2 className="text-lg font-bold text-white tracking-wide uppercase">
+                            <h2 id="terms-modal-title" className="text-lg font-bold text-white tracking-wide uppercase">
                                 Terms &amp; Conditions of Use
                             </h2>
                             <p className="text-xs text-oxblood-200">

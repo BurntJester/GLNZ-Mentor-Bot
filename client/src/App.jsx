@@ -17,7 +17,7 @@ export default function App() {
     const [settingsNonce, setSettingsNonce] = useState(0);
 
     const [tosAccepted, setTosAccepted] = useState(false);
-    const [tosLoading, setTosLoading] = useState(true);
+    const [loadedUserId, setLoadedUserId] = useState(null);
     const [tosMeta, setTosMeta] = useState({ version: '1.0', previouslyAcceptedVersion: null, needsReacceptance: false });
     const [banInfo, setBanInfo] = useState(null);
     const [serverRole, setServerRole] = useState(null);
@@ -40,16 +40,13 @@ export default function App() {
         api.setTokenGetter(getToken);
     }, [getToken]);
 
+    const tosLoading = Boolean(userId && loadedUserId !== userId);
+    const effectiveTosAccepted = Boolean(userId && loadedUserId === userId && tosAccepted);
+    const effectiveBanInfo = userId && loadedUserId === userId ? banInfo : null;
+
     useEffect(() => {
+        if (!userId) return undefined;
         let cancelled = false;
-        if (!userId) {
-            setTosAccepted(false);
-            setTosMeta({ version: '1.0', previouslyAcceptedVersion: null, needsReacceptance: false });
-            setBanInfo(null);
-            setTosLoading(false);
-            return;
-        }
-        setTosLoading(true);
         api.getTermsStatus()
             .then(async (data) => {
                 if (cancelled) return;
@@ -83,15 +80,16 @@ export default function App() {
                         }
                     }
                 }
-
-                if (!cancelled) setTosLoading(false);
             })
             .catch(err => {
                 console.error('Failed to check Terms status:', err);
                 if (!cancelled) {
                     setTosAccepted(false);
-                    setTosLoading(false);
+                    setBanInfo(null);
                 }
+            })
+            .finally(() => {
+                if (!cancelled) setLoadedUserId(userId);
             });
         return () => { cancelled = true; };
     }, [userId]);
@@ -209,25 +207,25 @@ export default function App() {
                         </div>
                         <span>Verifying Account Status...</span>
                     </div>
-                ) : banInfo ? (
+                ) : effectiveBanInfo ? (
                     <div className="flex-1 flex flex-col items-center justify-center bg-neutral-950 p-6 text-center">
                         <div className="max-w-lg w-full bg-neutral-900 border border-rose-500/50 rounded-2xl p-6 shadow-2xl space-y-4">
                             <div className="w-12 h-12 mx-auto rounded-xl bg-rose-900/50 border border-rose-400/50 flex items-center justify-center text-rose-200 font-black text-xl">
                                 !
                             </div>
                             <h2 className="text-lg font-bold text-rose-200 uppercase tracking-wider">
-                                Account {banInfo.status === 'perm_banned' ? 'Permanently Terminated' : 'Temporarily Suspended'}
+                                Account {effectiveBanInfo.status === 'perm_banned' ? 'Permanently Terminated' : 'Temporarily Suspended'}
                             </h2>
                             <p className="text-xs text-neutral-200 leading-relaxed">
                                 Your account access has been restricted due to a message flagged under our Terms &amp; Conditions of Use.
                             </p>
                             <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-left space-y-1">
-                                <div><span className="text-neutral-400">Reason:</span> <span className="text-rose-200 font-semibold">{banInfo.reason || 'Policy violation'}</span></div>
-                                <div><span className="text-neutral-400">Incident Reference ID:</span> <span className="text-white font-mono font-bold">#{banInfo.incident_id || 'N/A'}</span></div>
+                                <div><span className="text-neutral-400">Reason:</span> <span className="text-rose-200 font-semibold">{effectiveBanInfo.reason || 'Policy violation'}</span></div>
+                                <div><span className="text-neutral-400">Incident Reference ID:</span> <span className="text-white font-mono font-bold">#{effectiveBanInfo.incident_id || 'N/A'}</span></div>
                             </div>
                             <p className="text-xs text-neutral-400 leading-relaxed">
                                 If you believe a mistake has been made, please email{' '}
-                                <a href={`mailto:info@stormforge.industries?subject=Mentor Appeal - Incident %23${banInfo.incident_id || ''}`} className="text-white underline hover:text-oxblood-200 font-semibold">
+                                <a href={`mailto:info@stormforge.industries?subject=Mentor Appeal - Incident %23${effectiveBanInfo.incident_id || ''}`} className="text-white underline hover:text-oxblood-200 font-semibold">
                                     info@stormforge.industries
                                 </a>{' '}
                                 with your Incident Reference ID.
@@ -240,7 +238,7 @@ export default function App() {
                             </button>
                         </div>
                     </div>
-                ) : !tosAccepted ? (
+                ) : !effectiveTosAccepted ? (
                     <TermsModal
                         version={tosMeta.version}
                         previouslyAcceptedVersion={tosMeta.previouslyAcceptedVersion}
@@ -268,8 +266,6 @@ export default function App() {
                                         <MentorInterface
                                             threadId={activeThreadId}
                                             onSelectThread={handleSelectThread}
-                                            onOpenDashboard={() => openDashboard('profile')}
-                                            onOpenProfile={() => openDashboard('profile')}
                                             onOpenCalendar={() => openDashboard('calendar')}
                                             onOpenStyle={() => openDashboard('style')}
                                             onOpenAchievements={() => openDashboard('achievements')}
@@ -283,6 +279,7 @@ export default function App() {
                                             userId={userId}
                                             initialTab={dashboardTab}
                                             checkoutSuccess={checkoutSuccess}
+                                            onDismissCheckoutSuccess={() => setCheckoutSuccess(false)}
                                             onRoleSynced={(newRole) => { if (newRole) setServerRole(newRole); }}
                                             onSelectThread={handleSelectThread}
                                             onThreadCreated={handleSelectThread}
@@ -302,6 +299,7 @@ export default function App() {
                                 userId={userId}
                                 initialTab={dashboardTab}
                                 checkoutSuccess={checkoutSuccess}
+                                onDismissCheckoutSuccess={() => setCheckoutSuccess(false)}
                                 onRoleSynced={(newRole) => { if (newRole) setServerRole(newRole); }}
                                 onClose={() => setIsDashboardOpen(false)}
                                 onSelectThread={handleSelectThread}

@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { filterFuzzyOptions } from '../utils/fuzzySearch';
 import { normalizeDirectoryKey } from '../data/masonicDirectory';
 
@@ -31,26 +31,7 @@ export default function SearchableSelect({
         return filterFuzzyOptions(availableOptions, isOpen ? searchText : '');
     }, [availableOptions, isOpen, searchText]);
 
-    useEffect(() => {
-        if (!isOpen) return;
-        const handleClickOutside = (e) => {
-            if (containerRef.current && !containerRef.current.contains(e.target)) {
-                commitOrRevert(searchText);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    });
-
-    useEffect(() => {
-        if (!isOpen || !listRef.current) return;
-        const activeEl = listRef.current.querySelector(`[data-option-index="${highlightIndex}"]`);
-        if (activeEl && typeof activeEl.scrollIntoView === 'function') {
-            activeEl.scrollIntoView({ block: 'nearest' });
-        }
-    }, [highlightIndex, isOpen]);
-
-    const commitOrRevert = (rawText) => {
+    const commitOrRevert = useCallback((rawText) => {
         const trimmed = String(rawText ?? '').trim();
         if (!trimmed) {
             if (value) onChange?.('');
@@ -68,7 +49,26 @@ export default function SearchableSelect({
             setSearchText(value || '');
         }
         setIsOpen(false);
-    };
+    }, [availableOptions, onChange, value]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleClickOutside = (e) => {
+            if (containerRef.current && !containerRef.current.contains(e.target)) {
+                commitOrRevert(searchText);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [isOpen, searchText, commitOrRevert]);
+
+    useEffect(() => {
+        if (!isOpen || !listRef.current) return;
+        const activeEl = listRef.current.querySelector(`[data-option-index="${highlightIndex}"]`);
+        if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+            activeEl.scrollIntoView({ block: 'nearest' });
+        }
+    }, [highlightIndex, isOpen]);
 
     const selectOption = (opt) => {
         onChange?.(opt);
