@@ -1,11 +1,8 @@
 // Strict JSON schemas returned by Gemini for the GLNZ Freemason Mentor engine.
 // 1. GLOBAL_PROFILE_CATEGORIES & globalProfileUpdateSchema: Cross-thread Global User Profile (10 categories, max 10 bullets + 1 summary each).
-// 2. mentorResponseSchema: Synchronous Mentor turn response (reply, 2 suggested next topics, optional thread title).
-// 3. awardProposalSchema: Generated Award / Distinction details when a milestone is earned.
-// 4. mentorReasoningSchema: Private internal Reasoning Brief (gemini-2.5-pro) feeding the Output step.
+// 2. mentorReasoningSchema / lessonMentorReasoningSchema: Private internal Reasoning Brief (including suggested_topics and thread_title) feeding the streaming Markdown Output step.
 
 import { Type } from '@google/genai';
-import { AWARD_CATEGORIES } from './milestones.js';
 
 export const GLOBAL_PROFILE_CATEGORIES = [
   {
@@ -91,50 +88,6 @@ export const globalProfileUpdateSchema = {
   required: ['updates']
 };
 
-export const mentorResponseSchema = {
-  type: Type.OBJECT,
-  properties: {
-    reply: {
-      type: Type.STRING,
-      description: 'The Mentor response formatted cleanly in Markdown (paragraphs, headings/lists/bold/italic as helpful). Do NOT list the 2 suggested next topics inside this field; place them exclusively in suggested_topics.'
-    },
-    suggested_topics: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: 'EXACTLY 2 concise, inviting suggested next topics or follow-up questions the Brother could ask next, tailored to the current exchange and their Global User Profile (roughly 5-14 words each).'
-    },
-    thread_title: {
-      type: Type.STRING,
-      description: 'If the current thread title is "New Conversation", supply a crisp 3-6 word title summarising the topic. Otherwise leave empty string "".'
-    }
-  },
-  required: ['reply', 'suggested_topics']
-};
-
-export const awardProposalSchema = {
-  type: Type.OBJECT,
-  properties: {
-    category: {
-      type: Type.STRING,
-      enum: AWARD_CATEGORIES.map(c => c.key),
-      description: 'The award category that best matches the achievement.'
-    },
-    title: {
-      type: Type.STRING,
-      description: 'A dignified, memorable Masonic-themed award title (2-6 words, e.g. "Seeker of the Plumb Line", "Student of the Landmarks").'
-    },
-    description: {
-      type: Type.STRING,
-      description: 'A warm 1-2 sentence citation describing what the award commemorates.'
-    },
-    rationale: {
-      type: Type.STRING,
-      description: '1 sentence explaining specifically how this Brother’s recent study or reflection earned the recognition.'
-    }
-  },
-  required: ['category', 'title', 'description', 'rationale']
-};
-
 export const mentorReasoningSchema = {
   type: Type.OBJECT,
   properties: {
@@ -197,10 +150,14 @@ export const mentorReasoningSchema = {
       type: Type.BOOLEAN,
       description: 'True when referencing calendar events so the Writer reminds the Brother to confirm with the relevant Secretary.'
     },
-    suggested_topic_angles: {
+    suggested_topics: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
-      description: 'EXACTLY 2 brief follow-up directions tailored to this exchange, stage, and Global User Profile.'
+      description: 'EXACTLY 2 concise, inviting suggested next topics or follow-up questions the Brother could ask next, tailored to this exchange, stage, and Global User Profile (roughly 5-14 words each), written naturally in the Brother’s preferred language.'
+    },
+    thread_title: {
+      type: Type.STRING,
+      description: 'If the current thread title is "New Conversation", supply a crisp 3-6 word title summarising the topic in the Brother’s preferred language. Otherwise leave empty string "".'
     }
   },
   required: [
@@ -213,7 +170,8 @@ export const mentorReasoningSchema = {
     'relevant_personal_context',
     'substantive_answer_notes',
     'needs_calendar_disclaimer',
-    'suggested_topic_angles'
+    'suggested_topics',
+    'thread_title'
   ]
 };
 

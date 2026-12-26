@@ -341,6 +341,7 @@ export default function MentorInterface({
     const [inputText, setInputText] = useState('');
     const [isSending, setIsSending] = useState(false);
     const [statusNote, setStatusNote] = useState('');
+    const [streamingText, setStreamingText] = useState('');
     const [errorMsg, setErrorMsg] = useState('');
 
     // Title editing
@@ -390,6 +391,7 @@ export default function MentorInterface({
     const [mobileSidebar, setMobileSidebar] = useState(null); // null | 'threads' | 'notes'
 
     const messagesEndRef = useRef(null);
+    const messagesContainerRef = useRef(null);
     const chatAbortRef = useRef(null);
 
     useEffect(() => {
@@ -410,6 +412,7 @@ export default function MentorInterface({
                     setNotesErrorMsg('');
                     setIsSending(false);
                     setStatusNote('');
+                    setStreamingText('');
                     setThread(res.thread);
                     setTitleDraft(res.thread?.title || 'New Conversation');
                     setNotesDraft(res.thread?.notes || '');
@@ -474,6 +477,16 @@ export default function MentorInterface({
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [history, isSending]);
 
+    useEffect(() => {
+        if (!streamingText) return;
+        const el = messagesContainerRef.current;
+        if (!el) return;
+        const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+        if (distanceFromBottom < 160) {
+            el.scrollTop = el.scrollHeight;
+        }
+    }, [streamingText]);
+
     const isCourseLocked = Boolean(lessonInfo && !coursesEnabled);
 
     const handleSend = async (overrideText = null) => {
@@ -484,6 +497,7 @@ export default function MentorInterface({
         setErrorMsg('');
         setIsSending(true);
         setStatusNote('The mentor is reading...');
+        setStreamingText('');
         setSuggestedTopics([]);
 
         const optimisticUser = { role: 'user', parts: [{ text }], timestamp: new Date().toISOString() };
@@ -501,7 +515,13 @@ export default function MentorInterface({
                     setStatusNote('The mentor is thinking...');
                 } else if (evt.phase === 'writing') {
                     setStatusNote('The mentor is writing...');
+                } else if (evt.phase === 'delta') {
+                    if (evt.text) {
+                        setStatusNote('');
+                        setStreamingText(prev => prev + evt.text);
+                    }
                 } else if (evt.phase === 'reply') {
+                    setStreamingText('');
                     const modelPayload = JSON.stringify({
                         reply: evt.text,
                         suggested_topics: evt.suggested_topics || []
@@ -541,6 +561,7 @@ export default function MentorInterface({
                         setHistory(prev => [...prev, { role: 'milestone', parts: [{ text: evt.milestoneText }] }]);
                     }
                 } else if (evt.phase === 'error') {
+                    setStreamingText('');
                     setErrorMsg(evt.error || 'Mentor encountered an error.');
                     setStatusNote('');
                 } else if (evt.phase === 'complete') {
@@ -554,6 +575,7 @@ export default function MentorInterface({
                 return;
             }
             if (err.rateLimit) setRateLimit(err.rateLimit);
+            setStreamingText('');
             setErrorMsg(err.message || 'Failed to send message.');
             setHistory(prev => prev.filter(m => m !== optimisticUser));
             setInputText(text);
@@ -562,6 +584,7 @@ export default function MentorInterface({
                 chatAbortRef.current = null;
             }
             if (!controller.signal.aborted) {
+                setStreamingText('');
                 setIsSending(false);
                 setStatusNote('');
             }
@@ -1003,7 +1026,7 @@ export default function MentorInterface({
                 )}
 
                 {/* Messages Area */}
-                <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-5 bg-neutral-950">
+                <div ref={messagesContainerRef} className="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-5 bg-neutral-950">
                     {history.length === 0 && !isSending && (
                         <div className="max-w-xl mx-auto text-center py-12 space-y-3">
                             <img
@@ -1049,7 +1072,19 @@ export default function MentorInterface({
                         );
                     })}
 
-                    {isSending && statusNote && (
+                    {streamingText && (
+                        <div className="flex justify-start">
+                            <div className="max-w-[92%] md:max-w-3xl bg-neutral-900 border border-neutral-800 border-l-2 border-l-oxblood-600 text-neutral-200 rounded-2xl rounded-bl-sm px-5 py-4 text-sm shadow-sm">
+                                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-amber-300 mb-2">
+                                    <span>Mentor</span>
+                                    <span className="w-1.5 h-1.5 rounded-full bg-oxblood-500 animate-pulse"></span>
+                                </div>
+                                <FormattedMessage text={streamingText} />
+                            </div>
+                        </div>
+                    )}
+
+                    {isSending && !streamingText && statusNote && (
                         <div className="flex justify-start">
                             <div className="bg-neutral-900 border border-neutral-800 rounded-2xl px-4 py-3 text-xs text-neutral-300 italic flex items-center gap-2">
                                 <span className="w-2 h-2 rounded-full bg-oxblood-500 animate-pulse"></span>

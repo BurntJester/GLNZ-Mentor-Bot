@@ -662,6 +662,9 @@ function getTodayIsoInNZ() {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
+let cachedRawEventsRef = null;
+let cachedEnrichedEvents = [];
+
 export function searchCalendarEventsForChat(queryText, { userStage = 'public', limit = 10 } = {}) {
   // Strictly gated to Entered Apprentice (rank >= 1) and above
   if (getMasonicStageRank(userStage) < 1) return [];
@@ -672,7 +675,11 @@ export function searchCalendarEventsForChat(queryText, { userStage = 'public', l
 
   const { events: rawEvents } = getDeduplicatedCalendarEvents();
   if (rawEvents.length === 0) return [];
-  const allEvents = rawEvents.map(enrichCalendarEvent);
+  if (rawEvents !== cachedRawEventsRef) {
+    cachedRawEventsRef = rawEvents;
+    cachedEnrichedEvents = rawEvents.map(enrichCalendarEvent);
+  }
+  const allEvents = cachedEnrichedEvents;
 
   const hasCalendarIntent = CALENDAR_CHAT_INTENT_RE.test(lower);
 

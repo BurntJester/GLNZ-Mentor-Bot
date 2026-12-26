@@ -15,17 +15,11 @@ import { streamSSE } from 'hono/streaming';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { renderTermsHtml, renderPrivacyHtml } from './legal_pages.js';
 import {
-  mentorResponseSchema,
   mentorReasoningSchema,
   lessonMentorReasoningSchema,
   globalProfileUpdateSchema
 } from './schema.js';
 import { generateMentorDirectives, normalizeMentorSliders } from './mentor_sliders.js';
-import {
-  AWARD_CATEGORIES,
-  checkMilestoneEligibility,
-  applyMilestoneChoice
-} from './milestones.js';
 import { PASSPORT_SECTIONS } from './client/src/data/masonicPassport.js';
 import {
   LIBERAL_ARTS_COURSE_KEY,
@@ -41,18 +35,14 @@ import {
   buildThreeDegreesGraduateContext
 } from './client/src/data/threeDegreesCourse.js';
 import {
-  getGlobalProfile,
+  formatGlobalProfileSummary,
   getFullGlobalProfile,
   getGraduateProfile,
   updateGlobalProfileCategories,
   getUserSettings,
   updateUserSettings,
   updateUserProfile,
-  getUserMilestoneState,
-  getUserAwards,
-  resolvePendingMilestoneAtomic,
   getUserPassportState,
-  upsertUserPassportMeta,
   upsertUserPassportItem,
   getUserLiberalArtsState,
   openOrCreateLiberalArtsLessonThread,
@@ -97,7 +87,8 @@ import {
   isValidPreferredLanguage,
   resolveOfficialLodge,
   resolveOfficialChapter,
-  findInvalidDirectoryEntries
+  findInvalidDirectoryEntries,
+  closeDb
 } from './database.js';
 import {
   retrieveKnowledgeContext,
@@ -299,6 +290,11 @@ let nextLockToken = 1;
 
 function acquireInFlightLock(key, ttlMs = DEFAULT_LOCK_TTL_MS) {
   const now = Date.now();
+  if (IN_FLIGHT_LOCKS.size > 200) {
+    for (const [k, entry] of IN_FLIGHT_LOCKS.entries()) {
+      if (!entry || entry.expiresAt <= now) IN_FLIGHT_LOCKS.delete(k);
+    }
+  }
   const existing = IN_FLIGHT_LOCKS.get(key);
   if (existing && existing.expiresAt > now) return null;
   const token = nextLockToken++;
@@ -509,6 +505,22 @@ function getRoleLimits(roleKey) {
 
 const userMetadataCache = new Map();
 
+function pruneUserMetadataCache(now = Date.now()) {
+  if (userMetadataCache.size <= 500) return;
+  for (const [k, entry] of userMetadataCache.entries()) {
+    if (!entry || entry.expiresAt <= now) userMetadataCache.delete(k);
+  }
+  if (userMetadataCache.size > 2000) {
+    const excess = userMetadataCache.size - 2000;
+    const keys = userMetadataCache.keys();
+    for (let i = 0; i < excess; i++) {
+      const next = keys.next();
+      if (next.done) break;
+      userMetadataCache.delete(next.value);
+    }
+  }
+}
+
 const ROLE_ALIASES = {
   free: 'free',
   free_tier: 'free',
@@ -624,6 +636,7 @@ async function resolveUserContext(userId, jwtPayload, fallbackEmail = null) {
       const normalizedMetaRole = resolveMentorRoleFromMetadata(user?.privateMetadata, user?.publicMetadata);
       const primaryEmailObj = user?.emailAddresses?.find(e => e.id === user.primaryEmailAddressId) || user?.emailAddresses?.[0];
       const primaryEmail = primaryEmailObj?.emailAddress?.toLowerCase() || null;
+      pruneUserMetadataCache();
       userMetadataCache.set(userId, {
         role: normalizedMetaRole,
         email: primaryEmail,
@@ -985,7 +998,6 @@ function formatReasoningBriefForOutput(brief) {
   const answerNotes = Array.isArray(safe.substantive_answer_notes) && safe.substantive_answer_notes.length > 0
     ? safe.substantive_answer_notes.filter(Boolean)
     : (Array.isArray(safe.mentoring_plan) ? safe.mentoring_plan.filter(Boolean) : []);
-  const angles = Array.isArray(safe.suggested_topic_angles) ? safe.suggested_topic_angles.filter(Boolean) : [];
 
   const lines = [
     `- User Intent: ${safe.user_intent || 'Answer the Brother’s question clearly and directly.'}`
@@ -1010,9 +1022,6 @@ function formatReasoningBriefForOutput(brief) {
   }
   if (safe.needs_calendar_disclaimer) {
     lines.push('- Calendar Note: Briefly remind the Brother to confirm final meeting details/RSVPs with the Lodge or Chapter Secretary.');
-  }
-  if (angles.length > 0) {
-    lines.push(`- Suggested Topic Angles:\n${angles.map(a => `  - ${a}`).join('\n')}`);
   }
 
   return lines.join('\n');
@@ -1375,10 +1384,15 @@ app.get('/api/admin/moderation', requireAuth, requireAdmin, async (c) => {
 
     if (clerkClient) {
       try {
-        const listRes = await clerkClient.users.getUserList({ limit: 100 });
-        const clerkUsers = Array.isArray(listRes) ? listRes : (listRes?.data || []);
-        for (const u of clerkUsers) {
-          if (u?.id) clerkUsersById.set(u.id, u);
+        const pageSize = 100;
+        const maxUsers = 5000;
+        for (let offset = 0; offset < maxUsers; offset += pageSize) {
+          const listRes = await clerkClient.users.getUserList({ limit: pageSize, offset });
+          const clerkUsers = Array.isArray(listRes) ? listRes : (listRes?.data || []);
+          for (const u of clerkUsers) {
+            if (u?.id) clerkUsersById.set(u.id, u);
+          }
+          if (clerkUsers.length < pageSize) break;
         }
       } catch (clerkErr) {
         console.error('Failed to fetch Clerk user list for admin stats:', clerkErr.message);
@@ -1825,77 +1839,6 @@ app.put('/api/achievements/passport/item', requireAuth, async (c) => {
   }
 });
 
-app.put('/api/achievements/passport/meta', requireAuth, async (c) => {
-  try {
-    const body = await c.req.json();
-    const meta = await upsertUserPassportMeta(c.get('userId'), body || {});
-    return c.json({ success: true, meta });
-  } catch (error) {
-    const msg = error?.message || 'Failed to save Masonic Passport details.';
-    const isValidation = /Invalid date|Invalid calendar date|required/i.test(msg);
-    if (!isValidation) console.error('Failed to update passport meta:', error);
-    return c.json({ error: msg }, isValidation ? 400 : 500);
-  }
-});
-
-// =========================================================================
-// LEGACY AWARDS ENDPOINTS (KEPT NON-BREAKING FOR STALE CLIENTS)
-// =========================================================================
-
-app.get('/api/awards', requireAuth, async (c) => {
-  try {
-    const userId = c.get('userId');
-    const [milestoneState, awards] = await Promise.all([
-      getUserMilestoneState(userId),
-      getUserAwards(userId)
-    ]);
-    const eligibility = checkMilestoneEligibility(milestoneState);
-    return c.json({
-      success: true,
-      awards,
-      pendingMilestone: null,
-      eligibility,
-      categories: AWARD_CATEGORIES
-    });
-  } catch (error) {
-    console.error('Failed to fetch awards:', error);
-    return c.json({ error: 'Failed to fetch awards and milestones.' }, 500);
-  }
-});
-
-app.post('/api/awards/resolve', requireAuth, async (c) => {
-  const userId = c.get('userId');
-  const releaseLock = acquireInFlightLock(`mentor_turn:${userId}`);
-  if (!releaseLock) {
-    return c.json({ error: 'A message or award update is currently in progress. Please wait a moment.' }, 409);
-  }
-  try {
-    const body = await c.req.json();
-    const threadId = body?.threadId ? Number(body.threadId) : null;
-    const res = resolvePendingMilestoneAtomic(
-      userId,
-      threadId,
-      (pending) => applyMilestoneChoice(pending, body)
-    );
-    if (!res.ok) {
-      return c.json({ error: 'No pending award or milestone to resolve.' }, 400);
-    }
-    const awards = await getUserAwards(userId);
-    return c.json({
-      success: true,
-      accepted: res.accepted,
-      award: res.award,
-      awards,
-      log_text: res.logText
-    });
-  } catch (error) {
-    console.error('Failed to resolve award:', error);
-    return c.json({ error: error.message || 'Failed to resolve award.' }, 400);
-  } finally {
-    releaseLock();
-  }
-});
-
 // =========================================================================
 // MASONIC CALENDAR (EA+ GATED)
 // =========================================================================
@@ -2109,6 +2052,22 @@ app.delete('/api/threads/:threadId', requireAuth, async (c) => {
 // UNIFIED MENTOR CHAT (SSE STREAMING + CROSS-THREAD MEMORY)
 // =========================================================================
 
+const profileUpdateQueues = new Map();
+
+function enqueueProfileUpdate(userId, taskFn) {
+  const uid = String(userId || '');
+  if (!uid) return Promise.resolve();
+  const prev = profileUpdateQueues.get(uid) || Promise.resolve();
+  const next = prev.catch(() => {}).then(taskFn);
+  profileUpdateQueues.set(uid, next);
+  next.finally(() => {
+    if (profileUpdateQueues.get(uid) === next) {
+      profileUpdateQueues.delete(uid);
+    }
+  });
+  return next;
+}
+
 async function evaluateAndUpdateUserProfileAsync({ userId, userInput, lastMentorReply, mentorReply }) {
   if (!userId || !userInput) return;
 
@@ -2135,7 +2094,7 @@ MENTOR REPLY:
 ${(mentorReply || '').slice(0, 1600)}`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.8-flash',
     contents: profilerPrompt,
     config: {
       responseMimeType: 'application/json',
@@ -2190,10 +2149,12 @@ app.post('/api/chat', requireAuth, async (c) => {
       }, 403);
     }
 
+    // Fetch user settings once and reuse for stage gating and the SSE pipeline
+    const userSettings = await getUserSettings(userId);
+
     // Pre-chat stage gate check for The Three Degrees (before quota commit or Gemini call)
     if (activeLesson?.course === THREE_DEGREES_COURSE_KEY) {
-      const gateSettings = await getUserSettings(userId);
-      if (getMasonicStageRank(gateSettings.masonic_stage) < activeLesson.minStageRank) {
+      if (getMasonicStageRank(userSettings.masonic_stage) < activeLesson.minStageRank) {
         return c.json({
           error: `Your Masonic Stage must be set to at least ${activeLesson.minStageLabel} in My Profile to continue this degree lesson.`,
           code: 'STAGE_REQUIRED',
@@ -2250,7 +2211,6 @@ app.post('/api/chat', requireAuth, async (c) => {
           recentHistory.length >= RECENT_HISTORY_WINDOW
             ? (recentHistory[0]?.id ?? null)
             : null;
-        const userSettings = await getUserSettings(userId);
 
         let calendarHits = searchCalendarEventsForChat(userInput, {
           userStage: userSettings.masonic_stage,
@@ -2270,7 +2230,6 @@ app.post('/api/chat', requireAuth, async (c) => {
         }
 
         const [
-          globalProfileSummary,
           fullGlobalProfile,
           passportState,
           activeCourseState,
@@ -2279,7 +2238,6 @@ app.post('/api/chat', requireAuth, async (c) => {
           otherThreadSnippets,
           knowledgeHits
         ] = await Promise.all([
-          getGlobalProfile(userId),
           getFullGlobalProfile(userId),
           getUserPassportState(userId),
           activeLesson
@@ -2313,6 +2271,7 @@ app.post('/api/chat', requireAuth, async (c) => {
           })
         ]);
 
+        const globalProfileSummary = formatGlobalProfileSummary(fullGlobalProfile);
         const styleDirectives = generateMentorDirectives(userSettings);
         const reasoningSliderBlock = formatSliderSummaryForReasoning(userSettings);
         const fullGlobalProfileBlock = formatFullGlobalProfileForReasoning(fullGlobalProfile);
@@ -2468,8 +2427,9 @@ ANALYTICAL & MENTORING DUTIES:
 - Personalisation: Pull ONLY specific facts from the member profile, detailed Global User Profile bullets, prior threads, study notes, or Passport progress that naturally help THIS specific reply. Return [] if none add value.
 - Calendar Confirmation: Set 'needs_calendar_disclaimer' to true only when referencing upcoming calendar events.
 - Substantive Answer Notes (CRITICAL): Write 3-6 concrete, substantive points in 'substantive_answer_notes' that actually answer the question—real facts, historical/symbolic specifics, clear distinctions, practical Lodge takeaways, concrete examples, or crisp Socratic questions (when tone > 0). NEVER write vague meta-instructions like "Acknowledge their curiosity", "Explore the symbolism", or "Connect to Lodge life". Calibrate depth and length to the 4 style slider settings.
-- Response Language (IMPORTANT): The Brother's preferred response language is **${preferredLanguage}**${preferredLanguageNuance}. Plan 'substantive_answer_notes' and 'suggested_topic_angles' so the Output step responds naturally and idiomatically in ${preferredLanguage}. Keep official GLNZ proper nouns, Lodge/Chapter names, and Book of Constitution rule numbers accurate so they can be explained naturally in ${preferredLanguage}.
-- Suggest EXACTLY 2 brief follow-up angles in 'suggested_topic_angles'.
+- Response Language (IMPORTANT): The Brother's preferred response language is **${preferredLanguage}**${preferredLanguageNuance}. Plan 'substantive_answer_notes', 'suggested_topics', and (when requested) 'thread_title' naturally and idiomatically in ${preferredLanguage}. Keep official GLNZ proper nouns, Lodge/Chapter names, and Book of Constitution rule numbers accurate so they can be explained naturally in ${preferredLanguage}.
+- Provide EXACTLY 2 concise, inviting follow-up prompts/topics in 'suggested_topics' (roughly 5-14 words each, written in ${preferredLanguage}).
+- ${needsTitle ? `The current thread title is "New Conversation". Provide a crisp 3-6 word title in 'thread_title' (written in ${preferredLanguage}) capturing what this conversation is about.` : `Leave 'thread_title' as an empty string "".`}
 
 BROTHER'S MEMBER PROFILE (SELF-DECLARED, WITH RECORDED DEGREE DATES):
 ${reasoningMemberProfileBlock}
@@ -2556,7 +2516,8 @@ ${reasoningSliderBlock}${lessonReasoningBlock}`;
             relevant_personal_context: [],
             substantive_answer_notes: ['Answer the Brother’s question directly and concretely with useful specifics.'],
             needs_calendar_disclaimer: calendarHits.length > 0,
-            suggested_topic_angles: []
+            suggested_topics: [],
+            thread_title: ''
           };
         }
         const reasoningMs = Date.now() - reasoningStartedAt;
@@ -2677,10 +2638,9 @@ VOICE & QUALITY RULES:
 - When SELECTED GLNZ REFERENCE LIBRARY EXCERPTS are included below, ground GLNZ-specific points in them accurately. Mention a rule or regulation number naturally ONLY when it appears verbatim in the excerpts or verified facts (never use footnotes, bracketed citations like [1] or [Excerpt 1], or bibliography lists). When no excerpts are attached, answer confidently from accurate general Masonic knowledge—do not hedge or pad just because no excerpt was included, and never invent a GLNZ rule number.
 - When SELECTED UPCOMING MASONIC CALENDAR MATCHES are included below, use them accurately (dates, times, regions, dress codes, costs, working details) and remind the Brother to confirm final details and RSVPs with the relevant Secretary.
 - Never invent ritual secrets, disclose private modes of recognition, or ask the Brother to share confidential obligations or personal data about other Brethren.
-- Format your 'reply' cleanly in Markdown (short paragraphs, occasional bolding, headings or bullet points when helpful).
-- Provide EXACTLY 2 concise, thoughtful follow-up prompts/topics in 'suggested_topics' (do NOT repeat them inside 'reply').
-- ${needsTitle ? 'The current thread title is "New Conversation". Provide a crisp 3-6 word title in "thread_title" capturing what this conversation is about.' : 'Leave "thread_title" as an empty string "".'}
-- Response Language (STRICT): Write your entire 'reply', 'suggested_topics', and (when requested) 'thread_title' naturally and idiomatically in **${preferredLanguage}**${preferredLanguageNuance}. Keep official GLNZ proper nouns (such as Lodge/Chapter names, Grand Lodge of New Zealand titles, and verified rule numbers) accurate while writing and explaining naturally in ${preferredLanguage}.
+- Write your response directly in clean Markdown (short paragraphs, occasional bolding, headings or bullet points when helpful). Do NOT wrap your response in JSON or metadata.
+- Do NOT list suggested next topics or follow-up prompts at the end of your reply (those are displayed separately by the app).
+- Response Language (STRICT): Write your entire reply naturally and idiomatically in **${preferredLanguage}**${preferredLanguageNuance}. Keep official GLNZ proper nouns (such as Lodge/Chapter names, Grand Lodge of New Zealand titles, and verified rule numbers) accurate while writing and explaining naturally in ${preferredLanguage}.
 
 BROTHER'S MEMBER PROFILE (COMPACT):
 ${outputMemberProfileBlock}
@@ -2701,43 +2661,39 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
 
         await stream.writeSSE({ data: JSON.stringify({ phase: 'writing' }) });
         const outputStartedAt = Date.now();
-        const response = await ai.models.generateContent({
+        let firstTokenMs = null;
+        let streamedText = '';
+        const responseStream = await ai.models.generateContentStream({
           model: OUTPUT_MODEL,
           contents: outputContents,
           config: {
             systemInstruction: outputSystemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema: mentorResponseSchema,
             safetySettings: GEMINI_SAFETY_SETTINGS,
             temperature: 0.65,
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW, includeThoughts: false }
           }
         });
+        for await (const chunk of responseStream) {
+          const delta = typeof chunk?.text === 'string' ? chunk.text : '';
+          if (!delta) continue;
+          if (firstTokenMs === null) firstTokenMs = Date.now() - outputStartedAt;
+          streamedText += delta;
+          await stream.writeSSE({ data: JSON.stringify({ phase: 'delta', text: delta }) });
+        }
         const outputMs = Date.now() - outputStartedAt;
         console.log(
-          `[MENTOR TURN] reasoning=${reasoningMs}ms (${REASONING_MODEL}) output=${outputMs}ms (${OUTPUT_MODEL}) excerpts=${selectedKnowledgeHits.length}/${knowledgeHits.length} cal=${selectedCalendarHits.length}/${calendarHits.length}`
+          `[MENTOR TURN] reasoning=${reasoningMs}ms (${REASONING_MODEL}) ttft=${firstTokenMs ?? outputMs}ms output=${outputMs}ms (${OUTPUT_MODEL}) excerpts=${selectedKnowledgeHits.length}/${knowledgeHits.length} cal=${selectedCalendarHits.length}/${calendarHits.length}`
         );
 
-        let parsed = null;
-        try {
-          parsed = JSON.parse(response.text || '{}');
-        } catch {
-          parsed = {
-            reply: (response.text || 'I had trouble formatting my reply. Please try asking again.').trim(),
-            suggested_topics: [],
-            thread_title: ''
-          };
-        }
-
-        const baseReply = String(parsed.reply || '').trim() || 'Could you rephrase or expand on that? I would be glad to help.';
+        const baseReply = streamedText.trim() || 'Could you rephrase or expand on that? I would be glad to help.';
         const finalReply = modCheck.tosWarning ? `${baseReply}${TOS_WARNING_NOTICE}` : baseReply;
-        const suggestedTopics = Array.isArray(parsed.suggested_topics)
-          ? parsed.suggested_topics.map(t => String(t || '').trim()).filter(Boolean).slice(0, 2)
+        const suggestedTopics = Array.isArray(reasoningBrief.suggested_topics)
+          ? reasoningBrief.suggested_topics.map(t => String(t || '').trim()).filter(Boolean).slice(0, 2)
           : [];
 
-        // Auto-title brand-new threads
+        // Auto-title brand-new threads (generated in Step 1 JSON)
         let updatedTitle = thread.title;
-        const candidateTitle = String(parsed.thread_title || '').trim().slice(0, 100);
+        const candidateTitle = String(reasoningBrief.thread_title || '').trim().slice(0, 100);
         if (needsTitle && candidateTitle && candidateTitle.toLowerCase() !== 'new conversation') {
           await updateThreadTitle(thread.id, candidateTitle);
           updatedTitle = candidateTitle;
@@ -2816,13 +2772,15 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
 
         await stream.writeSSE({ data: JSON.stringify({ phase: 'complete' }) });
 
-        // Fire-and-forget asynchronous Global User Profile update
-        evaluateAndUpdateUserProfileAsync({
-          userId,
-          userInput,
-          lastMentorReply,
-          mentorReply: baseReply
-        }).catch(err => console.error('[USER PROFILE ASYNC ERROR]:', err));
+        // Fire-and-forget serialized Global User Profile update (prevents out-of-order overwrites)
+        enqueueProfileUpdate(userId, () =>
+          evaluateAndUpdateUserProfileAsync({
+            userId,
+            userInput,
+            lastMentorReply,
+            mentorReply: baseReply
+          })
+        ).catch(err => console.error('[USER PROFILE ASYNC ERROR]:', err));
 
       } catch (streamError) {
         console.error('SSE Stream Error:', streamError);
@@ -2919,12 +2877,42 @@ const fetchWithSubpath = (req, env, ctx) => {
 };
 
 const host = (process.env.HOST || '127.0.0.1').trim() || '127.0.0.1';
+let stopMidnightScheduler = null;
 
-serve({ fetch: fetchWithSubpath, port: Number(port), hostname: host }, (info) => {
+const server = serve({ fetch: fetchWithSubpath, port: Number(port), hostname: host }, (info) => {
   console.log(`GLNZ Freemason Mentor listening on http://${host}:${info.port}${APP_SUBPATH ? ` (and ${APP_SUBPATH}/)` : ''}`);
   if (isDriveSyncConfigured()) {
-    startMidnightLibrarySyncScheduler();
+    stopMidnightScheduler = startMidnightLibrarySyncScheduler();
   } else {
     console.log('[KNOWLEDGE SYNC] Google Drive library sync not configured; midnight scheduler inactive.');
   }
 });
+
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[SERVER] Received ${signal}, shutting down gracefully...`);
+  if (stopMidnightScheduler) {
+    try { stopMidnightScheduler(); } catch {}
+    stopMidnightScheduler = null;
+  }
+  const forceTimer = setTimeout(() => {
+    try { closeDb(); } catch {}
+    process.exit(0);
+  }, 5000);
+  if (typeof forceTimer.unref === 'function') forceTimer.unref();
+
+  if (server && typeof server.close === 'function') {
+    server.close(() => {
+      try { closeDb(); } catch (err) { console.error('[SERVER] Error closing DB:', err.message); }
+      process.exit(0);
+    });
+  } else {
+    try { closeDb(); } catch (err) { console.error('[SERVER] Error closing DB:', err.message); }
+    process.exit(0);
+  }
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

@@ -16,7 +16,8 @@ import {
   recordKnowledgeSyncStatus,
   getKnowledgeSyncStatus,
   searchKnowledgeChunksFTS,
-  getKnowledgeChunksForVectorSearch,
+  getKnowledgeVectorIndex,
+  getKnowledgeChunksByIds,
   getAllCalendarSources,
   getDeduplicatedCalendarEvents
 } from './database.js';
@@ -534,12 +535,11 @@ function normalizeAndPackVector(values) {
   return Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength);
 }
 
-function dotNormalizedBlob(queryArr, blob) {
-  if (!blob || blob.byteLength !== queryArr.byteLength) return 0;
-  const view = new Float32Array(blob.buffer, blob.byteOffset, blob.byteLength / 4);
+function dotFloat32(queryArr, vec) {
+  if (!vec || vec.length !== queryArr.length) return 0;
   let sum = 0;
   for (let i = 0; i < queryArr.length; i++) {
-    sum += queryArr[i] * view[i];
+    sum += queryArr[i] * vec[i];
   }
   return sum;
 }
@@ -842,8 +842,12 @@ export async function retrieveKnowledgeContext(queryText, { userStage = 'public'
   if (HISTORY_INTENT_RE.test(cleanQuery)) boostedCategories.add('history');
   if (wantsSideOrders) boostedCategories.add('side_orders');
 
-  const candidateChunks = getKnowledgeChunksForVectorSearch({ maxStageRank, excludeCategories });
-  if (candidateChunks.length === 0) return [];
+  const excludedSet = new Set(excludeCategories);
+  const allVectors = getKnowledgeVectorIndex();
+  const eligibleVectors = allVectors.filter(
+    v => v.minStageRank <= maxStageRank && !excludedSet.has(v.category)
+  );
+  if (eligibleVectors.length === 0) return [];
 
   const terms = extractKnowledgeSearchTerms(cleanQuery);
   const ftsRows = terms.length > 0
@@ -854,13 +858,21 @@ export async function retrieveKnowledgeContext(queryText, { userStage = 'public'
   try {
     const [rawQueryVec] = await embedTexts([cleanQuery], 'RETRIEVAL_QUERY');
     const queryArr = normalizeQueryVector(rawQueryVec);
-    vectorRows = candidateChunks
-      .map(ch => ({
-        ...ch,
-        cosine: dotNormalizedBlob(queryArr, ch.embedding)
+    const scored = eligibleVectors
+      .map(v => ({
+        id: v.id,
+        cosine: dotFloat32(queryArr, v.vector)
       }))
       .sort((a, b) => b.cosine - a.cosine)
       .slice(0, 20);
+    const cosineById = new Map(scored.map(s => [s.id, s.cosine]));
+    const chunkRows = getKnowledgeChunksByIds(scored.map(s => s.id));
+    vectorRows = chunkRows
+      .map(row => ({
+        ...row,
+        cosine: cosineById.get(row.id) ?? 0
+      }))
+      .sort((a, b) => b.cosine - a.cosine);
   } catch (err) {
     console.warn('[KNOWLEDGE RAG] Query embedding failed, falling back to FTS5 only:', err.message);
   }

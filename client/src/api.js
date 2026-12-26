@@ -206,15 +206,6 @@ export const api = {
         return handleResponse(res, 'Failed to update Masonic Passport activity');
     },
 
-    async updatePassportMeta(payload) {
-        const res = await authFetch(`${API_BASE}/achievements/passport/meta`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        return handleResponse(res, 'Failed to save Masonic Passport details');
-    },
-
     async openLiberalArtsLesson({ artKey, stageKey }) {
         const res = await authFetch(`${API_BASE}/achievements/liberal-arts/open-lesson`, {
             method: 'POST',
@@ -231,20 +222,6 @@ export const api = {
             body: JSON.stringify({ degreeKey, unitKey })
         });
         return handleResponse(res, 'Failed to open Three Degrees lesson');
-    },
-
-    async getAwards() {
-        const res = await authFetch(`${API_BASE}/awards`);
-        return handleResponse(res, 'Failed to load awards and milestones');
-    },
-
-    async resolveAward(payload) {
-        const res = await authFetch(`${API_BASE}/awards/resolve`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        return handleResponse(res, 'Failed to resolve award');
     },
 
     async getCalendar() {

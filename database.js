@@ -201,6 +201,27 @@ export function isValidPreferredLanguage(raw) {
 }
 
 let dbInstance = null;
+let knowledgeVectorCache = null;
+let calendarDedupeCache = null;
+
+export function invalidateKnowledgeVectorCache() {
+  knowledgeVectorCache = null;
+}
+
+export function invalidateCalendarCache() {
+  calendarDedupeCache = null;
+}
+
+export function closeDb() {
+  invalidateKnowledgeVectorCache();
+  invalidateCalendarCache();
+  if (!dbInstance) return;
+  try {
+    dbInstance.close();
+  } finally {
+    dbInstance = null;
+  }
+}
 
 const RAG_MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -770,6 +791,7 @@ export function getDb() {
     CREATE INDEX IF NOT EXISTS idx_threads_user_deleted ON threads(user_id, is_deleted);
     CREATE INDEX IF NOT EXISTS idx_messages_thread_id ON messages(thread_id, id);
     CREATE INDEX IF NOT EXISTS idx_messages_user_id ON messages(user_id, id);
+    CREATE INDEX IF NOT EXISTS idx_messages_role_ts ON messages(role, timestamp);
     CREATE INDEX IF NOT EXISTS idx_user_awards_user ON user_awards(user_id, id);
     CREATE INDEX IF NOT EXISTS idx_turn_logs_user_created ON turn_logs(user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_action_rate_logs_lookup ON action_rate_logs(user_id, action, created_at);
@@ -982,136 +1004,162 @@ export function getDb() {
     `CREATE INDEX IF NOT EXISTS idx_threads_user_lesson ON threads(user_id, lesson_course, lesson_art, lesson_stage, is_deleted)`
   );
 
-  // Backfill graduate_profiles from any pre-existing completed Liberal Arts units
-  runInImmediateTransaction(dbInstance, (db) => {
-    const laUsers = db.prepare(
-      `SELECT DISTINCT user_id FROM user_liberal_arts_progress
-       WHERE user_id IS NOT NULL AND user_id != '' AND completed = 1`
-    ).all();
-    for (const row of laUsers) {
-      const uid = String(row.user_id);
-      const completedRows = db.prepare(
-        `SELECT art_key, stage_key, completed_at, thread_id, completion_note
-         FROM user_liberal_arts_progress
-         WHERE user_id = ? AND completed = 1`
-      ).all(uid);
-      if (completedRows.length === 0) continue;
+  const msgCols = dbInstance.prepare(`PRAGMA table_info(messages)`).all();
+  const hasMsgCol = (name) => msgCols.some(col => col.name === name);
+  if (!hasMsgCol('word_count')) {
+    dbInstance.exec(`ALTER TABLE messages ADD COLUMN word_count INTEGER DEFAULT NULL`);
+  }
 
-      const grad = getGraduateProfileSync(db, uid);
-      let changed = false;
-      const stagesByArt = new Map();
+  const currentUserVersion = Number(dbInstance.prepare(`PRAGMA user_version`).get()?.user_version || 0);
 
-      for (const r of completedRows) {
-        const unitCurr = getUnitCurriculum(r.art_key, r.stage_key);
-        if (!unitCurr) continue;
-        if (!stagesByArt.has(r.art_key)) stagesByArt.set(r.art_key, new Set());
-        stagesByArt.get(r.art_key).add(r.stage_key);
+  if (currentUserVersion < 1) {
+    // One-time migration v1: backfill graduate_profiles and searchable RAG index
+    runInImmediateTransaction(dbInstance, (db) => {
+      const laUsers = db.prepare(
+        `SELECT DISTINCT user_id FROM user_liberal_arts_progress
+         WHERE user_id IS NOT NULL AND user_id != '' AND completed = 1`
+      ).all();
+      for (const row of laUsers) {
+        const uid = String(row.user_id);
+        const completedRows = db.prepare(
+          `SELECT art_key, stage_key, completed_at, thread_id, completion_note
+           FROM user_liberal_arts_progress
+           WHERE user_id = ? AND completed = 1`
+        ).all(uid);
+        if (completedRows.length === 0) continue;
 
-        if (!grad.completed_units[unitCurr.unitCode]) {
-          grad.completed_units[unitCurr.unitCode] = {
-            code: unitCurr.unitCode,
-            art_key: r.art_key,
-            stage_key: r.stage_key,
-            completed_at: r.completed_at || new Date().toISOString(),
-            thread_id: r.thread_id || null,
-            note: r.completion_note || ''
-          };
-          changed = true;
-        }
-      }
+        const grad = getGraduateProfileSync(db, uid);
+        let changed = false;
+        const stagesByArt = new Map();
 
-      for (const [artKey, stageSet] of stagesByArt.entries()) {
-        if (stageSet.size === LIBERAL_ARTS_STAGES.length) {
-          const artCode = LIBERAL_ARTS_ART_CODES[artKey];
-          if (artCode && !grad.completed_arts[artCode]) {
-            grad.completed_arts[artCode] = {
-              code: artCode,
-              art_key: artKey,
-              completed_at: new Date().toISOString()
+        for (const r of completedRows) {
+          const unitCurr = getUnitCurriculum(r.art_key, r.stage_key);
+          if (!unitCurr) continue;
+          if (!stagesByArt.has(r.art_key)) stagesByArt.set(r.art_key, new Set());
+          stagesByArt.get(r.art_key).add(r.stage_key);
+
+          if (!grad.completed_units[unitCurr.unitCode]) {
+            grad.completed_units[unitCurr.unitCode] = {
+              code: unitCurr.unitCode,
+              art_key: r.art_key,
+              stage_key: r.stage_key,
+              completed_at: r.completed_at || new Date().toISOString(),
+              thread_id: r.thread_id || null,
+              note: r.completion_note || ''
             };
             changed = true;
           }
         }
-      }
 
-      if (changed) {
-        saveGraduateProfileSync(db, uid, grad);
-      }
-    }
+        for (const [artKey, stageSet] of stagesByArt.entries()) {
+          if (stageSet.size === LIBERAL_ARTS_STAGES.length) {
+            const artCode = LIBERAL_ARTS_ART_CODES[artKey];
+            if (artCode && !grad.completed_arts[artCode]) {
+              grad.completed_arts[artCode] = {
+                code: artCode,
+                art_key: artKey,
+                completed_at: new Date().toISOString()
+              };
+              changed = true;
+            }
+          }
+        }
 
-    // Backfill graduate_profiles from any pre-existing completed Three Degrees units
-    const tdUsers = db.prepare(
-      `SELECT DISTINCT user_id FROM user_three_degrees_progress
-       WHERE user_id IS NOT NULL AND user_id != '' AND completed = 1`
-    ).all();
-    for (const row of tdUsers) {
-      const uid = String(row.user_id);
-      const completedRows = db.prepare(
-        `SELECT degree_key, unit_key, completed_at, thread_id, completion_note
-         FROM user_three_degrees_progress
-         WHERE user_id = ? AND completed = 1`
-      ).all(uid);
-      if (completedRows.length === 0) continue;
-
-      const grad = getGraduateProfileSync(db, uid);
-      let changed = false;
-      const unitsByDegree = new Map();
-
-      for (const r of completedRows) {
-        const unitCurr = getThreeDegreesUnitCurriculum(r.degree_key, r.unit_key);
-        if (!unitCurr) continue;
-        if (!unitsByDegree.has(r.degree_key)) unitsByDegree.set(r.degree_key, new Set());
-        unitsByDegree.get(r.degree_key).add(r.unit_key);
-
-        if (!grad.completed_units[unitCurr.unitCode]) {
-          grad.completed_units[unitCurr.unitCode] = {
-            code: unitCurr.unitCode,
-            course: THREE_DEGREES_COURSE_KEY,
-            degree_key: r.degree_key,
-            unit_key: r.unit_key,
-            completed_at: r.completed_at || new Date().toISOString(),
-            thread_id: r.thread_id || null,
-            note: r.completion_note || ''
-          };
-          changed = true;
+        if (changed) {
+          saveGraduateProfileSync(db, uid, grad);
         }
       }
 
-      for (const [degreeKey, unitSet] of unitsByDegree.entries()) {
-        if (unitSet.size === THREE_DEGREES_UNITS.length) {
-          const degreeCode = THREE_DEGREES_CODES[degreeKey];
-          if (degreeCode && !grad.completed_degrees[degreeCode]) {
-            grad.completed_degrees[degreeCode] = {
-              code: degreeCode,
-              degree_key: degreeKey,
-              completed_at: new Date().toISOString()
+      const tdUsers = db.prepare(
+        `SELECT DISTINCT user_id FROM user_three_degrees_progress
+         WHERE user_id IS NOT NULL AND user_id != '' AND completed = 1`
+      ).all();
+      for (const row of tdUsers) {
+        const uid = String(row.user_id);
+        const completedRows = db.prepare(
+          `SELECT degree_key, unit_key, completed_at, thread_id, completion_note
+           FROM user_three_degrees_progress
+           WHERE user_id = ? AND completed = 1`
+        ).all(uid);
+        if (completedRows.length === 0) continue;
+
+        const grad = getGraduateProfileSync(db, uid);
+        let changed = false;
+        const unitsByDegree = new Map();
+
+        for (const r of completedRows) {
+          const unitCurr = getThreeDegreesUnitCurriculum(r.degree_key, r.unit_key);
+          if (!unitCurr) continue;
+          if (!unitsByDegree.has(r.degree_key)) unitsByDegree.set(r.degree_key, new Set());
+          unitsByDegree.get(r.degree_key).add(r.unit_key);
+
+          if (!grad.completed_units[unitCurr.unitCode]) {
+            grad.completed_units[unitCurr.unitCode] = {
+              code: unitCurr.unitCode,
+              course: THREE_DEGREES_COURSE_KEY,
+              degree_key: r.degree_key,
+              unit_key: r.unit_key,
+              completed_at: r.completed_at || new Date().toISOString(),
+              thread_id: r.thread_id || null,
+              note: r.completion_note || ''
             };
             changed = true;
           }
         }
-      }
 
-      if (changed) {
-        saveGraduateProfileSync(db, uid, grad);
-      }
-    }
-  });
+        for (const [degreeKey, unitSet] of unitsByDegree.entries()) {
+          if (unitSet.size === THREE_DEGREES_UNITS.length) {
+            const degreeCode = THREE_DEGREES_CODES[degreeKey];
+            if (degreeCode && !grad.completed_degrees[degreeCode]) {
+              grad.completed_degrees[degreeCode] = {
+                code: degreeCode,
+                degree_key: degreeKey,
+                completed_at: new Date().toISOString()
+              };
+              changed = true;
+            }
+          }
+        }
 
-  // Backfill searchable RAG index for any pre-existing degree dates, Passport items, Liberal Arts & Three Degrees progress
-  runInImmediateTransaction(dbInstance, (db) => {
-    const userRows = db.prepare(
-      `SELECT DISTINCT user_id FROM user_settings WHERE user_id IS NOT NULL AND user_id != ''
-       UNION
-       SELECT DISTINCT user_id FROM user_passport_progress WHERE user_id IS NOT NULL AND user_id != ''
-       UNION
-       SELECT DISTINCT user_id FROM user_liberal_arts_progress WHERE user_id IS NOT NULL AND user_id != ''
-       UNION
-       SELECT DISTINCT user_id FROM user_three_degrees_progress WHERE user_id IS NOT NULL AND user_id != ''`
-    ).all();
-    for (const row of userRows) {
-      syncUserMasonicRagRecordsSync(db, row.user_id);
-    }
-  });
+        if (changed) {
+          saveGraduateProfileSync(db, uid, grad);
+        }
+      }
+    });
+
+    runInImmediateTransaction(dbInstance, (db) => {
+      const userRows = db.prepare(
+        `SELECT DISTINCT user_id FROM user_settings WHERE user_id IS NOT NULL AND user_id != ''
+         UNION
+         SELECT DISTINCT user_id FROM user_passport_progress WHERE user_id IS NOT NULL AND user_id != ''
+         UNION
+         SELECT DISTINCT user_id FROM user_liberal_arts_progress WHERE user_id IS NOT NULL AND user_id != ''
+         UNION
+         SELECT DISTINCT user_id FROM user_three_degrees_progress WHERE user_id IS NOT NULL AND user_id != ''`
+      ).all();
+      for (const row of userRows) {
+        syncUserMasonicRagRecordsSync(db, row.user_id);
+      }
+    });
+
+    dbInstance.exec(`PRAGMA user_version = 1`);
+  }
+
+  if (currentUserVersion < 2) {
+    // One-time migration v2: backfill messages.word_count for existing rows
+    runInImmediateTransaction(dbInstance, (db) => {
+      const rows = db.prepare(
+        `SELECT id, role, content FROM messages WHERE word_count IS NULL`
+      ).all();
+      if (rows.length > 0) {
+        const updateStmt = db.prepare(`UPDATE messages SET word_count = ? WHERE id = ?`);
+        for (const row of rows) {
+          updateStmt.run(computeMessageWordCount(row.role, row.content), row.id);
+        }
+      }
+    });
+    dbInstance.exec(`PRAGMA user_version = 2`);
+  }
 
   console.log('[DATABASE] GLNZ Freemason Mentor SQLite database connected. FTS5 indexes verified.');
   return dbInstance;
@@ -1380,16 +1428,18 @@ export async function getFullGlobalProfile(userId) {
   return normalizeGlobalProfile(row ? row.profile_text : '');
 }
 
-export async function getGlobalProfile(userId) {
-  const fullProfile = await getFullGlobalProfile(userId);
-  const hasAnySummary = fullProfile.some(cat => cat.summary && cat.summary.trim() !== '');
+export function formatGlobalProfileSummary(fullProfile) {
+  if (!Array.isArray(fullProfile) || fullProfile.length === 0) {
+    return 'No observations recorded yet.';
+  }
+  const hasAnySummary = fullProfile.some(cat => cat?.summary && cat.summary.trim() !== '');
   if (!hasAnySummary) {
     return 'No observations recorded yet.';
   }
 
   return fullProfile
     .map((cat, idx) => {
-      const summaryText = cat.summary && cat.summary.trim() !== ''
+      const summaryText = cat?.summary && cat.summary.trim() !== ''
         ? cat.summary.trim()
         : 'No observations recorded yet.';
       return `- ${idx + 1}. ${cat.category}: ${summaryText}`;
@@ -1397,11 +1447,15 @@ export async function getGlobalProfile(userId) {
     .join('\n');
 }
 
+export async function getGlobalProfile(userId) {
+  const fullProfile = await getFullGlobalProfile(userId);
+  return formatGlobalProfileSummary(fullProfile);
+}
+
 export async function updateGlobalProfileCategories(userId, categoryUpdates) {
   if (!userId || !Array.isArray(categoryUpdates) || categoryUpdates.length === 0) return;
 
   const db = getDb();
-  const currentProfile = await getFullGlobalProfile(userId);
   const updatesById = new Map();
 
   for (const upd of categoryUpdates) {
@@ -1409,38 +1463,44 @@ export async function updateGlobalProfileCategories(userId, categoryUpdates) {
       updatesById.set(upd.id, upd);
     }
   }
+  if (updatesById.size === 0) return;
 
-  let didChange = false;
-  const mergedProfile = currentProfile.map(cat => {
-    const upd = updatesById.get(cat.id);
-    if (!upd) return cat;
+  runInImmediateTransaction(db, () => {
+    const row = db.prepare(`SELECT profile_text FROM global_profiles WHERE user_id = ?`).get(userId);
+    const currentProfile = normalizeGlobalProfile(row ? row.profile_text : '');
 
-    const updatedBullets = Array.isArray(upd.bullets)
-      ? upd.bullets
-          .map(b => String(b || '').replace(/^[-*•]\s*/, '').trim())
-          .filter(Boolean)
-          .slice(0, 10)
-      : cat.bullets;
+    let didChange = false;
+    const mergedProfile = currentProfile.map(cat => {
+      const upd = updatesById.get(cat.id);
+      if (!upd) return cat;
 
-    const updatedSummary = typeof upd.summary === 'string' && upd.summary.trim() !== ''
-      ? upd.summary.replace(/^[-*•]\s*/, '').trim()
-      : cat.summary;
+      const updatedBullets = Array.isArray(upd.bullets)
+        ? upd.bullets
+            .map(b => String(b || '').replace(/^[-*•]\s*/, '').trim())
+            .filter(Boolean)
+            .slice(0, 10)
+        : cat.bullets;
 
-    didChange = true;
-    return {
-      ...cat,
-      summary: updatedSummary,
-      bullets: updatedBullets
-    };
+      const updatedSummary = typeof upd.summary === 'string' && upd.summary.trim() !== ''
+        ? upd.summary.replace(/^[-*•]\s*/, '').trim()
+        : cat.summary;
+
+      didChange = true;
+      return {
+        ...cat,
+        summary: updatedSummary,
+        bullets: updatedBullets
+      };
+    });
+
+    if (!didChange) return;
+
+    const serialized = JSON.stringify(mergedProfile, null, 2);
+    db.prepare(
+      `INSERT INTO global_profiles (user_id, profile_text) VALUES (?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET profile_text = excluded.profile_text`
+    ).run(userId, serialized);
   });
-
-  if (!didChange) return;
-
-  const serialized = JSON.stringify(mergedProfile, null, 2);
-  db.prepare(
-    `INSERT INTO global_profiles (user_id, profile_text) VALUES (?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET profile_text = excluded.profile_text`
-  ).run(userId, serialized);
 }
 
 export async function searchGlobalProfileRAG(userId, queryOrKeywords, limit = 5) {
@@ -1817,127 +1877,6 @@ export async function updateUserProfile(userId, rawProfile = {}) {
 }
 
 // =========================================================================
-// USER-WIDE AWARDS & MILESTONES
-// =========================================================================
-
-export async function getUserMilestoneState(userId) {
-  const db = getDb();
-  const row = db.prepare(`SELECT * FROM user_milestone_state WHERE user_id = ?`).get(String(userId));
-  if (!row) {
-    return {
-      user_id: String(userId),
-      total_turns: 0,
-      pending_milestone: null,
-      last_minor_milestone_turn: 0,
-      last_major_milestone_turn: 0,
-      updated_at: null
-    };
-  }
-  let pending = null;
-  if (row.pending_milestone) {
-    try { pending = JSON.parse(row.pending_milestone); } catch { pending = null; }
-  }
-  return {
-    ...row,
-    total_turns: Number(row.total_turns) || 0,
-    last_minor_milestone_turn: Number(row.last_minor_milestone_turn) || 0,
-    last_major_milestone_turn: Number(row.last_major_milestone_turn) || 0,
-    pending_milestone: pending
-  };
-}
-
-export async function setPendingUserMilestone(userId, milestoneObj, tier, totalTurns) {
-  const db = getDb();
-  const nowIso = new Date().toISOString();
-  const col = tier === 'major' ? 'last_major_milestone_turn' : 'last_minor_milestone_turn';
-  const turns = Math.max(0, Number(totalTurns) || 0);
-  db.prepare(
-    `INSERT INTO user_milestone_state (user_id, total_turns, pending_milestone, ${col}, updated_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET
-       pending_milestone = excluded.pending_milestone,
-       ${col} = excluded.${col},
-       updated_at = excluded.updated_at`
-  ).run(String(userId), turns, JSON.stringify(milestoneObj), turns, nowIso);
-}
-
-export async function clearPendingUserMilestone(userId) {
-  const db = getDb();
-  db.prepare(
-    `UPDATE user_milestone_state SET pending_milestone = NULL, updated_at = ? WHERE user_id = ?`
-  ).run(new Date().toISOString(), String(userId));
-}
-
-export async function getUserAwards(userId) {
-  const db = getDb();
-  return db.prepare(`SELECT * FROM user_awards WHERE user_id = ? ORDER BY id DESC`).all(String(userId));
-}
-
-export function resolvePendingMilestoneAtomic(userId, threadId, applyChoiceFn) {
-  const db = getDb();
-  return runInImmediateTransaction(db, () => {
-    const state = db.prepare(`SELECT * FROM user_milestone_state WHERE user_id = ?`).get(String(userId));
-    if (!state || !state.pending_milestone) {
-      return { ok: false, reason: 'NO_PENDING' };
-    }
-    let pending = null;
-    try { pending = JSON.parse(state.pending_milestone); } catch { pending = null; }
-    if (!pending) {
-      return { ok: false, reason: 'NO_PENDING' };
-    }
-
-    const result = applyChoiceFn(pending);
-    const nowIso = new Date().toISOString();
-    let createdAward = null;
-
-    if (result.accepted && result.award) {
-      const targetThreadId = threadId || pending.triggeredInThreadId || null;
-      const ins = db.prepare(
-        `INSERT INTO user_awards (user_id, thread_id, tier, category, title, description, rationale, awarded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        String(userId),
-        targetThreadId ? Number(targetThreadId) : null,
-        result.award.tier,
-        result.award.category,
-        result.award.title,
-        result.award.description,
-        result.award.rationale || '',
-        nowIso
-      );
-      createdAward = {
-        id: Number(ins.lastInsertRowid),
-        user_id: String(userId),
-        thread_id: targetThreadId ? Number(targetThreadId) : null,
-        ...result.award,
-        awarded_at: nowIso
-      };
-    }
-
-    db.prepare(
-      `UPDATE user_milestone_state SET pending_milestone = NULL, updated_at = ? WHERE user_id = ?`
-    ).run(nowIso, String(userId));
-
-    const logThreadId = threadId || pending.triggeredInThreadId || null;
-    if (logThreadId) {
-      const threadRow = db.prepare(`SELECT id FROM threads WHERE id = ? AND user_id = ? AND COALESCE(is_deleted, 0) = 0`).get(Number(logThreadId), String(userId));
-      if (threadRow) {
-        db.prepare(
-          `INSERT INTO messages (thread_id, user_id, role, content) VALUES (?, ?, 'milestone', ?)`
-        ).run(Number(logThreadId), String(userId), JSON.stringify([{ text: result.logText }]));
-      }
-    }
-
-    return {
-      ok: true,
-      accepted: result.accepted,
-      award: createdAward,
-      logText: result.logText
-    };
-  });
-}
-
-// =========================================================================
 // THREADS (CONVERSATIONS)
 // =========================================================================
 
@@ -2025,11 +1964,14 @@ export async function incrementThreadAndUserTurns(threadId, userId) {
 
 export async function saveMessage(threadId, userId, role, contentObj) {
   const db = getDb();
-  db.prepare(`INSERT INTO messages (thread_id, user_id, role, content) VALUES (?, ?, ?, ?)`).run(
+  const serialized = JSON.stringify(contentObj);
+  const wordCount = computeMessageWordCount(role, serialized);
+  db.prepare(`INSERT INTO messages (thread_id, user_id, role, content, word_count) VALUES (?, ?, ?, ?, ?)`).run(
     Number(threadId),
     String(userId),
     String(role),
-    JSON.stringify(contentObj)
+    serialized,
+    wordCount
   );
   db.prepare(`UPDATE threads SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(Number(threadId));
 }
@@ -2069,6 +2011,12 @@ function extractMessageDisplayText(role, rawContent) {
   } catch {
     return String(rawContent || '');
   }
+}
+
+function computeMessageWordCount(role, rawContent) {
+  if (role !== 'user' && role !== 'model') return 0;
+  const txt = extractMessageDisplayText(role, rawContent).trim();
+  return txt ? txt.split(/\s+/).length : 0;
 }
 
 /**
@@ -2435,10 +2383,13 @@ export function commitChatTurnQuotaAndMessage({ userId, threadId, userLimits, us
       db.prepare(`INSERT INTO turn_logs (user_id, created_at) VALUES (?, ?)`).run(String(userId), now);
     }
 
-    db.prepare(`INSERT INTO messages (thread_id, user_id, role, content) VALUES (?, ?, 'user', ?)`).run(
+    const serialized = JSON.stringify(userContentObj);
+    const wordCount = computeMessageWordCount('user', serialized);
+    db.prepare(`INSERT INTO messages (thread_id, user_id, role, content, word_count) VALUES (?, ?, 'user', ?, ?)`).run(
       Number(threadId),
       String(userId),
-      JSON.stringify(userContentObj)
+      serialized,
+      wordCount
     );
     db.prepare(`UPDATE threads SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(Number(threadId));
 
@@ -2515,29 +2466,44 @@ export async function getAdminUsageStats() {
     });
   }
 
-  const msgRows = db.prepare(
-    `SELECT thread_id, user_id, role, content, timestamp FROM messages WHERE role IN ('user', 'model')`
+  const threadMsgRows = db.prepare(
+    `SELECT thread_id, user_id,
+            SUM(CASE WHEN role = 'model' THEN 1 ELSE 0 END) AS model_msg_count,
+            SUM(COALESCE(word_count, 0)) AS words,
+            MAX(timestamp) AS max_ts
+     FROM messages
+     WHERE role IN ('user', 'model')
+     GROUP BY thread_id, user_id`
   ).all();
-  const sevenDaysMs = Date.parse(sevenDaysAgoIso);
 
-  for (const row of msgRows) {
+  for (const row of threadMsgRows) {
     const thStats = threadById.get(row.thread_id);
     const u = ensureUser(row.user_id);
     if (!thStats || !u) continue;
 
-    const txt = extractMessageDisplayText(row.role, row.content).trim();
-    const wordCount = txt ? txt.split(/\s+/).length : 0;
-    thStats.words += wordCount;
-    if (row.role === 'model') thStats.modelMsgCount += 1;
+    thStats.words += Number(row.words) || 0;
+    thStats.modelMsgCount += Number(row.model_msg_count) || 0;
 
-    const tsMs = parseSqliteTimestampMs(row.timestamp);
-    if (tsMs !== null) {
-      if (u.lastActiveMs === null || tsMs > u.lastActiveMs) u.lastActiveMs = tsMs;
-      if (tsMs >= sevenDaysMs) {
-        u.wordsLast7Days += wordCount;
-        if (row.role === 'model') u.turnsLast7Days += 1;
-      }
+    const tsMs = parseSqliteTimestampMs(row.max_ts);
+    if (tsMs !== null && (u.lastActiveMs === null || tsMs > u.lastActiveMs)) {
+      u.lastActiveMs = tsMs;
     }
+  }
+
+  const recentMsgRows = db.prepare(
+    `SELECT user_id,
+            SUM(CASE WHEN role = 'model' THEN 1 ELSE 0 END) AS turns_7d,
+            SUM(COALESCE(word_count, 0)) AS words_7d
+     FROM messages
+     WHERE role IN ('user', 'model') AND datetime(timestamp) >= datetime(?)
+     GROUP BY user_id`
+  ).all(sevenDaysAgoIso);
+
+  for (const row of recentMsgRows) {
+    const u = ensureUser(row.user_id);
+    if (!u) continue;
+    u.turnsLast7Days += Number(row.turns_7d) || 0;
+    u.wordsLast7Days += Number(row.words_7d) || 0;
   }
 
   for (const thStats of threadById.values()) {
@@ -2639,6 +2605,7 @@ export function upsertKnowledgeDocumentWithChunks(docMeta, chunks = []) {
       );
     }
 
+    invalidateKnowledgeVectorCache();
     return { driveFileId: String(docMeta.driveFileId), chunkCount: chunks.length };
   });
 }
@@ -2660,11 +2627,14 @@ export function updateKnowledgeDocumentMetadataOnly(driveFileId, meta) {
     nowIso,
     String(driveFileId)
   );
+  invalidateKnowledgeVectorCache();
 }
 
 export function deleteKnowledgeDocument(driveFileId) {
   const db = getDb();
-  return db.prepare(`DELETE FROM knowledge_documents WHERE drive_file_id = ?`).run(String(driveFileId));
+  const res = db.prepare(`DELETE FROM knowledge_documents WHERE drive_file_id = ?`).run(String(driveFileId));
+  invalidateKnowledgeVectorCache();
+  return res;
 }
 
 export function recordKnowledgeSyncStatus({ status = 'ok', summary = {}, errorMessage = '' } = {}) {
@@ -2747,6 +2717,63 @@ export function searchKnowledgeChunksFTS(terms, { maxStageRank = 0, excludeCateg
     console.error('[KNOWLEDGE FTS ERROR]:', err);
     return [];
   }
+}
+
+export function getKnowledgeVectorIndex() {
+  if (knowledgeVectorCache !== null) {
+    return knowledgeVectorCache;
+  }
+  const db = getDb();
+  const rows = db.prepare(
+    `SELECT c.id, c.embedding, d.min_stage_rank, d.category
+     FROM knowledge_chunks c
+     JOIN knowledge_documents d ON c.drive_file_id = d.drive_file_id
+     WHERE d.status = 'synced'`
+  ).all();
+
+  const index = [];
+  for (const row of rows) {
+    const blob = row.embedding;
+    if (!blob || !blob.byteLength || blob.byteLength % 4 !== 0) continue;
+    const copied = blob.buffer.slice(blob.byteOffset, blob.byteOffset + blob.byteLength);
+    index.push({
+      id: row.id,
+      minStageRank: Number(row.min_stage_rank) || 0,
+      category: row.category || 'general',
+      vector: new Float32Array(copied)
+    });
+  }
+  knowledgeVectorCache = index;
+  return knowledgeVectorCache;
+}
+
+export function getKnowledgeChunksByIds(ids = []) {
+  const cleanIds = Array.from(new Set(
+    (Array.isArray(ids) ? ids : [])
+      .map(id => Number(id))
+      .filter(id => Number.isInteger(id) && id > 0)
+  ));
+  if (cleanIds.length === 0) return [];
+  const db = getDb();
+  const placeholders = cleanIds.map(() => '?').join(', ');
+  return db.prepare(
+    `SELECT
+       c.id,
+       c.drive_file_id,
+       c.chunk_index,
+       c.page_start,
+       c.page_end,
+       c.section_heading,
+       c.content,
+       d.name AS doc_name,
+       d.folder_path,
+       d.category,
+       d.min_stage
+     FROM knowledge_chunks c
+     JOIN knowledge_documents d ON c.drive_file_id = d.drive_file_id
+     WHERE d.status = 'synced'
+       AND c.id IN (${placeholders})`
+  ).all(...cleanIds);
 }
 
 export function getKnowledgeChunksForVectorSearch({ maxStageRank = 0, excludeCategories = [] } = {}) {
@@ -2853,6 +2880,7 @@ export function upsertCalendarSourceWithEvents(sourceMeta, events = []) {
       );
     }
 
+    invalidateCalendarCache();
     return { driveFileId: String(sourceMeta.driveFileId), eventCount: events.length };
   });
 }
@@ -2871,11 +2899,14 @@ export function updateCalendarSourceMetadataOnly(driveFileId, { name, folderPath
     nowIso,
     String(driveFileId)
   );
+  invalidateCalendarCache();
 }
 
 export function deleteCalendarSource(driveFileId) {
   const db = getDb();
-  return db.prepare(`DELETE FROM calendar_sources WHERE drive_file_id = ?`).run(String(driveFileId));
+  const res = db.prepare(`DELETE FROM calendar_sources WHERE drive_file_id = ?`).run(String(driveFileId));
+  invalidateCalendarCache();
+  return res;
 }
 
 function parseEventSortMinutes(timeStr) {
@@ -2887,15 +2918,10 @@ function parseEventSortMinutes(timeStr) {
   return hh * 60 + mm;
 }
 
-export function getDeduplicatedCalendarEvents({
-  fromDate = '',
-  toDate = '',
-  regions = [],
-  lodges = [],
-  orderTypes = [],
-  search = '',
-  limit = null
-} = {}) {
+function getCachedCalendarData() {
+  if (calendarDedupeCache !== null) {
+    return calendarDedupeCache;
+  }
   const db = getDb();
   const sources = getAllCalendarSources();
   const rows = db.prepare(
@@ -2952,29 +2978,55 @@ export function getDeduplicatedCalendarEvents({
     dateRange: { minDate, maxDate }
   };
 
+  calendarDedupeCache = { deduped, facets, sources };
+  return calendarDedupeCache;
+}
+
+export function getDeduplicatedCalendarEvents({
+  fromDate = '',
+  toDate = '',
+  regions = [],
+  lodges = [],
+  orderTypes = [],
+  search = '',
+  limit = null
+} = {}) {
+  const { deduped, facets, sources } = getCachedCalendarData();
+
   const regionFilter = new Set((Array.isArray(regions) ? regions : []).map(r => String(r || '').trim().toLowerCase()).filter(Boolean));
   const lodgeFilter = new Set((Array.isArray(lodges) ? lodges : []).map(l => String(l || '').trim().toLowerCase()).filter(Boolean));
   const orderFilter = new Set((Array.isArray(orderTypes) ? orderTypes : []).map(o => String(o || '').trim().toLowerCase()).filter(Boolean));
   const cleanSearch = String(search || '').trim().toLowerCase();
   const cleanFrom = String(fromDate || '').trim();
   const cleanTo = String(toDate || '').trim();
+  const maxLimit = Number(limit);
+  const hasLimit = Number.isFinite(maxLimit) && maxLimit > 0;
 
-  const filtered = deduped.filter(ev => {
-    if (cleanFrom && ev.event_date < cleanFrom) return false;
-    if (cleanTo && ev.event_date > cleanTo) return false;
-    if (regionFilter.size > 0 && !regionFilter.has(String(ev.region || '').toLowerCase())) return false;
-    if (lodgeFilter.size > 0 && !lodgeFilter.has(String(ev.lodge_name || '').toLowerCase())) return false;
-    if (orderFilter.size > 0 && !orderFilter.has(String(ev.order_type || '').toLowerCase())) return false;
-    if (cleanSearch) {
-      const hay = `${ev.lodge_name} ${ev.region} ${ev.working} ${ev.venue_code} ${ev.order_type} ${ev.event_date} ${ev.day_label}`.toLowerCase();
-      if (!hay.includes(cleanSearch)) return false;
-    }
-    return true;
-  });
+  const hasFilters = Boolean(
+    cleanFrom || cleanTo || regionFilter.size > 0 || lodgeFilter.size > 0 || orderFilter.size > 0 || cleanSearch
+  );
+
+  if (!hasFilters && !hasLimit) {
+    return { events: deduped, totalCount: deduped.length, facets, sources };
+  }
+
+  const filtered = hasFilters
+    ? deduped.filter(ev => {
+        if (cleanFrom && ev.event_date < cleanFrom) return false;
+        if (cleanTo && ev.event_date > cleanTo) return false;
+        if (regionFilter.size > 0 && !regionFilter.has(String(ev.region || '').toLowerCase())) return false;
+        if (lodgeFilter.size > 0 && !lodgeFilter.has(String(ev.lodge_name || '').toLowerCase())) return false;
+        if (orderFilter.size > 0 && !orderFilter.has(String(ev.order_type || '').toLowerCase())) return false;
+        if (cleanSearch) {
+          const hay = `${ev.lodge_name} ${ev.region} ${ev.working} ${ev.venue_code} ${ev.order_type} ${ev.event_date} ${ev.day_label}`.toLowerCase();
+          if (!hay.includes(cleanSearch)) return false;
+        }
+        return true;
+      })
+    : deduped;
 
   const totalCount = filtered.length;
-  const maxLimit = Number(limit);
-  const events = Number.isFinite(maxLimit) && maxLimit > 0 ? filtered.slice(0, maxLimit) : filtered;
+  const events = hasLimit ? filtered.slice(0, maxLimit) : filtered;
 
   return { events, totalCount, facets, sources };
 }
@@ -3005,25 +3057,14 @@ export function normalizeIsoDate(raw) {
   return cleaned;
 }
 
-function normalizePassportMentorName(raw) {
-  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
-}
-
 function buildUserPassportStateSync(db, userId) {
   const uid = String(userId || '');
-  const metaRow = uid
-    ? db.prepare(
-        `SELECT mentor_name, initiated_date, passed_date, raised_date, updated_at
-         FROM user_passport_meta WHERE user_id = ?`
-      ).get(uid)
-    : null;
-
   const meta = {
-    mentor_name: normalizePassportMentorName(metaRow?.mentor_name),
-    initiated_date: metaRow?.initiated_date || '',
-    passed_date: metaRow?.passed_date || '',
-    raised_date: metaRow?.raised_date || '',
-    updated_at: metaRow?.updated_at || null
+    mentor_name: '',
+    initiated_date: '',
+    passed_date: '',
+    raised_date: '',
+    updated_at: null
   };
 
   const progressRows = uid
@@ -3066,51 +3107,6 @@ function buildUserPassportStateSync(db, userId) {
 export async function getUserPassportState(userId) {
   const db = getDb();
   return buildUserPassportStateSync(db, userId);
-}
-
-export async function upsertUserPassportMeta(userId, rawMeta = {}) {
-  if (!userId) throw new Error('userId is required to update Masonic Passport details.');
-  const uid = String(userId);
-  const db = getDb();
-  const hasOwn = (key) => rawMeta && Object.prototype.hasOwnProperty.call(rawMeta, key) && rawMeta[key] !== undefined;
-
-  const existing = db.prepare(
-    `SELECT mentor_name, initiated_date, passed_date, raised_date
-     FROM user_passport_meta WHERE user_id = ?`
-  ).get(uid);
-
-  const nextMentorName = hasOwn('mentor_name')
-    ? normalizePassportMentorName(rawMeta.mentor_name)
-    : normalizePassportMentorName(existing?.mentor_name);
-  const nextInitiatedDate = hasOwn('initiated_date')
-    ? normalizeIsoDate(rawMeta.initiated_date)
-    : (existing?.initiated_date || '');
-  const nextPassedDate = hasOwn('passed_date')
-    ? normalizeIsoDate(rawMeta.passed_date)
-    : (existing?.passed_date || '');
-  const nextRaisedDate = hasOwn('raised_date')
-    ? normalizeIsoDate(rawMeta.raised_date)
-    : (existing?.raised_date || '');
-  const nowIso = new Date().toISOString();
-
-  db.prepare(
-    `INSERT INTO user_passport_meta (user_id, mentor_name, initiated_date, passed_date, raised_date, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET
-       mentor_name = excluded.mentor_name,
-       initiated_date = excluded.initiated_date,
-       passed_date = excluded.passed_date,
-       raised_date = excluded.raised_date,
-       updated_at = excluded.updated_at`
-  ).run(uid, nextMentorName, nextInitiatedDate, nextPassedDate, nextRaisedDate, nowIso);
-
-  return {
-    mentor_name: nextMentorName,
-    initiated_date: nextInitiatedDate,
-    passed_date: nextPassedDate,
-    raised_date: nextRaisedDate,
-    updated_at: nowIso
-  };
 }
 
 export async function upsertUserPassportItem(userId, payload = {}) {
@@ -3371,10 +3367,11 @@ export async function openOrCreateLiberalArtsLessonThread(userId, artKey, stageK
 
     const threadId = Number(ins.lastInsertRowid);
     const opening = buildLiberalArtsOpeningMessage(art, stage);
+    const openingSerialized = JSON.stringify([{ text: JSON.stringify(opening) }]);
     db.prepare(
-      `INSERT INTO messages (thread_id, user_id, role, content)
-       VALUES (?, ?, 'model', ?)`
-    ).run(threadId, uid, JSON.stringify([{ text: JSON.stringify(opening) }]));
+      `INSERT INTO messages (thread_id, user_id, role, content, word_count)
+       VALUES (?, ?, 'model', ?, ?)`
+    ).run(threadId, uid, openingSerialized, computeMessageWordCount('model', openingSerialized));
 
     const thread = db.prepare(`SELECT * FROM threads WHERE id = ?`).get(threadId);
     return { created: true, thread };
@@ -3664,10 +3661,11 @@ export async function openOrCreateThreeDegreesLessonThread(userId, degreeKey, un
 
     const threadId = Number(ins.lastInsertRowid);
     const opening = buildThreeDegreesOpeningMessage(degree, unit);
+    const openingSerialized = JSON.stringify([{ text: JSON.stringify(opening) }]);
     db.prepare(
-      `INSERT INTO messages (thread_id, user_id, role, content)
-       VALUES (?, ?, 'model', ?)`
-    ).run(threadId, uid, JSON.stringify([{ text: JSON.stringify(opening) }]));
+      `INSERT INTO messages (thread_id, user_id, role, content, word_count)
+       VALUES (?, ?, 'model', ?, ?)`
+    ).run(threadId, uid, openingSerialized, computeMessageWordCount('model', openingSerialized));
 
     const thread = db.prepare(`SELECT * FROM threads WHERE id = ?`).get(threadId);
     return { created: true, thread };
