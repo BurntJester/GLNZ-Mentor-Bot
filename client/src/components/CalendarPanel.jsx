@@ -586,6 +586,11 @@ export default function CalendarPanel({ masonicStage = 'public', onOpenProfile =
                 </div>
             </div>
 
+            {/* Missing Lodge Notice */}
+            <div className="px-4 md:px-6 py-2 border-b border-neutral-800 bg-oxblood-950/45 text-[11px] text-neutral-300 shrink-0">
+                If you don&apos;t see your Lodge&apos;s upcoming meetings, please contact your Secretary to upload the details to the GLNZ National Workings reports.
+            </div>
+
             {/* Filters Bar */}
             <div className="px-4 md:px-6 py-3 border-b border-neutral-800 bg-neutral-950/35 space-y-2.5 shrink-0">
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">

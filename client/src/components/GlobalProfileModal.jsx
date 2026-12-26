@@ -843,7 +843,7 @@ export default function GlobalProfileModal({
                                 {roleBadgeText}
                             </span>
                         ) : (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full shrink-0">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-white bg-oxblood-900 border border-oxblood-500/80 px-2.5 py-0.5 rounded-full shrink-0">
                                 Optional
                             </span>
                         )}
@@ -989,7 +989,7 @@ export default function GlobalProfileModal({
                                     Search and select any Royal Arch Chapters you belong to. Click the <span className="text-neutral-200 font-bold">+</span> icon to add another Chapter.
                                 </p>
                             </div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full shrink-0">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-white bg-oxblood-900 border border-oxblood-500/80 px-2.5 py-0.5 rounded-full shrink-0">
                                 Optional
                             </span>
                         </div>
@@ -1051,7 +1051,7 @@ export default function GlobalProfileModal({
                                 Select any appendant orders you belong to, or add your own below.
                             </p>
                         </div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-800 px-2.5 py-0.5 rounded-full">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-white bg-oxblood-900 border border-oxblood-500/80 px-2.5 py-0.5 rounded-full shrink-0">
                             Optional
                         </span>
                     </div>
