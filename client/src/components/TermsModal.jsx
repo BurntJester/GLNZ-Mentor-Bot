@@ -38,14 +38,14 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                 <div className="px-6 py-5 border-b border-oxblood-700/70 bg-oxblood-900 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-lg bg-neutral-950/75 border border-white/20 p-1.5 flex items-center justify-center shrink-0">
-                            <img src={logoFilled} alt="GLNZ Freemason Mentor" className="w-full h-full object-contain" />
+                            <img src={logoFilled} alt="Freemason Mentor" className="w-full h-full object-contain" />
                         </div>
                         <div>
                             <h2 className="text-lg font-bold text-white tracking-wide uppercase">
                                 Terms &amp; Conditions of Use
                             </h2>
                             <p className="text-xs text-oxblood-200">
-                                GLNZ Freemason Mentor — Stormforge Industries (Version {version})
+                                Freemason Mentor — Stormforge Industries (Version {version})
                             </p>
                         </div>
                     </div>
@@ -61,7 +61,7 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                                 Terms Updated{previouslyAcceptedVersion ? ` (v${previouslyAcceptedVersion} → v${version})` : ` (v${version})`}
                             </div>
                             <p className="text-xs leading-relaxed text-amber-100/90">
-                                Please review and re-accept the updated agreement below to continue using GLNZ Freemason Mentor.
+                                Please review and re-accept the updated agreement below to continue using Freemason Mentor.
                             </p>
                         </div>
                     )}
@@ -84,7 +84,7 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                                 1. Educational AI Companion Disclaimer
                             </h3>
                             <p>
-                                The GLNZ Freemason Mentor is an <strong>independent AI-powered study and mentoring companion</strong> operated by Stormforge Industries. It is <strong>not</strong> an official publication or ruling body of the Grand Lodge of New Zealand (GLNZ). Always verify matters of Masonic law, ritual, protocol, or constitutional interpretation with your Worshipful Master, Lodge Secretary, District Grand Master, or official GLNZ sources.
+                                The Freemason Mentor is an <strong>independent AI-powered study and mentoring companion</strong> operated by Stormforge Industries. It is <strong>not</strong> an official publication or ruling body of the Grand Lodge of New Zealand (GLNZ). Always verify matters of Masonic law, ritual, protocol, or constitutional interpretation with your Worshipful Master, Lodge Secretary, District Grand Master, or official GLNZ sources.
                             </p>
                         </section>
 
@@ -111,7 +111,7 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                                 4. Plans, Quotas &amp; Availability
                             </h3>
                             <p>
-                                GLNZ Freemason Mentor offers a Free Tier and a paid Member Access plan (NZD $5/month or NZD $50/year) processed by Polar.sh. The service is provided &ldquo;AS IS&rdquo; and &ldquo;AS AVAILABLE&rdquo; with applicable thread limits and hourly/weekly message quotas.
+                                Freemason Mentor offers a Free Tier and a paid Member Access plan (NZD $5/month or NZD $50/year) processed by Polar.sh. The service is provided &ldquo;AS IS&rdquo; and &ldquo;AS AVAILABLE&rdquo; with applicable thread limits and hourly/weekly message quotas.
                             </p>
                         </section>
                     </div>

@@ -205,7 +205,7 @@ export default function App() {
                 {tosLoading ? (
                     <div className="flex-1 flex flex-col items-center justify-center bg-neutral-950 text-neutral-300 text-xs uppercase tracking-widest gap-3">
                         <div className="w-11 h-11 rounded-xl bg-oxblood-900 border border-oxblood-600/70 p-2 flex items-center justify-center shadow-lg animate-pulse">
-                            <img src={logoFilled} alt="GLNZ Freemason Mentor" className="w-full h-full object-contain" />
+                            <img src={logoFilled} alt="Freemason Mentor" className="w-full h-full object-contain" />
                         </div>
                         <span>Verifying Account Status...</span>
                     </div>
@@ -227,7 +227,7 @@ export default function App() {
                             </div>
                             <p className="text-xs text-neutral-400 leading-relaxed">
                                 If you believe a mistake has been made, please email{' '}
-                                <a href={`mailto:info@stormforge.industries?subject=GLNZ Mentor Appeal - Incident %23${banInfo.incident_id || ''}`} className="text-white underline hover:text-oxblood-200 font-semibold">
+                                <a href={`mailto:info@stormforge.industries?subject=Mentor Appeal - Incident %23${banInfo.incident_id || ''}`} className="text-white underline hover:text-oxblood-200 font-semibold">
                                     info@stormforge.industries
                                 </a>{' '}
                                 with your Incident Reference ID.

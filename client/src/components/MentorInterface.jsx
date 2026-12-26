@@ -754,7 +754,7 @@ export default function MentorInterface({
                         <div className="max-w-xl mx-auto text-center py-12 space-y-3">
                             <img
                                 src={logoOutline}
-                                alt="GLNZ Freemason Mentor"
+                                alt="Freemason Mentor"
                                 className="w-16 h-16 sm:w-20 sm:h-20 mx-auto object-contain drop-shadow-[0_0_18px_rgba(255,255,255,0.16)] select-none"
                             />
                             <h2 className="text-lg font-bold text-white">Welcome, Brother</h2>

@@ -231,10 +231,10 @@ export async function sendUserTempBanEmail({ toEmail, incidentId, triggeredCateg
   const safeCategory = sanitizeEmailSingleLine(triggeredCategory, 160) || 'Policy Violation';
   const safeTimestamp = sanitizeEmailSingleLine(timestamp, 64) || 'Unknown';
 
-  const subject = sanitizeEmailSingleLine(`GLNZ Freemason Mentor — Temporary Suspension (Incident ${incidentDisplay})`, 200);
+  const subject = sanitizeEmailSingleLine(`Freemason Mentor — Temporary Suspension (Incident ${incidentDisplay})`, 200);
   const textBody = `Hello,
 
-Your GLNZ Freemason Mentor account has been temporarily suspended because a recent message triggered our automated compliance system for a suspected violation of applicable law or our Terms of Service.
+Your Freemason Mentor account has been temporarily suspended because a recent message triggered our automated compliance system for a suspected violation of applicable law or our Terms of Service.
 
 Incident Reference ID: ${incidentDisplay}
 Flagged Category: ${safeCategory}
@@ -286,12 +286,12 @@ export function buildAdminModerationEmailContent({
 
   const subject = sanitizeEmailSingleLine(
     isTempBan
-      ? `[GLNZ MENTOR AUTO-TEMP-BAN] Incident ${incidentDisplay} — ${safeCategory}`
-      : `[GLNZ MENTOR ToS WARNING] Incident ${incidentDisplay} — Review Needed (${safeCategory})`,
+      ? `[MENTOR AUTO-TEMP-BAN] Incident ${incidentDisplay} — ${safeCategory}`
+      : `[MENTOR ToS WARNING] Incident ${incidentDisplay} — Review Needed (${safeCategory})`,
     200
   );
 
-  const textBody = `GLNZ Freemason Mentor Automated Moderation Alert
+  const textBody = `Freemason Mentor Automated Moderation Alert
 ================================================
 Incident ID:       ${incidentDisplay}
 Action Taken:      ${safeAction} (${isTempBan ? 'Message BLOCKED & User Temp-Banned' : 'Reply Allowed with Warning — Awaiting Review'})
@@ -333,7 +333,7 @@ export async function sendAdminModerationEmail(params) {
 
   try {
     await transporter.sendMail({
-      from: `"GLNZ Mentor Moderation" <${fromEmail}>`,
+      from: `"Mentor Moderation" <${fromEmail}>`,
       to: adminEmail,
       subject,
       text: textBody

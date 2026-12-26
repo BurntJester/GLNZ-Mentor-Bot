@@ -11,7 +11,7 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
     <link rel="icon" type="image/png" sizes="32x32" href="${safeBase}favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="${safeBase}favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="${safeBase}apple-touch-icon.png" />
-    <title>${title} — GLNZ Freemason Mentor | Stormforge Industries</title>
+    <title>${title} — Freemason Mentor | Stormforge Industries</title>
     <style>
       :root { color-scheme: dark; }
       * { box-sizing: border-box; }
@@ -159,8 +159,8 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
   <body>
     <header class="topbar">
       <a class="brand" href="${safeBase}">
-        <div class="brand-badge"><img src="${safeBase}logo-filled.png" alt="GLNZ Freemason Mentor logo" /></div>
-        <span>GLNZ Freemason Mentor</span>
+        <div class="brand-badge"><img src="${safeBase}logo-filled.png" alt="Freemason Mentor logo" /></div>
+        <span>Freemason Mentor</span>
       </a>
       <nav class="nav-links">
         <a href="${safeBase}">Open Mentor</a>
@@ -192,7 +192,7 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
 export function renderTermsHtml(basePath = '/') {
   return renderPageShell({
     title: 'Terms & Conditions of Use',
-    subtitle: 'GLNZ Freemason Mentor — Operated by Stormforge Industries (Version 1.0)',
+    subtitle: 'Freemason Mentor — Operated by Stormforge Industries (Version 1.0)',
     badge: 'v1.0',
     basePath,
     bodyHtml: `
@@ -203,10 +203,10 @@ export function renderTermsHtml(basePath = '/') {
       </div>
 
       <h2>1. Acceptance of Terms &amp; Eligibility</h2>
-      <p>By accessing or using the GLNZ Freemason Mentor web application operated by Stormforge Industries (&ldquo;we&rdquo;, &ldquo;us&rdquo;, or &ldquo;Stormforge&rdquo;), you represent that you are at least eighteen (18) years of age and agree to these Terms &amp; Conditions.</p>
+      <p>By accessing or using the Freemason Mentor web application operated by Stormforge Industries (&ldquo;we&rdquo;, &ldquo;us&rdquo;, or &ldquo;Stormforge&rdquo;), you represent that you are at least eighteen (18) years of age and agree to these Terms &amp; Conditions.</p>
 
       <h2>2. Educational AI Companion Disclaimer</h2>
-      <p>The GLNZ Freemason Mentor is an <strong>independent AI-powered educational and mentoring companion</strong> designed to support personal study and reflection. It is <strong>not</strong> an official publication or authoritative ruling body of the Grand Lodge of New Zealand (GLNZ). Always verify matters of Masonic law, ritual, protocol, or constitutional interpretation with your Lodge&apos;s Worshipful Master, Secretary, District Grand Master, or official GLNZ publications.</p>
+      <p>The Freemason Mentor is an <strong>independent AI-powered educational and mentoring companion</strong> designed to support personal study and reflection. It is <strong>not</strong> an official publication or authoritative ruling body of the Grand Lodge of New Zealand (GLNZ). Always verify matters of Masonic law, ritual, protocol, or constitutional interpretation with your Lodge&apos;s Worshipful Master, Secretary, District Grand Master, or official GLNZ publications.</p>
 
       <h2>3. Masonic Obligations &amp; Confidential Information</h2>
       <p>Out of respect for your obligations and the privacy of others, <strong>please do not enter private modes of recognition, esoteric secrets bound by obligation, confidential Lodge business, or private personal information about other Brethren</strong> into this service.</p>
@@ -226,11 +226,11 @@ export function renderTermsHtml(basePath = '/') {
 export function renderPrivacyHtml(basePath = '/') {
   return renderPageShell({
     title: 'Privacy Policy',
-    subtitle: 'GLNZ Freemason Mentor — How We Handle Account, Study & Safety Data',
+    subtitle: 'Freemason Mentor — How We Handle Account, Study & Safety Data',
     badge: 'Effective Dec 2026',
     basePath,
     bodyHtml: `
-      <p>Stormforge Industries (&ldquo;we&rdquo;, &ldquo;us&rdquo;, or &ldquo;Stormforge&rdquo;) operates the GLNZ Freemason Mentor web application. This Privacy Policy explains what information we collect, how it is used, and the third-party services involved.</p>
+      <p>Stormforge Industries (&ldquo;we&rdquo;, &ldquo;us&rdquo;, or &ldquo;Stormforge&rdquo;) operates the Freemason Mentor web application. This Privacy Policy explains what information we collect, how it is used, and the third-party services involved.</p>
 
       <h2>1. Information We Collect</h2>
       <ul>

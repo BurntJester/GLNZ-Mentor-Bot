@@ -574,7 +574,7 @@ export default function AdminModerationModal({ onClose }) {
                     {/* Action Toolbar */}
                     <div className="px-4 sm:px-5 py-3 border-b border-neutral-800 bg-neutral-950/30 flex flex-wrap items-center justify-between gap-3 shrink-0">
                         <div className="text-xs text-neutral-400">
-                            Syncs PDFs, Google Docs &amp; text files from your shared <strong className="text-neutral-200">GLNZ Mentor Library</strong> Drive folder.
+                            Syncs PDFs, Google Docs &amp; text files from your shared <strong className="text-neutral-200">Mentor Library</strong> Drive folder.
                         </div>
                         <div className="flex items-center gap-2">
                             <button

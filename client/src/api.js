@@ -257,7 +257,7 @@ export const api = {
 
     async getAdminLibrary() {
         const res = await authFetch(`${API_BASE}/admin/library`);
-        return handleResponse(res, 'Failed to fetch GLNZ knowledge library status');
+        return handleResponse(res, 'Failed to fetch knowledge library status');
     },
 
     async syncAdminLibrary({ force = false } = {}) {
@@ -266,7 +266,7 @@ export const api = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ force: Boolean(force) })
         });
-        return handleResponse(res, 'Failed to sync GLNZ knowledge library');
+        return handleResponse(res, 'Failed to sync knowledge library');
     },
 
     async getBillingStatus() {

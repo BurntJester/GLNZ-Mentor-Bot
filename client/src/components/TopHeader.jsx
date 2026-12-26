@@ -36,11 +36,11 @@ export default function TopHeader({ onOpenDashboard, isAdmin = false, onOpenMode
         <header className="bg-oxblood-900 border-b border-white/15 px-4 py-3 flex justify-between items-center shrink-0 shadow-lg z-20">
             <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-neutral-950/75 border border-white/20 p-1.5 flex items-center justify-center shadow-md shrink-0">
-                    <img src={logoFilled} alt="GLNZ Freemason Mentor" className="w-full h-full object-contain" />
+                    <img src={logoFilled} alt="Freemason Mentor" className="w-full h-full object-contain" />
                 </div>
                 <div className="flex flex-col leading-tight">
                     <h1 className="text-sm font-bold tracking-wider text-white uppercase">
-                        GLNZ Freemason Mentor
+                        Freemason Mentor
                     </h1>
                     <span className="text-[10px] text-oxblood-300 hidden sm:block">
                         Independent Study &amp; Mentoring Companion

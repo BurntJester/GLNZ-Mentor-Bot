@@ -7,7 +7,7 @@ export const SUBSCRIPTION_TIERS = {
   free: {
     id: 'free',
     label: 'Free Tier',
-    tagline: 'Try the GLNZ Freemason Mentor with starter weekly access.',
+    tagline: 'Try the Freemason Mentor with starter weekly access.',
     currency: 'NZD',
     monthlyNzd: 0,
     annualNzd: 0,
@@ -19,7 +19,7 @@ export const SUBSCRIPTION_TIERS = {
   member: {
     id: 'member',
     label: 'Member Access',
-    tagline: 'Full ongoing access to the GLNZ Freemason Mentor, all interactive Mastery Courses, and higher weekly quotas.',
+    tagline: 'Full ongoing access to the Freemason Mentor, all interactive Mastery Courses, and higher weekly quotas.',
     currency: 'NZD',
     monthlyNzd: 5,
     annualNzd: 50,
