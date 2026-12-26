@@ -937,12 +937,13 @@ export default function AchievementsPanel({
                             {threeDegreesCards.map(degree => {
                                 const isSelected = tdFilter === degree.key;
                                 const isLocked = userStageRank < degree.minStageRank;
+                                const isInProgress = !isLocked && !degree.isComplete && degree.completedCount > 0;
                                 const earnedRecord = tdAchievementByDegreeKey[degree.key];
                                 const statusText = isLocked
                                     ? `🔒 Requires ${degree.stageBadge}`
                                     : degree.isComplete
                                     ? '★ Achievement Unlocked'
-                                    : degree.completedCount > 0
+                                    : isInProgress
                                     ? 'In Progress'
                                     : 'Not Started';
 
@@ -970,7 +971,7 @@ export default function AchievementsPanel({
                                                 <div className="text-[9px] font-bold uppercase tracking-wider text-neutral-500">
                                                     {degree.subtitle}
                                                 </div>
-                                                <div className="text-sm font-bold text-white leading-snug mt-0.5">
+                                                <div className={`text-sm font-bold leading-snug mt-0.5 ${isInProgress ? 'text-yellow-300' : 'text-white'}`}>
                                                     {degree.title}
                                                 </div>
                                             </div>
@@ -998,8 +999,8 @@ export default function AchievementsPanel({
                                                     ? 'text-amber-300/90'
                                                     : degree.isComplete
                                                     ? 'text-amber-300'
-                                                    : degree.completedCount > 0
-                                                    ? 'text-neutral-300'
+                                                    : isInProgress
+                                                    ? 'text-yellow-300'
                                                     : 'text-neutral-500'
                                             }>
                                                 {statusText}
@@ -1223,7 +1224,7 @@ export default function AchievementsPanel({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setTdExpandedPlans(prev => ({ ...prev, [lessonKey]: !prev[lessonKey] }))}
-                                                                        className="px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white cursor-pointer transition-colors"
+                                                                        className="px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-oxblood-900 hover:bg-oxblood-800 border border-oxblood-600/80 hover:border-oxblood-500 text-white cursor-pointer transition-colors"
                                                                     >
                                                                         {isPlanExpanded ? 'Hide Plan' : 'Lesson Plan'}
                                                                     </button>
@@ -1349,10 +1350,11 @@ export default function AchievementsPanel({
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                             {liberalArtsCards.map(art => {
                                 const isSelected = laFilter === art.key;
+                                const isInProgress = !art.isComplete && art.completedCount > 0;
                                 const earnedRecord = laAchievementByArtKey[art.key];
                                 const statusText = art.isComplete
                                     ? '★ Achievement Unlocked'
-                                    : art.completedCount > 0
+                                    : isInProgress
                                     ? 'In Progress'
                                     : 'Not Started';
 
@@ -1376,7 +1378,7 @@ export default function AchievementsPanel({
                                                 <div className="text-[9px] font-bold uppercase tracking-wider text-neutral-500">
                                                     {art.group}
                                                 </div>
-                                                <div className="text-sm font-bold text-white leading-snug mt-0.5">
+                                                <div className={`text-sm font-bold leading-snug mt-0.5 ${isInProgress ? 'text-yellow-300' : 'text-white'}`}>
                                                     {art.title}
                                                 </div>
                                             </div>
@@ -1397,7 +1399,7 @@ export default function AchievementsPanel({
                                         </div>
 
                                         <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
-                                            <span className={art.isComplete ? 'text-amber-300' : art.completedCount > 0 ? 'text-neutral-300' : 'text-neutral-500'}>
+                                            <span className={art.isComplete ? 'text-amber-300' : isInProgress ? 'text-yellow-300' : 'text-neutral-500'}>
                                                 {statusText}
                                             </span>
                                             {earnedRecord?.earned_at && (
@@ -1591,7 +1593,7 @@ export default function AchievementsPanel({
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setLaExpandedPlans(prev => ({ ...prev, [lessonKey]: !prev[lessonKey] }))}
-                                                                    className="px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white cursor-pointer transition-colors"
+                                                                    className="px-2.5 py-2 rounded-xl text-[11px] font-semibold bg-oxblood-900 hover:bg-oxblood-800 border border-oxblood-600/80 hover:border-oxblood-500 text-white cursor-pointer transition-colors"
                                                                 >
                                                                     {isPlanExpanded ? 'Hide Plan' : 'Lesson Plan'}
                                                                 </button>
