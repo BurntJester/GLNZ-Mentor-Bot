@@ -152,6 +152,7 @@ export async function createPolarCheckoutSession({
   const polar = getPolarClient();
   const payload = {
     products: [productId],
+    currency: 'nzd',
     external_customer_id: String(userId),
     metadata: {
       app: 'glnz-mentor',
