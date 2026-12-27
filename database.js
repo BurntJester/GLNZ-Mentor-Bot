@@ -105,6 +105,18 @@ export function getMasonicStageRank(stageKey) {
   return found ? found.rank : 0;
 }
 
+export function validateStagePrerequisites(stageKey, affiliateLodges = [], royalArchChapters = []) {
+  const rank = getMasonicStageRank(stageKey);
+  const lodgeCount = Array.isArray(affiliateLodges) ? affiliateLodges.filter(Boolean).length : 0;
+  const chapterCount = Array.isArray(royalArchChapters) ? royalArchChapters.filter(Boolean).length : 0;
+  if (rank >= 1 && lodgeCount === 0) {
+    throw new Error('Please select at least one official Affiliate Lodge before choosing Entered Apprentice or higher.');
+  }
+  if (rank >= 4 && chapterCount === 0) {
+    throw new Error('Please select at least one official Royal Arch Chapter before choosing Mark Master Mason or higher.');
+  }
+}
+
 // Grand Lodge Officers from Rule 122 of the GLNZ Book of Constitution (Oct 2025), plus Installed Master.
 export const GRAND_LODGE_ROLES = [
   { key: 'installed_master', label: 'Installed Master', group: 'craft' },
@@ -1670,6 +1682,9 @@ export async function updateUserSettings(userId, rawSettings) {
   const nextPreferredLanguage = normalizePreferredLanguage(existing?.preferred_language);
   const nextAffiliateLodges = normalizeAllowedDirectoryList(existing?.affiliate_lodges_json, resolveOfficialLodge);
   const nextRoyalArchChapters = normalizeAllowedDirectoryList(existing?.royal_arch_chapters_json, resolveOfficialChapter);
+  if (rawSettings && Object.prototype.hasOwnProperty.call(rawSettings, 'masonic_stage') && rawSettings.masonic_stage !== undefined) {
+    validateStagePrerequisites(nextStage, nextAffiliateLodges, nextRoyalArchChapters);
+  }
   const nextSideOrders = parseStoredStringList(existing?.side_orders_json);
   const nextRole = normalizeGrandLodgeRole(existing?.grand_lodge_role);
   const nextRoleStatus = normalizeGrandLodgeRoleStatus(existing?.grand_lodge_role_status, nextRole);
@@ -1788,6 +1803,7 @@ export async function updateUserProfile(userId, rawProfile = {}) {
   const nextRoyalArchChapters = hasOwn('royal_arch_chapters')
     ? normalizeAllowedDirectoryList(rawProfile.royal_arch_chapters, resolveOfficialChapter)
     : normalizeAllowedDirectoryList(existing?.royal_arch_chapters_json, resolveOfficialChapter);
+  validateStagePrerequisites(nextStage, nextAffiliateLodges, nextRoyalArchChapters);
   const nextSideOrders = hasOwn('side_orders')
     ? normalizeProfileStringList(rawProfile.side_orders)
     : parseStoredStringList(existing?.side_orders_json);
@@ -2368,6 +2384,7 @@ export function commitChatTurnQuotaAndMessage({ userId, threadId, userLimits, us
   const db = getDb();
   return runInImmediateTransaction(db, () => {
     const hasCap = typeof userLimits?.maxTurnsPerHour === 'number' || typeof userLimits?.maxTurnsPerWeek === 'number';
+    let turnLogId = null;
     if (hasCap) {
       const status = queryTurnRateLimitStatus(db, userId, {
         maxPerHour: userLimits.maxTurnsPerHour,
@@ -2382,17 +2399,19 @@ export function commitChatTurnQuotaAndMessage({ userId, threadId, userLimits, us
       if (status.weekly && status.weekly.remaining <= 0) {
         return { ok: false, reason: 'WEEKLY_LIMIT', rateLimit: status };
       }
-      db.prepare(`INSERT INTO turn_logs (user_id, created_at) VALUES (?, ?)`).run(String(userId), now);
+      const turnRes = db.prepare(`INSERT INTO turn_logs (user_id, created_at) VALUES (?, ?)`).run(String(userId), now);
+      turnLogId = Number(turnRes.lastInsertRowid) || null;
     }
 
     const serialized = JSON.stringify(userContentObj);
     const wordCount = computeMessageWordCount('user', serialized);
-    db.prepare(`INSERT INTO messages (thread_id, user_id, role, content, word_count) VALUES (?, ?, 'user', ?, ?)`).run(
+    const msgRes = db.prepare(`INSERT INTO messages (thread_id, user_id, role, content, word_count) VALUES (?, ?, 'user', ?, ?)`).run(
       Number(threadId),
       String(userId),
       serialized,
       wordCount
     );
+    const userMessageId = Number(msgRes.lastInsertRowid) || null;
     db.prepare(`UPDATE threads SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(Number(threadId));
 
     const updatedRateLimit = hasCap
@@ -2402,7 +2421,20 @@ export function commitChatTurnQuotaAndMessage({ userId, threadId, userLimits, us
         }, now)
       : null;
 
-    return { ok: true, rateLimit: updatedRateLimit };
+    return { ok: true, rateLimit: updatedRateLimit, turnLogId, userMessageId };
+  });
+}
+
+export function rollbackFailedChatTurn({ turnLogId = null, userMessageId = null } = {}) {
+  if (!turnLogId && !userMessageId) return;
+  const db = getDb();
+  runInImmediateTransaction(db, () => {
+    if (turnLogId) {
+      db.prepare(`DELETE FROM turn_logs WHERE id = ?`).run(Number(turnLogId));
+    }
+    if (userMessageId) {
+      db.prepare(`DELETE FROM messages WHERE id = ?`).run(Number(userMessageId));
+    }
   });
 }
 

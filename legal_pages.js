@@ -1,8 +1,22 @@
 // Public, unauthenticated HTML pages for Terms of Service (/terms) and Privacy Policy (/privacy)
 // required by Google OAuth Consent Screen, Clerk, and Polar.sh.
 
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
-  const safeBase = String(basePath || '/').endsWith('/') ? String(basePath || '/') : `${basePath}/`;
+  const rawBase = String(basePath || '/');
+  const normalizedBase = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  const safeBase = escapeHtml(normalizedBase);
+  const safeTitle = escapeHtml(title);
+  const safeSubtitle = escapeHtml(subtitle);
+  const safeBadge = escapeHtml(badge);
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -11,7 +25,7 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
     <link rel="icon" type="image/png" sizes="32x32" href="${safeBase}favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="${safeBase}favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="${safeBase}apple-touch-icon.png" />
-    <title>${title} — Freemason Mentor | Stormforge Industries</title>
+    <title>${safeTitle} — Freemason Mentor | Stormforge Industries</title>
     <style>
       :root { color-scheme: dark; }
       * { box-sizing: border-box; }
@@ -173,10 +187,10 @@ function renderPageShell({ title, subtitle, badge, basePath = '/', bodyHtml }) {
       <article class="card">
         <div class="header-row">
           <div>
-            <h1>${title}</h1>
-            <p class="subtitle">${subtitle}</p>
+            <h1>${safeTitle}</h1>
+            <p class="subtitle">${safeSubtitle}</p>
           </div>
-          <span class="badge">${badge}</span>
+          <span class="badge">${safeBadge}</span>
         </div>
         ${bodyHtml}
         <div class="footer-note">

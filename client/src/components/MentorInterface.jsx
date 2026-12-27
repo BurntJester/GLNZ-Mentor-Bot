@@ -563,6 +563,10 @@ export default function MentorInterface({
                     }
                 } else if (evt.phase === 'error') {
                     setStreamingText('');
+                    if (evt.rolledBack) {
+                        setHistory(prev => prev.filter(m => m !== optimisticUser));
+                        setInputText(text);
+                    }
                     setErrorMsg(evt.error || 'Mentor encountered an error.');
                     setStatusNote('');
                 } else if (evt.phase === 'complete') {

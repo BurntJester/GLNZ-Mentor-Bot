@@ -22,9 +22,13 @@ function unavailableModerationResult() {
   return { action: 'UNAVAILABLE', triggeredCategory: null, maxScore: 0, relevantScores: {} };
 }
 
-export async function checkPromptModeration({ userInput, lastMentorReply = '' }) {
+export async function checkPromptModeration({ userInput, lastMentorReply = '', contextLabel = '' }) {
   const apiKey = (process.env.OPENAI_API_KEY || '').trim();
   if (!apiKey || apiKey.includes('...')) {
+    if (process.env.NODE_ENV === 'production') {
+      console.error('[MODERATION ERROR] OPENAI_API_KEY is missing in production; failing closed.');
+      return unavailableModerationResult();
+    }
     if (!warnedMissingOpenAiKey) {
       warnedMissingOpenAiKey = true;
       console.warn('[MODERATION] OPENAI_API_KEY is not configured; automated prompt moderation is skipped.');
@@ -37,7 +41,12 @@ export async function checkPromptModeration({ userInput, lastMentorReply = '' })
     };
   }
 
-  const framedInput = `[Context: Freemasonry & GLNZ Educational Mentoring Conversation.]\n[Previous Mentor Reply]: ${(lastMentorReply || 'New conversation').slice(0, 800)}\n[User Message]: ${userInput}`;
+  const rawText = String(userInput || '');
+  const screenedText = rawText.length > 12000
+    ? `${rawText.slice(0, 8000)}\n...\n${rawText.slice(-4000)}`
+    : rawText;
+  const contextSuffix = contextLabel ? ` — ${String(contextLabel).slice(0, 60)}` : '';
+  const framedInput = `[Context: Freemasonry & GLNZ Educational Mentoring Conversation${contextSuffix}.]\n[Previous Mentor Reply]: ${(lastMentorReply || 'New conversation').slice(0, 800)}\n[User Message]: ${screenedText}`;
 
   let data = null;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -50,7 +59,7 @@ export async function checkPromptModeration({ userInput, lastMentorReply = '' })
         },
         body: JSON.stringify({
           model: 'omni-moderation-latest',
-          input: [userInput, framedInput]
+          input: [screenedText, framedInput]
         }),
         signal: AbortSignal.timeout(10_000)
       });

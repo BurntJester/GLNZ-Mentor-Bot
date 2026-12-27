@@ -451,6 +451,21 @@ export default function GlobalProfileModal({
         setProfileSavedMsg('');
         setProfileErrorMsg('');
 
+        const validLodgeCount = affiliateLodges.filter(l => Boolean(String(l || '').trim())).length;
+        const validChapterCount = royalArchChapters.filter(ch => Boolean(String(ch || '').trim())).length;
+        const selectedStageObj = masonicStages.find(s => s.key === masonicStage);
+        const selectedRank = selectedStageObj?.rank ?? 0;
+        if (selectedRank >= 1 && validLodgeCount === 0) {
+            setProfileErrorMsg('Please select at least one official Affiliate Lodge before choosing Entered Apprentice or higher.');
+            setSavingProfile(false);
+            return;
+        }
+        if (selectedRank >= 4 && validChapterCount === 0) {
+            setProfileErrorMsg('Please select at least one official Royal Arch Chapter before choosing Mark Master Mason or higher.');
+            setSavingProfile(false);
+            return;
+        }
+
         const pendingCustom = customSideOrderDraft.replace(/\s+/g, ' ').trim();
         const nextSideOrders = [...sideOrders];
         if (
@@ -667,6 +682,8 @@ export default function GlobalProfileModal({
 
     const renderProfileTab = () => {
         const activeStageObj = masonicStages.find(s => s.key === masonicStage) || masonicStages[0];
+        const validLodgeCount = affiliateLodges.filter(l => Boolean(String(l || '').trim())).length;
+        const validChapterCount = royalArchChapters.filter(ch => Boolean(String(ch || '').trim())).length;
         const craftRoles = grandLodgeRoles.filter(r => r.group === 'craft');
         const grandLodgeOfficerRoles = grandLodgeRoles.filter(r => r.group !== 'craft');
         const roleBadgeText = formatRoleBadge(grandLodgeRole, grandLodgeRoleStatus, grandLodgeRoleOther, grandLodgeRoles);
@@ -765,12 +782,27 @@ export default function GlobalProfileModal({
                         onChange={(e) => setMasonicStage(e.target.value)}
                         className="w-full sm:w-auto sm:min-w-[280px] bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl px-3.5 py-2.5 text-sm text-neutral-100 outline-none cursor-pointer"
                     >
-                        {masonicStages.map(stage => (
-                            <option key={stage.key} value={stage.key}>
-                                {stage.label}
-                            </option>
-                        ))}
+                        {masonicStages.map(stage => {
+                            const needsLodge = stage.rank >= 1 && validLodgeCount === 0;
+                            const needsChapter = stage.rank >= 4 && validChapterCount === 0;
+                            const isDisabled = stage.key !== masonicStage && (needsLodge || needsChapter);
+                            const suffix = needsLodge && needsChapter
+                                ? ' (requires Lodge & Chapter)'
+                                : needsLodge
+                                ? ' (requires Affiliate Lodge)'
+                                : needsChapter
+                                ? ' (requires Royal Arch Chapter)'
+                                : '';
+                            return (
+                                <option key={stage.key} value={stage.key} disabled={isDisabled}>
+                                    {stage.label}{suffix}
+                                </option>
+                            );
+                        })}
                     </select>
+                    <p className="text-[11px] text-neutral-500">
+                        Select at least one <strong className="text-neutral-300">Affiliate Lodge</strong> below to unlock Entered Apprentice–Master Mason, and at least one <strong className="text-neutral-300">Royal Arch Chapter</strong> to unlock Mark Master Mason–Royal Arch Mason.
+                    </p>
 
                     <div className="border-t border-neutral-800/80 pt-3.5 space-y-3.5">
                         <div className="space-y-2">
