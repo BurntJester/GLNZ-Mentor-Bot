@@ -64,7 +64,7 @@ export {
 export const MASONIC_STAGES = [
   { key: 'public', label: 'Prospective / General', rank: 0 },
   { key: 'ea', label: 'Entered Apprentice', rank: 1 },
-  { key: 'fc', label: 'Fellowcraft Mason', rank: 2 },
+  { key: 'fc', label: 'Fellow Craft Mason', rank: 2 },
   { key: 'mm', label: 'Master Mason', rank: 3 },
   { key: 'mark', label: 'Mark Master Mason', rank: 4 },
   { key: 'excellent', label: 'Excellent Master', rank: 5 },
@@ -80,6 +80,7 @@ const MASONIC_STAGE_ALIASES = {
   fc: 'fc',
   fellowcraft: 'fc',
   fellow_craft: 'fc',
+  fellow_craft_mason: 'fc',
   fellowcraft_mason: 'fc',
   mm: 'mm',
   master_mason: 'mm',
@@ -143,7 +144,7 @@ export function normalizeGrandLodgeRole(raw) {
 }
 
 export function normalizeGrandLodgeRoleStatus(raw, roleKey) {
-  if (!roleKey) return '';
+  if (!roleKey || roleKey === 'installed_master') return '';
   const cleaned = String(raw || '').trim().toLowerCase();
   if (cleaned === 'past') return 'past';
   if (cleaned === 'present') return 'present';
@@ -158,6 +159,7 @@ export function normalizeGrandLodgeRoleOther(raw, roleKey) {
 export function formatGrandLodgeRoleDisplay(settings) {
   const roleKey = normalizeGrandLodgeRole(settings?.grand_lodge_role);
   if (!roleKey) return '';
+  if (roleKey === 'installed_master') return 'Installed Master';
   const status = normalizeGrandLodgeRoleStatus(settings?.grand_lodge_role_status, roleKey);
   const rawLabel = roleKey === 'other'
     ? normalizeGrandLodgeRoleOther(settings?.grand_lodge_role_other, roleKey)

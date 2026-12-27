@@ -145,7 +145,7 @@ export const PASSPORT_SECTIONS = [
       },
       {
         key: 'mm_standing_committee',
-        label: 'Attend the Standing Committee meeting'
+        label: 'Attend the Lodge Committee meeting'
       },
       {
         key: 'mm_short_charge',

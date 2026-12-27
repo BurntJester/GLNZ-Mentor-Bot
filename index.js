@@ -1165,7 +1165,7 @@ app.use('/api/*', async (c, next) => {
 
   if (!termsStatus.accepted && !isTermsRoute && c.req.method !== 'GET') {
     return c.json({
-      error: 'You must read and accept the Terms & Conditions before using GLNZ Freemason Mentor.',
+      error: 'You must read and accept the Terms & Conditions before using Freemason Mentor.',
       code: 'TOS_REQUIRED'
     }, 403);
   }

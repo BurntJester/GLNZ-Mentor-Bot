@@ -41,7 +41,7 @@ const SLIDER_DEFS = [
 const DEFAULT_MASONIC_STAGES = [
     { key: 'public', label: 'Prospective / General', rank: 0 },
     { key: 'ea', label: 'Entered Apprentice', rank: 1 },
-    { key: 'fc', label: 'Fellowcraft Mason', rank: 2 },
+    { key: 'fc', label: 'Fellow Craft Mason', rank: 2 },
     { key: 'mm', label: 'Master Mason', rank: 3 },
     { key: 'mark', label: 'Mark Master Mason', rank: 4 },
     { key: 'excellent', label: 'Excellent Master', rank: 5 },
@@ -105,6 +105,7 @@ const DEFAULT_GRAND_LODGE_ROLES = [
 
 function formatRoleBadge(roleKey, status, otherText, roleList) {
     if (!roleKey) return '';
+    if (roleKey === 'installed_master') return 'Installed Master';
     const rawLabel = roleKey === 'other'
         ? String(otherText || '').trim()
         : (roleList.find(r => r.key === roleKey)?.label || '');
@@ -375,7 +376,7 @@ export default function GlobalProfileModal({
 
     const handleGrandLodgeRoleChange = (nextRole) => {
         setGrandLodgeRole(nextRole);
-        if (!nextRole) {
+        if (!nextRole || nextRole === 'installed_master') {
             setGrandLodgeRoleStatus('');
             setGrandLodgeRoleOther('');
         } else if (nextRole === 'other') {
@@ -469,9 +470,9 @@ export default function GlobalProfileModal({
                 royal_arch_chapters: royalArchChapters,
                 side_orders: nextSideOrders,
                 grand_lodge_role: grandLodgeRole,
-                grand_lodge_role_status: grandLodgeRole
-                    ? (grandLodgeRoleStatus || (grandLodgeRole === 'other' ? 'past' : 'present'))
-                    : '',
+                grand_lodge_role_status: (!grandLodgeRole || grandLodgeRole === 'installed_master')
+                    ? ''
+                    : (grandLodgeRoleStatus || (grandLodgeRole === 'other' ? 'past' : 'present')),
                 grand_lodge_role_other: grandLodgeRole === 'other' ? grandLodgeRoleOther : '',
                 initiated_date: initiatedDate,
                 passed_date: passedDate,
@@ -532,7 +533,7 @@ export default function GlobalProfileModal({
 
     const handleExportMarkdown = () => {
         if (!selectedThreadDetails) return;
-        const title = selectedThreadDetails.title || 'GLNZ_Mentor_Notes';
+        const title = selectedThreadDetails.title || 'Freemason_Mentor_Notes';
         const safeName = title.replace(/[^a-z0-9]+/gi, '_').slice(0, 60);
         let md = `# ${title}\n\n`;
         md += `**Exchanges:** ${selectedThreadDetails.turn_count || 0}\n`;
@@ -912,29 +913,29 @@ export default function GlobalProfileModal({
                         </select>
 
                         <div className={`flex items-center gap-3 px-3.5 py-2 rounded-xl border transition-opacity ${
-                            grandLodgeRole
+                            grandLodgeRole && grandLodgeRole !== 'installed_master'
                                 ? 'bg-neutral-900 border-neutral-700'
                                 : 'bg-neutral-900/50 border-neutral-800 opacity-50'
                         }`}>
-                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-neutral-100 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
+                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole && grandLodgeRole !== 'installed_master' ? 'text-neutral-100 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
                                 <input
                                     type="radio"
                                     name="grand-lodge-role-status"
                                     value="present"
-                                    disabled={!grandLodgeRole}
-                                    checked={Boolean(grandLodgeRole && grandLodgeRoleStatus === 'present')}
+                                    disabled={!grandLodgeRole || grandLodgeRole === 'installed_master'}
+                                    checked={Boolean(grandLodgeRole && grandLodgeRole !== 'installed_master' && grandLodgeRoleStatus === 'present')}
                                     onChange={() => setGrandLodgeRoleStatus('present')}
                                     className="w-4 h-4 accent-oxblood-600 cursor-pointer disabled:cursor-not-allowed"
                                 />
                                 <span>Present</span>
                             </label>
-                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole ? 'text-neutral-100 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
+                            <label className={`inline-flex items-center gap-2 text-xs font-semibold ${grandLodgeRole && grandLodgeRole !== 'installed_master' ? 'text-neutral-100 cursor-pointer' : 'text-neutral-500 cursor-not-allowed'}`}>
                                 <input
                                     type="radio"
                                     name="grand-lodge-role-status"
                                     value="past"
-                                    disabled={!grandLodgeRole}
-                                    checked={Boolean(grandLodgeRole && grandLodgeRoleStatus === 'past')}
+                                    disabled={!grandLodgeRole || grandLodgeRole === 'installed_master'}
+                                    checked={Boolean(grandLodgeRole && grandLodgeRole !== 'installed_master' && grandLodgeRoleStatus === 'past')}
                                     onChange={() => setGrandLodgeRoleStatus('past')}
                                     className="w-4 h-4 accent-oxblood-600 cursor-pointer disabled:cursor-not-allowed"
                                 />

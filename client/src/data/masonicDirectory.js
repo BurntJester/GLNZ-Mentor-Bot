@@ -145,7 +145,7 @@ export const GLNZ_LODGES = [
   "Te Papa No.316",
   "Remembrance No.318",
   "Pa-Ka-Ma No.319",
-  "of Peace No.322",
+  "Lodge of Peace No.322",
   "Research Lodge of the Taranaki Province No.323",
   "Harmony No.325",
   "Mangere No.330",
@@ -198,11 +198,11 @@ export const GLNZ_LODGES = [
   "Aurora No.477",
   "University Wellington No.478",
   "Cornerstone No.479",
-  "Liberal Arts No.500",
+  "Lodge of Liberal Arts No.500",
   "Discovery No.501",
   "Enlightenment No.502",
   "Avant-Garde No.503",
-  "of Endeavour No.504",
+  "Lodge of Endeavour No.504",
   "Copernicus No.505"
 ];
 
@@ -261,10 +261,16 @@ export function normalizeDirectoryKey(raw) {
 const LODGE_BY_KEY = new Map(GLNZ_LODGES.map(name => [normalizeDirectoryKey(name), name]));
 const CHAPTER_BY_KEY = new Map(ROYAL_ARCH_CHAPTERS.map(name => [normalizeDirectoryKey(name), name]));
 
+const LEGACY_LODGE_ALIASES = new Map([
+  ['of peace no.322', 'Lodge of Peace No.322'],
+  ['liberal arts no.500', 'Lodge of Liberal Arts No.500'],
+  ['of endeavour no.504', 'Lodge of Endeavour No.504']
+]);
+
 export function resolveOfficialLodge(raw) {
   const key = normalizeDirectoryKey(raw);
   if (!key) return null;
-  return LODGE_BY_KEY.get(key) || null;
+  return LODGE_BY_KEY.get(key) || LEGACY_LODGE_ALIASES.get(key) || null;
 }
 
 export function resolveOfficialChapter(raw) {

@@ -108,7 +108,7 @@ export const THREE_DEGREES = [
     subtitle: 'Second Degree',
     minStage: 'fc',
     minStageRank: 2,
-    minStageLabel: 'Fellowcraft Mason',
+    minStageLabel: 'Fellow Craft Mason',
     stageBadge: 'FC+',
     shortSummary: 'Disciplined intellectual inquiry, the Square, Level, and Plumb Rule, the Winding Staircase, and active Lodge contribution.',
     achievementKey: 'three_degrees_fc',
@@ -216,6 +216,7 @@ export function buildThreeDegreesThreadTitle(degree, unit) {
 
 export function buildThreeDegreesOpeningMessage(degree, unit) {
   const header = `**${degree.title} (${degree.subtitle}) — Unit ${unit.unitNumber}: ${unit.title}**`;
+  const article = /^[aeiou]/i.test(degree.title) ? 'an' : 'a';
 
   switch (unit.key) {
     case 'context_ceremony':
@@ -244,7 +245,7 @@ export function buildThreeDegreesOpeningMessage(degree, unit) {
       };
     case 'charges_ethics':
       return {
-        reply: `${header}\n\nThis unit looks at how the charges and ethics of an **${degree.title}** translate into realistic choices at home, at work, and in Lodge — beyond slogans.\n\n**Think of an everyday moment where Craft values are genuinely tested: what makes living up to them harder in practice than in theory?**`,
+        reply: `${header}\n\nThis unit looks at how the charges and ethics of ${article} **${degree.title}** translate into realistic choices at home, at work, and in Lodge — beyond slogans.\n\n**Think of an everyday moment where Craft values are genuinely tested: what makes living up to them harder in practice than in theory?**`,
         suggested_topics: [
           `Give me a realistic ethical scenario to work through`,
           `Review the core charges for the ${degree.subtitle}`
@@ -252,7 +253,7 @@ export function buildThreeDegreesOpeningMessage(degree, unit) {
       };
     case 'lodge_life_duties':
       return {
-        reply: `${header}\n\nWe will cover practical GLNZ Lodge protocol, officer roles, constitutional standing under the Book of Constitution, and how to contribute well as an **${degree.title}**.\n\n**What part of Lodge life or protocol at this stage are you most curious to sharpen or clarify?**`,
+        reply: `${header}\n\nWe will cover practical GLNZ Lodge protocol, officer roles, constitutional standing under the Book of Constitution, and how to contribute well as ${article} **${degree.title}**.\n\n**What part of Lodge life or protocol at this stage are you most curious to sharpen or clarify?**`,
         suggested_topics: [
           `Walk through key GLNZ expectations for this degree`,
           `Explain the constitutional rights and responsibilities here`

@@ -175,7 +175,7 @@ function matchUserProfileLodges(allFacetLodges = [], affiliateLodges = [], royal
         const entryLower = rawEntry.toLowerCase();
         const numMatch = /\b(\d{1,4})\b/.exec(entryLower);
         const entryNorm = normalizeMatchToken(rawEntry);
-        const entryWords = entryNorm.split(/\s+/).filter(w => w.length >= 4 && !/^\d+$/.test(w));
+        const entryWords = entryNorm.split(/\s+/).filter(w => w.length >= 3 && !/^\d+$/.test(w));
 
         for (const calLodge of allFacetLodges) {
             const calLower = calLodge.toLowerCase();

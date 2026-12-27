@@ -8,7 +8,7 @@ import logoOutline from '../assets/logo-outline.png';
 const STAGE_LABELS = {
     public: 'Prospective / General',
     ea: 'Entered Apprentice',
-    fc: 'Fellowcraft Mason',
+    fc: 'Fellow Craft Mason',
     mm: 'Master Mason',
     mark: 'Mark Master Mason',
     excellent: 'Excellent Master',
@@ -47,6 +47,7 @@ const GRAND_LODGE_ROLE_LABELS = {
 function formatGrandLodgeRank(settings) {
     const roleKey = settings?.grand_lodge_role || '';
     if (!roleKey) return '';
+    if (roleKey === 'installed_master') return 'Installed Master';
     const rawLabel = roleKey === 'other'
         ? String(settings?.grand_lodge_role_other || '').trim()
         : (GRAND_LODGE_ROLE_LABELS[roleKey] || '');
@@ -668,7 +669,7 @@ export default function MentorInterface({
     };
 
     const handleExportMd = () => {
-        const title = thread?.title || 'GLNZ_Mentor_Notes';
+        const title = thread?.title || 'Freemason_Mentor_Notes';
         const safeName = title.replace(/[^a-z0-9]+/gi, '_').slice(0, 60);
         let md = `# ${title}\n\n`;
         if (notesDraft.trim()) md += `## Study Notes\n\n${notesDraft.trim()}\n\n---\n\n`;

@@ -89,7 +89,7 @@ export default function TermsModal({ onAccepted, version = '1.0', previouslyAcce
                                 1. Educational AI Companion Disclaimer
                             </h3>
                             <p>
-                                The Freemason Mentor is an <strong>independent AI-powered study and mentoring companion</strong> operated by Stormforge Industries. It is <strong>not</strong> an official publication or ruling body of the Grand Lodge of New Zealand (GLNZ). Always verify matters of Masonic law, ritual, protocol, or constitutional interpretation with your Worshipful Master, Lodge Secretary, District Grand Master, or official GLNZ sources.
+                                The Freemason Mentor is an <strong>independent AI-powered study and mentoring companion</strong> operated by Stormforge Industries. It is <strong>not</strong> an official publication or ruling body of the Grand Lodge of New Zealand (GLNZ). Always verify matters of Masonic law, ritual, protocol, or constitutional interpretation with your Worshipful Master, Lodge Secretary, Region Grand Superintendent, or official GLNZ sources.
                             </p>
                         </section>
 

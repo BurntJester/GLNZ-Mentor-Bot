@@ -206,7 +206,7 @@ export function renderTermsHtml(basePath = '/') {
       <p>By accessing or using the Freemason Mentor web application operated by Stormforge Industries (&ldquo;we&rdquo;, &ldquo;us&rdquo;, or &ldquo;Stormforge&rdquo;), you represent that you are at least eighteen (18) years of age and agree to these Terms &amp; Conditions.</p>
 
       <h2>2. Educational AI Companion Disclaimer</h2>
-      <p>The Freemason Mentor is an <strong>independent AI-powered educational and mentoring companion</strong> designed to support personal study and reflection. It is <strong>not</strong> an official publication or authoritative ruling body of the Grand Lodge of New Zealand (GLNZ). Always verify matters of Masonic law, ritual, protocol, or constitutional interpretation with your Lodge&apos;s Worshipful Master, Secretary, District Grand Master, or official GLNZ publications.</p>
+      <p>The Freemason Mentor is an <strong>independent AI-powered educational and mentoring companion</strong> designed to support personal study and reflection. It is <strong>not</strong> an official publication or authoritative ruling body of the Grand Lodge of New Zealand (GLNZ). Always verify matters of Masonic law, ritual, protocol, or constitutional interpretation with your Lodge&apos;s Worshipful Master, Secretary, Region Grand Superintendent, or official GLNZ publications.</p>
 
       <h2>3. Masonic Obligations &amp; Confidential Information</h2>
       <p>Out of respect for your obligations and the privacy of others, <strong>please do not enter private modes of recognition, esoteric secrets bound by obligation, confidential Lodge business, or private personal information about other Brethren</strong> into this service.</p>
