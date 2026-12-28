@@ -2239,8 +2239,8 @@ ${JSON.stringify(currentMbti.axes.map(a => ({
 Your job is to maintain a 10-category Global User Profile that is shared across ALL conversation threads so the Mentor knows this Brother consistently.
 
 RULES:
-1. Only include a category in 'updates' if this exchange genuinely reveals new, expanded, or revised information about the Brother's Masonic journey, study habits, interests, goals, or communication preferences. Return "updates": [] if nothing meaningful changed.
-2. NEVER store private ritual secrets, modes of recognition, passwords, or third-party personal data.
+1. Only include a category in 'updates' if this exchange genuinely reveals new, expanded, or revised information about the Brother—including their personal interests, family/home life, career, Masonic involvement, study habits, goals, or communication preferences. Return "updates": [] if nothing meaningful changed.
+2. NEVER store private ritual secrets, modes of recognition, passwords, sensitive identifiers (addresses, contact details), or identifying personal data about other Brethren or third parties. For "Family and Loved Ones", record only general, high-level home-life context the Brother volunteers (e.g., married, young children, busy family schedule)—never full names or sensitive identifying details.
 3. Each category holds at most 10 concise observation bullets. When revising or nearing 10 bullets, tighten and synthesise rather than duplicating.
 4. Whenever you update a category, also write a single concise 'summary' bullet synthesising that category. (These 10 summaries are fed into the Mentor prompt across every thread.)${mbtiSection}
 

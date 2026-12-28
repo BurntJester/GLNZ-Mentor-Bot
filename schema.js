@@ -7,9 +7,9 @@ import { MBTI_AXES, MBTI_POLES, MBTI_STRENGTHS } from './mbti_profile.js';
 
 export const GLOBAL_PROFILE_CATEGORIES = [
   {
-    id: 'masonic_journey',
-    category: 'Masonic Stage & Degree Progression',
-    description: 'Self-shared stage in Freemasonry (e.g., prospective member, Entered Apprentice, Fellow Craft, Master Mason, Past Master) and approximate experience level.'
+    id: 'interests_hobbies',
+    category: 'Interests and Hobbies',
+    description: 'Interests, hobbies, pastimes, sports, creative pursuits, reading, or personal passions beyond Freemasonry that help understand the Brother as a whole person.'
   },
   {
     id: 'lodge_context',
@@ -22,9 +22,9 @@ export const GLOBAL_PROFILE_CATEGORIES = [
     description: 'How the Brother absorbs material best (short summaries, structured study plans, Q&A drills, stories/analogies, primary-source reading).'
   },
   {
-    id: 'ritual_interest',
-    category: 'Ritual, Working & Memorisation',
-    description: 'Interest in ritual preparation, floor work, delivery tips, memorisation techniques, and comparative Craft workings (never storing private ritual secrets).'
+    id: 'family_loved_ones',
+    category: 'Family and Loved Ones',
+    description: 'High-level, self-shared context about the Brother’s home life, family, partner, children, or caring responsibilities (without storing full names or sensitive identifying details).'
   },
   {
     id: 'symbolism_philosophy',
@@ -32,9 +32,9 @@ export const GLOBAL_PROFILE_CATEGORIES = [
     description: 'Appetite for allegorical interpretation, working tools symbolism, Enlightenment/moral philosophy, and reflective inquiry.'
   },
   {
-    id: 'history_constitution',
-    category: 'GLNZ History, Landmarks & Constitution',
-    description: 'Curiosity about Grand Lodge of New Zealand history, Masonic landmarks, Book of Constitution themes, and wider Craft heritage.'
+    id: 'professional_career',
+    category: 'Professional Life and Career',
+    description: 'Self-shared details about the Brother’s profession, trade, industry, work background, or career stage so explanations and analogies can connect intuitively with how they think and work.'
   },
   {
     id: 'leadership_service',
@@ -63,7 +63,7 @@ export const globalProfileUpdateSchema = {
   properties: {
     updates: {
       type: Type.ARRAY,
-      description: 'Array of Global User Profile categories to update after this exchange. Only include categories where genuinely new, expanded, or revised observations emerged. Never store private ritual secrets, passwords, or third-party personal data. Return [] if nothing new was revealed.',
+      description: 'Array of Global User Profile categories to update after this exchange. Only include categories where genuinely new, expanded, or revised observations emerged. Never store private ritual secrets, passwords, sensitive personal identifiers, or identifying third-party personal data (for Family and Loved Ones, keep observations general and high-level without full names or sensitive details). Return [] if nothing new was revealed.',
       items: {
         type: Type.OBJECT,
         properties: {
