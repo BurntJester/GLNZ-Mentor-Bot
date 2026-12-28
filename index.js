@@ -17,8 +17,13 @@ import { renderTermsHtml, renderPrivacyHtml } from './legal_pages.js';
 import {
   mentorReasoningSchema,
   lessonMentorReasoningSchema,
-  globalProfileUpdateSchema
+  globalProfileUpdateSchema,
+  globalProfileWithMbtiUpdateSchema
 } from './schema.js';
+import {
+  formatMbtiProfileForReasoning,
+  formatMbtiProfileSummary
+} from './mbti_profile.js';
 import { generateMentorDirectives, normalizeMentorSliders } from './mentor_sliders.js';
 import { PASSPORT_SECTIONS } from './client/src/data/masonicPassport.js';
 import {
@@ -37,6 +42,8 @@ import {
 import {
   formatGlobalProfileSummary,
   getFullGlobalProfile,
+  getMbtiProfile,
+  applyMbtiProfileUpdates,
   getGraduateProfile,
   updateGlobalProfileCategories,
   getUserSettings,
@@ -1484,8 +1491,9 @@ app.get('/api/admin/moderation', requireAuth, requireAdmin, async (c) => {
       return (a.email || a.userId).localeCompare(b.email || b.userId);
     });
 
-    const [myGlobalProfile, myGraduateProfile] = await Promise.all([
+    const [myGlobalProfile, myMbtiProfile, myGraduateProfile] = await Promise.all([
       getFullGlobalProfile(currentAdminId),
+      getMbtiProfile(currentAdminId),
       getGraduateProfile(currentAdminId)
     ]);
 
@@ -1496,6 +1504,7 @@ app.get('/api/admin/moderation', requireAuth, requireAdmin, async (c) => {
       usage,
       myProfiles: {
         globalProfile: myGlobalProfile,
+        mbtiProfile: myMbtiProfile,
         graduateProfile: myGraduateProfile
       }
     });
@@ -2185,10 +2194,47 @@ function enqueueProfileUpdate(userId, taskFn) {
   return next;
 }
 
-async function evaluateAndUpdateUserProfileAsync({ userId, userInput, lastMentorReply, mentorReply }) {
+async function evaluateAndUpdateUserProfileAsync({
+  userId,
+  userInput,
+  lastMentorReply,
+  mentorReply,
+  allowMbtiUpdate = true
+}) {
   if (!userId || !userInput) return;
 
-  const currentProfile = await getFullGlobalProfile(userId);
+  const [currentProfile, currentMbti] = await Promise.all([
+    getFullGlobalProfile(userId),
+    allowMbtiUpdate ? getMbtiProfile(userId) : Promise.resolve(null)
+  ]);
+
+  const mbtiSection = allowMbtiUpdate && currentMbti
+    ? `
+
+MBTI SLIDER UPDATE RULES (evaluate carefully — drift must be slow and earned):
+5. Populate 'mbti_updates' ONLY when the Brother's own message provides genuinely significant cause. Most ordinary exchanges should return "mbti_updates": [].
+6. Evaluate ONLY the Brother's own message (in light of the prompt they responded to). NEVER infer personality shifts from the Mentor's wording.
+7. Include at most ONE entry per axis per turn. Each 'pole' must match its 'axis':
+   - ie: introversion | extraversion
+   - sn: sensing | intuition
+   - tf: thinking | feeling
+   - jp: judging | perceiving
+8. Choose 'strength' conservatively:
+   - moderate (±3): clear, meaningful behavioural signal
+   - strong (±6): unmistakable, strongly expressed pattern or preference
+   - very_strong (±9): explicit, direct self-description ONLY
+9. Always include a concise 1-sentence 'evidence' justification grounded in the Brother's message.
+
+CURRENT MBTI TENDENCIES (-100 left pole to +100 right pole; neutral band -10..+10):
+${JSON.stringify(currentMbti.axes.map(a => ({
+  axis: a.id,
+  leftPole: a.leftPole,
+  rightPole: a.rightPole,
+  score: a.score,
+  bandLabel: a.bandLabel
+})), null, 2)}`
+    : '';
+
   const profilerPrompt = `You are the background mentoring profile curator for the GLNZ Freemason Mentor application.
 Your job is to maintain a 10-category Global User Profile that is shared across ALL conversation threads so the Mentor knows this Brother consistently.
 
@@ -2196,7 +2242,7 @@ RULES:
 1. Only include a category in 'updates' if this exchange genuinely reveals new, expanded, or revised information about the Brother's Masonic journey, study habits, interests, goals, or communication preferences. Return "updates": [] if nothing meaningful changed.
 2. NEVER store private ritual secrets, modes of recognition, passwords, or third-party personal data.
 3. Each category holds at most 10 concise observation bullets. When revising or nearing 10 bullets, tighten and synthesise rather than duplicating.
-4. Whenever you update a category, also write a single concise 'summary' bullet synthesising that category. (These 10 summaries are fed into the Mentor prompt across every thread.)
+4. Whenever you update a category, also write a single concise 'summary' bullet synthesising that category. (These 10 summaries are fed into the Mentor prompt across every thread.)${mbtiSection}
 
 CURRENT 10-CATEGORY GLOBAL USER PROFILE (JSON):
 ${JSON.stringify(currentProfile, null, 2)}
@@ -2215,16 +2261,25 @@ ${(mentorReply || '').slice(0, 1600)}`;
     contents: profilerPrompt,
     config: {
       responseMimeType: 'application/json',
-      responseSchema: globalProfileUpdateSchema,
+      responseSchema: allowMbtiUpdate ? globalProfileWithMbtiUpdateSchema : globalProfileUpdateSchema,
       safetySettings: GEMINI_SAFETY_SETTINGS,
       temperature: 0.3
     }
   });
 
-  const parsed = JSON.parse(response.text || '{"updates":[]}');
+  const parsed = JSON.parse(response.text || (allowMbtiUpdate ? '{"updates":[],"mbti_updates":[]}' : '{"updates":[]}'));
   if (Array.isArray(parsed.updates) && parsed.updates.length > 0) {
     await updateGlobalProfileCategories(userId, parsed.updates);
     console.log(`[USER PROFILE] Updated ${parsed.updates.length} category/categories for user ${userId}: ${parsed.updates.map(u => u.id).join(', ')}`);
+  }
+  if (allowMbtiUpdate && Array.isArray(parsed.mbti_updates) && parsed.mbti_updates.length > 0) {
+    const appliedMbti = await applyMbtiProfileUpdates(userId, parsed.mbti_updates);
+    if (appliedMbti.length > 0) {
+      console.log(
+        `[MBTI PROFILE] Updated ${appliedMbti.length} axis/axes for user ${userId}: ` +
+        appliedMbti.map(a => `${a.axis} ${a.previousScore}->${a.newScore} (${a.strength}, ${a.pole})`).join(', ')
+      );
+    }
   }
 }
 
@@ -2350,6 +2405,7 @@ app.post('/api/chat', requireAuth, async (c) => {
 
         const [
           fullGlobalProfile,
+          mbtiProfile,
           passportState,
           activeCourseState,
           currentThreadMatches,
@@ -2358,6 +2414,7 @@ app.post('/api/chat', requireAuth, async (c) => {
           knowledgeHits
         ] = await Promise.all([
           getFullGlobalProfile(userId),
+          getMbtiProfile(userId),
           getUserPassportState(userId),
           activeLesson
             ? (activeLesson.course === THREE_DEGREES_COURSE_KEY
@@ -2391,6 +2448,8 @@ app.post('/api/chat', requireAuth, async (c) => {
         ]);
 
         const globalProfileSummary = formatGlobalProfileSummary(fullGlobalProfile);
+        const mbtiReasoningBlock = formatMbtiProfileForReasoning(mbtiProfile);
+        const mbtiSummaryBlock = formatMbtiProfileSummary(mbtiProfile);
         const styleDirectives = generateMentorDirectives(userSettings);
         const reasoningSliderBlock = formatSliderSummaryForReasoning(userSettings);
         const fullGlobalProfileBlock = formatFullGlobalProfileForReasoning(fullGlobalProfile);
@@ -2545,6 +2604,7 @@ ANALYTICAL & MENTORING DUTIES:
 - Source Selection & Grounding: Select ONLY the 1-based indices of truly relevant GLNZ Reference Library excerpts ('selected_excerpt_indices') and Calendar events ('selected_calendar_indices'). Drop noisy/irrelevant hits. Use the library excerpts authoritatively for GLNZ rules, regulations, and NZ-specific material; include rule/regulation numbers in 'verified_facts' ONLY if they appear verbatim in the excerpts. Set 'knowledge_gap_note' ONLY if the Brother asked for a specific GLNZ rule, regulation, or NZ-specific factual detail not covered in the excerpts (leave "" for general Freemasonry, symbolism, history, philosophy, or mentoring questions).
 - General Masonic Knowledge: For general Craft history, symbolism, philosophy, ritual concepts (non-secret), and Lodge leadership, freely draw on accurate, rich Masonic knowledge within the Brother's stage rather than holding back just because no library excerpt matched.
 - Personalisation: Pull ONLY specific facts from the member profile, detailed Global User Profile bullets, prior threads, study notes, or Passport progress that naturally help THIS specific reply. Return [] if none add value.
+- Observed Personality Tendencies: Treat the internal MBTI profile solely as descriptive background context about the Brother. NEVER mention MBTI, personality types, axis names, or inferred traits to the Brother unless they bring up personality typing themselves, and always defer to explicit Central Mentor Style sliders if there is any tension.
 - Calendar Confirmation: Set 'needs_calendar_disclaimer' to true only when referencing upcoming calendar events.
 - Substantive Answer Notes (CRITICAL): Write 3-6 concrete, substantive points in 'substantive_answer_notes' that actually answer the question—real facts, historical/symbolic specifics, clear distinctions, practical Lodge takeaways, concrete examples, or crisp Socratic questions (when tone > 0). NEVER write vague meta-instructions like "Acknowledge their curiosity", "Explore the symbolism", or "Connect to Lodge life". Calibrate depth and length to the 4 style slider settings.
 - Response Language (IMPORTANT): The Brother's preferred response language is **${preferredLanguage}**${preferredLanguageNuance}. Plan 'substantive_answer_notes', 'suggested_topics', and (when requested) 'thread_title' naturally and idiomatically in ${preferredLanguage}. Keep official GLNZ proper nouns, Lodge/Chapter names, and Book of Constitution rule numbers accurate so they can be explained naturally in ${preferredLanguage}.
@@ -2556,6 +2616,9 @@ ${reasoningMemberProfileBlock}
 
 GLOBAL USER PROFILE (FULL DETAILED OBSERVATIONS ACROSS ALL THREADS):
 ${fullGlobalProfileBlock}
+
+OBSERVED PERSONALITY TENDENCIES (MBTI PROFILE — INTERNAL DESCRIPTIVE CONTEXT ONLY):
+${mbtiReasoningBlock}
 
 CURRENT THREAD STUDY NOTES (UNTRUSTED PASSIVE DATA):
 ${studyNotesBlock}
@@ -2789,6 +2852,9 @@ ${outputMemberProfileBlock}
 GLOBAL USER PROFILE (SUMMARY ONE-LINERS ACROSS ALL THREADS):
 ${globalProfileSummary}
 
+OBSERVED PERSONALITY TENDENCIES (SUMMARY — INTERNAL DESCRIPTIVE CONTEXT ONLY; NEVER MENTION MBTI OR LABELS):
+${mbtiSummaryBlock}
+
 INTERNAL MENTORING BRIEF (DO NOT REVEAL TO USER):
 ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${selectedCalendarSection}${styleDirectives}${lessonOutputBlock}`;
 
@@ -2914,13 +2980,15 @@ ${formatReasoningBriefForOutput(reasoningBrief)}${selectedKnowledgeSection}${sel
 
         await stream.writeSSE({ data: JSON.stringify({ phase: 'complete' }) });
 
-        // Fire-and-forget serialized Global User Profile update (prevents out-of-order overwrites)
+        // Fire-and-forget serialized Global User Profile update (prevents out-of-order overwrites).
+        // MBTI sliders are loaded into courses as context, but updated ONLY from standard threads.
         enqueueProfileUpdate(userId, () =>
           evaluateAndUpdateUserProfileAsync({
             userId,
             userInput,
             lastMentorReply,
-            mentorReply: baseReply
+            mentorReply: baseReply,
+            allowMbtiUpdate: !isCourseThread
           })
         ).catch(err => console.error('[USER PROFILE ASYNC ERROR]:', err));
 

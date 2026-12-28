@@ -1,6 +1,6 @@
 // SQLite database layer for GLNZ Freemason Mentor (uses built-in node:sqlite).
 // Architecture highlights:
-// - global_profiles: 10-category cross-thread User Profile (shared across all threads)
+// - global_profiles: 10-category cross-thread User Profile + MBTI tendencies (shared across all threads)
 // - user_settings: Central Mentor Style Sliders (shared across all threads)
 // - user_milestone_state & user_awards: User-wide Brethren Awards / Milestones system
 // - threads & messages (+ messages_fts FTS5): Multi-thread conversations with cross-thread memory search
@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { GLOBAL_PROFILE_CATEGORIES } from './schema.js';
+import { normalizeMbtiProfile, applyMbtiUpdatesToState } from './mbti_profile.js';
 import { DEFAULT_MENTOR_SLIDERS, normalizeMentorSliders } from './mentor_sliders.js';
 import {
   GLNZ_LODGES,
@@ -581,7 +582,8 @@ export function getDb() {
   dbInstance.exec(`
     CREATE TABLE IF NOT EXISTS global_profiles (
       user_id TEXT PRIMARY KEY,
-      profile_text TEXT
+      profile_text TEXT,
+      mbti_json TEXT NOT NULL DEFAULT '{}'
     );
 
     CREATE TABLE IF NOT EXISTS graduate_profiles (
@@ -951,6 +953,11 @@ export function getDb() {
       VALUES (new.id, new.user_id, new.record_type, new.title, new.search_text);
     END;
   `);
+
+  const globalProfileCols = dbInstance.prepare(`PRAGMA table_info(global_profiles)`).all();
+  if (!globalProfileCols.some(col => col.name === 'mbti_json')) {
+    dbInstance.exec(`ALTER TABLE global_profiles ADD COLUMN mbti_json TEXT NOT NULL DEFAULT '{}'`);
+  }
 
   const settingsCols = dbInstance.prepare(`PRAGMA table_info(user_settings)`).all();
   const hasSettingsCol = (name) => settingsCols.some(col => col.name === name);
@@ -1515,6 +1522,34 @@ export async function updateGlobalProfileCategories(userId, categoryUpdates) {
        ON CONFLICT(user_id) DO UPDATE SET profile_text = excluded.profile_text`
     ).run(userId, serialized);
   });
+}
+
+export async function getMbtiProfile(userId) {
+  const db = getDb();
+  const row = db.prepare(`SELECT mbti_json FROM global_profiles WHERE user_id = ?`).get(userId);
+  return normalizeMbtiProfile(row ? row.mbti_json : '{}');
+}
+
+export async function applyMbtiProfileUpdates(userId, mbtiUpdates) {
+  if (!userId || !Array.isArray(mbtiUpdates) || mbtiUpdates.length === 0) return [];
+
+  const db = getDb();
+  let applied = [];
+
+  runInImmediateTransaction(db, () => {
+    const row = db.prepare(`SELECT mbti_json FROM global_profiles WHERE user_id = ?`).get(userId);
+    const result = applyMbtiUpdatesToState(row ? row.mbti_json : '{}', mbtiUpdates, new Date().toISOString());
+    if (!result.changed) return;
+
+    applied = result.applied;
+    const serialized = JSON.stringify(result.serializedObject);
+    db.prepare(
+      `INSERT INTO global_profiles (user_id, profile_text, mbti_json) VALUES (?, '', ?)
+       ON CONFLICT(user_id) DO UPDATE SET mbti_json = excluded.mbti_json`
+    ).run(userId, serialized);
+  });
+
+  return applied;
 }
 
 export async function searchGlobalProfileRAG(userId, queryOrKeywords, limit = 5) {

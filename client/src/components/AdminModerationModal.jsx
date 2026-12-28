@@ -27,7 +27,7 @@ export default function AdminModerationModal({ onClose }) {
     const [logs, setLogs] = useState([]);
     const [bans, setBans] = useState([]);
     const [usage, setUsage] = useState([]);
-    const [myProfiles, setMyProfiles] = useState({ globalProfile: [], graduateProfile: null });
+    const [myProfiles, setMyProfiles] = useState({ globalProfile: [], mbtiProfile: null, graduateProfile: null });
     const [selectedIncident, setSelectedIncident] = useState(null);
     const [loading, setLoading] = useState(true);
     const [updatingUser, setUpdatingUser] = useState(false);
@@ -50,7 +50,7 @@ export default function AdminModerationModal({ onClose }) {
                 setLogs(res.logs || []);
                 setBans(res.bans || []);
                 setUsage(res.usage || []);
-                setMyProfiles(res.myProfiles || { globalProfile: [], graduateProfile: null });
+                setMyProfiles(res.myProfiles || { globalProfile: [], mbtiProfile: null, graduateProfile: null });
                 setNowMs(getNowMs());
                 setSelectedIncident(prev => prev || (res.logs?.length > 0 ? res.logs[0] : null));
             }
@@ -122,7 +122,7 @@ export default function AdminModerationModal({ onClose }) {
                     setLogs(res.logs || []);
                     setBans(res.bans || []);
                     setUsage(res.usage || []);
-                    setMyProfiles(res.myProfiles || { globalProfile: [], graduateProfile: null });
+                    setMyProfiles(res.myProfiles || { globalProfile: [], mbtiProfile: null, graduateProfile: null });
                     setNowMs(Date.now());
                     if (res.logs?.length > 0) setSelectedIncident(res.logs[0]);
                 }
@@ -185,6 +185,12 @@ export default function AdminModerationModal({ onClose }) {
     const populatedGlobalCount = globalCategories.filter(
         c => (c.summary && c.summary.trim()) || (Array.isArray(c.bullets) && c.bullets.length > 0)
     ).length;
+
+    const mbtiAxes = Array.isArray(myProfiles?.mbtiProfile?.axes) ? myProfiles.mbtiProfile.axes : [];
+    const mbtiEstablishedCount = Number(myProfiles?.mbtiProfile?.establishedCount || 0);
+    const mbtiTypeHint = typeof myProfiles?.mbtiProfile?.typeHint === 'string' && myProfiles.mbtiProfile.typeHint
+        ? myProfiles.mbtiProfile.typeHint
+        : '––––';
 
     const gradProfile = myProfiles?.graduateProfile || {};
     const gradDegrees = Object.values(gradProfile.completed_degrees || {});
@@ -956,7 +962,110 @@ export default function AdminModerationModal({ onClose }) {
                             <>
                                 <div className="p-3.5 rounded-xl bg-neutral-950 border border-amber-400/30 text-xs text-neutral-300">
                                     <span className="font-bold text-amber-200 uppercase tracking-wider mr-1.5">Admin Read-Only View:</span>
-                                    Your cross-thread Global User Profile. The 1-line <strong className="text-white">Mentor Summary</strong> per category is injected into Mentor prompts across every thread; the up to 10 <strong className="text-white">Detailed Observations</strong> are used by the background profiler.
+                                    Your cross-thread Global User Profile. Step 1 (Reasoning) receives the full detailed observations and full MBTI profile; Step 2 (Output) receives the concise summaries across every thread and Mastery Course.
+                                </div>
+
+                                {/* MBTI Personality Tendencies (4 Sliders) */}
+                                <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <h3 className="text-xs font-bold uppercase tracking-wider text-amber-200">
+                                                    MBTI Personality Tendencies (4 Sliders)
+                                                </h3>
+                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-neutral-900 border border-neutral-700 text-neutral-200">
+                                                    {mbtiEstablishedCount}/4 established
+                                                </span>
+                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-oxblood-950/70 border border-oxblood-700/60 text-oxblood-100">
+                                                    {mbtiTypeHint}
+                                                </span>
+                                            </div>
+                                            <p className="text-[11px] text-neutral-500 mt-1">
+                                                Loaded into all threads &amp; Mastery Courses as descriptive context; updated only from standard Mentor conversations (steps: ±3 / ±6 / ±9; neutral band: -10 to +10).
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {mbtiAxes.length === 0 ? (
+                                        <p className="text-xs text-neutral-500 italic">No MBTI slider data available yet.</p>
+                                    ) : (
+                                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                            {mbtiAxes.map(axis => {
+                                                const score = Math.max(-100, Math.min(100, Number(axis.score) || 0));
+                                                const pct = (score + 100) / 2; // 0% (-100) to 100% (+100)
+                                                const fillLeft = Math.min(50, pct);
+                                                const fillWidth = Math.abs(pct - 50);
+                                                const isNeutral = axis.tier === 0;
+                                                const signedScore = score > 0 ? `+${score}` : `${score}`;
+                                                const signedDelta = axis.lastDelta > 0 ? `+${axis.lastDelta}` : `${axis.lastDelta}`;
+                                                return (
+                                                    <div key={axis.id} className="bg-neutral-900/70 border border-neutral-800 rounded-xl p-3 space-y-2">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <div className="text-xs font-bold text-white">
+                                                                {axis.title}
+                                                            </div>
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                                    isNeutral
+                                                                        ? 'bg-neutral-950 border-neutral-700 text-neutral-400'
+                                                                        : 'bg-amber-950/60 border-amber-400/40 text-amber-200'
+                                                                }`}>
+                                                                    {axis.bandLabel}
+                                                                </span>
+                                                                <span className="text-[10px] font-mono text-neutral-300">
+                                                                    {signedScore}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="space-y-1">
+                                                            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                                                                <span>{axis.leftLabel} (-100)</span>
+                                                                <span className="text-[9px] text-neutral-500">Neutral (-10..+10) · {axis.updateCount || 0} upd</span>
+                                                                <span>{axis.rightLabel} (+100)</span>
+                                                            </div>
+                                                            <div className="relative h-2.5 rounded-full bg-neutral-950 border border-neutral-800 overflow-hidden">
+                                                                {/* Subtle -10..+10 neutral zone centered at 50% (10% width) */}
+                                                                <div
+                                                                    className="absolute top-0 bottom-0 bg-neutral-700/30"
+                                                                    style={{ left: '45%', width: '10%' }}
+                                                                />
+                                                                {/* Directional fill from center */}
+                                                                {fillWidth > 0 && (
+                                                                    <div
+                                                                        className={`absolute top-0 bottom-0 ${isNeutral ? 'bg-neutral-400/70' : 'bg-amber-400/80'}`}
+                                                                        style={{ left: `${fillLeft}%`, width: `${fillWidth}%` }}
+                                                                    />
+                                                                )}
+                                                                {/* Center zero tick */}
+                                                                <div className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-px bg-neutral-500/80" />
+                                                                {/* Marker dot */}
+                                                                <div
+                                                                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-neutral-950 shadow ${
+                                                                        isNeutral ? 'bg-neutral-200' : 'bg-amber-300'
+                                                                    }`}
+                                                                    style={{ left: `${pct}%` }}
+                                                                />
+                                                            </div>
+                                                        </div>
+
+                                                        <p className="text-[11px] text-neutral-300 leading-relaxed">
+                                                            {axis.fullDescription}
+                                                        </p>
+
+                                                        {axis.lastEvidence && (
+                                                            <div className="text-[10px] text-neutral-400 bg-neutral-950/70 border border-neutral-800/80 rounded-lg px-2.5 py-1.5 leading-snug">
+                                                                <span className="font-bold text-neutral-300 mr-1">
+                                                                    Last shift ({signedDelta}{axis.lastStrength ? `, ${axis.lastStrength}` : ''}{axis.lastUpdatedAt ? `, ${formatRelativeTime(axis.lastUpdatedAt, nowMs)}` : ''}):
+                                                                </span>
+                                                                {axis.lastEvidence}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

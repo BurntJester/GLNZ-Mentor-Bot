@@ -1,8 +1,9 @@
 // Strict JSON schemas returned by Gemini for the GLNZ Freemason Mentor engine.
-// 1. GLOBAL_PROFILE_CATEGORIES & globalProfileUpdateSchema: Cross-thread Global User Profile (10 categories, max 10 bullets + 1 summary each).
+// 1. GLOBAL_PROFILE_CATEGORIES, globalProfileUpdateSchema & globalProfileWithMbtiUpdateSchema: Cross-thread Global User Profile (10 categories + optional MBTI tendency updates).
 // 2. mentorReasoningSchema / lessonMentorReasoningSchema: Private internal Reasoning Brief (including suggested_topics and thread_title) feeding the streaming Markdown Output step.
 
 import { Type } from '@google/genai';
+import { MBTI_AXES, MBTI_POLES, MBTI_STRENGTHS } from './mbti_profile.js';
 
 export const GLOBAL_PROFILE_CATEGORIES = [
   {
@@ -86,6 +87,43 @@ export const globalProfileUpdateSchema = {
     }
   },
   required: ['updates']
+};
+
+export const globalProfileWithMbtiUpdateSchema = {
+  type: Type.OBJECT,
+  properties: {
+    updates: globalProfileUpdateSchema.properties.updates,
+    mbti_updates: {
+      type: Type.ARRAY,
+      description: 'Array of MBTI personality-axis shifts triggered ONLY by genuinely significant cause in the Brother\'s own message. Return [] on ordinary exchanges. At most ONE entry per axis per turn.',
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          axis: {
+            type: Type.STRING,
+            enum: MBTI_AXES.map(a => a.id),
+            description: 'MBTI axis ID: ie (introversion/extraversion), sn (sensing/intuition), tf (thinking/feeling), jp (judging/perceiving).'
+          },
+          pole: {
+            type: Type.STRING,
+            enum: MBTI_POLES,
+            description: 'Direction pole matching the chosen axis (ie: introversion|extraversion, sn: sensing|intuition, tf: thinking|feeling, jp: judging|perceiving).'
+          },
+          strength: {
+            type: Type.STRING,
+            enum: MBTI_STRENGTHS,
+            description: 'Evidence strength: moderate (clear meaningful signal, ±3), strong (unmistakable pattern or strong preference, ±6), very_strong (explicit direct self-description only, ±9).'
+          },
+          evidence: {
+            type: Type.STRING,
+            description: 'Concise 1-sentence justification quoting or summarising what in the Brother\'s own message warrants this shift.'
+          }
+        },
+        required: ['axis', 'pole', 'strength', 'evidence']
+      }
+    }
+  },
+  required: ['updates', 'mbti_updates']
 };
 
 export const mentorReasoningSchema = {
