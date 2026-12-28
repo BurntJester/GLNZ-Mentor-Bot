@@ -291,7 +291,7 @@ export function buildAdminModerationEmailContent({
   const safeUserId = sanitizeEmailSingleLine(userId, 128) || 'Unknown';
   const safeTimestamp = sanitizeEmailSingleLine(timestamp, 64) || 'Unknown';
   const safeScore = Number.isFinite(Number(maxScore)) ? Number(maxScore).toFixed(4) : '0.0000';
-  const adminAppUrl = sanitizeEmailSingleLine(process.env.APP_PUBLIC_URL || 'https://games.stormforge.industries/mentor/', 200);
+  const adminAppUrl = sanitizeEmailSingleLine(process.env.APP_PUBLIC_URL || 'https://apps.stormforge.industries/mentor/', 200);
 
   const subject = sanitizeEmailSingleLine(
     isTempBan

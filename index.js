@@ -128,7 +128,7 @@ import {
 const app = new Hono();
 const ai = new GoogleGenAI({});
 
-const DEFAULT_PUBLIC_APP_URL = 'https://games.stormforge.industries/mentor/';
+const DEFAULT_PUBLIC_APP_URL = 'https://apps.stormforge.industries/mentor/';
 const APP_SUBPATH = (() => {
   const raw = (process.env.APP_SUBPATH ?? '/mentor').trim();
   if (!raw || raw === '/') return '';
@@ -138,6 +138,7 @@ const APP_SUBPATH = (() => {
 function buildAllowedCorsOrigins() {
   const allowed = new Set([
     'https://stormforge.industries',
+    'https://apps.stormforge.industries',
     'https://games.stormforge.industries'
   ]);
   const configuredAppUrl = (process.env.APP_PUBLIC_URL || '').trim();
