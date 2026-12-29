@@ -609,23 +609,23 @@ export default function GlobalProfileModal({
             : 'No Mentor response yet.';
 
         return (
-            <div className="p-4 md:p-8 fade-in h-full flex flex-col relative pb-28 min-w-0">
-                <div className="border-b border-neutral-800 pb-4 mb-5 shrink-0">
-                    <h3 className="text-xl md:text-2xl font-bold text-white">
-                        {selectedThreadDetails.title || 'New Conversation'}
-                    </h3>
-                    <div className="text-xs text-neutral-400 mt-1">
-                        {selectedThreadDetails.turn_count || 0} exchanges · Updated {selectedThreadDetails.updated_at || 'recently'}
+            <div className="fade-in h-full flex flex-col min-h-0 min-w-0">
+                <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-8 space-y-5">
+                    <div className="border-b border-neutral-800 pb-4">
+                        <h3 className="text-xl md:text-2xl font-bold text-white">
+                            {selectedThreadDetails.title || 'New Conversation'}
+                        </h3>
+                        <div className="text-xs text-neutral-400 mt-1">
+                            {selectedThreadDetails.turn_count || 0} exchanges · Updated {selectedThreadDetails.updated_at || 'recently'}
+                        </div>
                     </div>
-                </div>
 
-                {threadErrorMsg && (
-                    <div className="mb-4 bg-rose-950/60 border border-rose-500/60 text-rose-100 text-xs rounded-xl px-3.5 py-2.5 shrink-0">
-                        {threadErrorMsg}
-                    </div>
-                )}
+                    {threadErrorMsg && (
+                        <div className="bg-rose-950/60 border border-rose-500/60 text-rose-100 text-xs rounded-xl px-3.5 py-2.5">
+                            {threadErrorMsg}
+                        </div>
+                    )}
 
-                <div className="flex-1 overflow-y-auto space-y-5 pr-1">
                     <div>
                         <h4 className="font-bold text-neutral-400 uppercase text-[10px] mb-2">Study Notes Preview</h4>
                         <div className="bg-neutral-950 p-4 rounded-xl border border-neutral-800 text-xs text-neutral-200 max-h-40 overflow-y-auto whitespace-pre-wrap">
@@ -641,15 +641,15 @@ export default function GlobalProfileModal({
                     </div>
                 </div>
 
-                <div className="absolute bottom-0 left-0 w-full bg-neutral-950 border-t border-neutral-800 p-4 md:px-8 flex flex-wrap justify-between items-center gap-3 rounded-b-2xl md:rounded-br-2xl shrink-0">
+                <div className="bg-neutral-950 border-t border-neutral-800 p-3 sm:p-4 md:px-8 flex flex-col sm:flex-row sm:flex-wrap sm:justify-between sm:items-center gap-2.5 sm:gap-3 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-4">
                     <button
                         onClick={() => onSelectThread && onSelectThread(selectedThreadDetails.id)}
-                        className="bg-white hover:bg-neutral-200 text-oxblood-900 text-xs md:text-sm font-black py-2.5 px-6 rounded-xl transition-colors cursor-pointer shadow-md"
+                        className="w-full sm:w-auto text-center bg-white hover:bg-neutral-200 text-oxblood-900 text-xs md:text-sm font-black py-2.5 px-6 rounded-xl transition-colors cursor-pointer shadow-md"
                     >
                         Resume Conversation ➔
                     </button>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-end gap-2">
                         <button
                             onClick={handleExportMarkdown}
                             className="text-neutral-300 hover:text-white text-[10px] font-bold uppercase tracking-wider border border-neutral-700 hover:border-neutral-500 bg-neutral-950 hover:bg-neutral-800 px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
@@ -1293,7 +1293,7 @@ export default function GlobalProfileModal({
                 role={onClose ? 'dialog' : undefined}
                 aria-modal={onClose ? 'true' : undefined}
                 aria-label={onClose ? 'Dashboard' : undefined}
-                className={`bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-7xl ${onClose ? 'h-[92vh] md:h-[85vh]' : 'h-full max-h-full'} flex flex-col overflow-hidden relative fade-in`}
+                className={`bg-neutral-900 border border-neutral-800 shadow-2xl rounded-2xl w-full max-w-7xl ${onClose ? 'h-[92dvh] md:h-[85vh]' : 'h-full max-h-full'} flex flex-col overflow-hidden relative fade-in`}
             >
                 {onClose && (
                     <button
@@ -1320,9 +1320,6 @@ export default function GlobalProfileModal({
                             }`}
                         >
                             <span>Profile</span>
-                            <span className={`text-[9px] uppercase font-mono ${selectedTab === 'profile' ? 'text-oxblood-700' : 'text-amber-300'}`}>
-                                {masonicStage}
-                            </span>
                         </button>
 
                         <button

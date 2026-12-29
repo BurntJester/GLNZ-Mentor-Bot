@@ -935,7 +935,7 @@ export default function MentorInterface({
                             onClick={() => setMobileSidebar(mobileSidebar === 'threads' ? null : 'threads')}
                             className="lg:hidden px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-neutral-200 text-xs font-bold"
                         >
-                            Threads
+                            Menu
                         </button>
 
                         {lessonInfo ? (
